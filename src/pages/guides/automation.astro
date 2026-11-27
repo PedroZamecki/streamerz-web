@@ -1,0 +1,23 @@
+---
+import Page from "../../layouts/Page.astro";
+import { Content } from "../../lib/automation.md";
+import { manual, release } from "../../lib/release.js";
+---
+
+<Page
+  title="Build an automation"
+  description="The Streamerz desktop guide to triggers, steps and testing."
+>
+  <article>
+    <a class="back" href="/guides/">
+      All guides
+    </a>
+    <Content />
+    <p>
+      <a href="/guides/automation.md">Read as Markdown</a>
+    </p>
+    <p>
+      <a href={manual + "docs/AUTOMATION.md"}>Desktop manual for {release}</a>
+    </p>
+  </article>
+</Page>

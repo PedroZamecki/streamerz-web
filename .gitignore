@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+dist/
+.astro/
+.wrangler/
+.dev.vars
+.dev.vars.*
+test-results/
+!/.dev.vars.example

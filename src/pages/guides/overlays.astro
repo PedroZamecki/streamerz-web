@@ -1,0 +1,48 @@
+---
+import Page from "../../layouts/Page.astro";
+import { manual } from "../../lib/release.js";
+---
+
+<Page
+  title="Add a clock overlay"
+  description="Try a built-in clock in an OBS browser source."
+>
+  <article>
+    <a class="back" href="/guides/">
+      All guides
+    </a>
+    <h1>Add a clock overlay</h1>
+    <ol>
+      <li>
+        In Streamerz, open <strong>Servers</strong> and turn on the HTTP server.
+        The default port is 7474.
+      </li>
+      <li>
+        Open <strong>Overlays</strong>, choose <strong>Examples</strong>, select{" "}
+        <strong>Clock</strong> and choose <strong>Add</strong>.
+      </li>
+      <li>
+        Select the clock page and choose <strong>Copy URL</strong>. Open a test
+        scene in OBS, add a Browser source and paste the URL.
+      </li>
+      <li>
+        Check that the time advances in the scene preview. Keep Streamerz
+        running while OBS uses its local URL.
+      </li>
+    </ol>
+    <a href="/images/overlays.webp">
+      <img
+        class="example"
+        src="/images/overlays.webp"
+        alt="The Overlays page in Streamerz"
+        width="1100"
+        height="800"
+      />
+    </a>
+    <p>
+      <a href={manual + "docs/OVERLAYS.md"}>
+        Overlay settings, permissions and examples
+      </a>
+    </p>
+  </article>
+</Page>

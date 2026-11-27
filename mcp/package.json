@@ -1,0 +1,7 @@
+{
+  "name": "streamerz-web-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test server.test.mjs" },
+  "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "zod": "4.6.7" }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "streamerz-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mcp": "node mcp/server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build": "astro build",
+    "dev": "npm run build && wrangler dev --local",
+    "test:browser": "npm run build && playwright test",
+    "verify": "npm test && npm run test:browser && wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "@supabase/auth-js": "2.119.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@fontsource-variable/dm-sans": "5.3.0",
+    "@playwright/test": "1.65.1",
+    "astro": "7.4.13",
+    "wrangler": "4.169.0"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}

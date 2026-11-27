@@ -1,0 +1,60 @@
+---
+import Page from "../layouts/Page.astro";
+import { downloads } from "../lib/release.js";
+---
+
+<Page
+  title="Streamerz"
+  description="Open-source stream automation for Windows and Linux. Connect chat, build actions and add overlays to OBS."
+>
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>Stream automation for your desktop.</h1>
+      <p>
+        Bring chat from Twitch, Kick, YouTube and TikTok into one window. Turn
+        stream events into actions and build overlays for OBS.
+      </p>
+      <div class="buttons">
+        <a class="button" href={downloads}>
+          Download Streamerz
+        </a>
+        <a class="secondary" href="/guides/install/">
+          Setup guide
+        </a>
+      </div>
+      <small>Open source · Windows and Linux</small>
+    </div>
+    <figure class="screen">
+      <a
+        href="/images/actions.webp"
+        aria-label="View the full Actions screenshot"
+      >
+        <img
+          src="/images/actions.webp"
+          alt="The Streamerz Actions window with a list of automations and the selected action’s steps"
+          width="1100"
+          height="800"
+        />
+      </a>
+    </figure>
+  </section>
+  <section class="band">
+    <div class="wrap">
+      <h2>Get started</h2>
+      <div class="cards">
+        <a href="/guides/install/">
+          <h3>Install Streamerz</h3>
+          <p>Choose a download and open the app from your tray.</p>
+        </a>
+        <a href="/guides/overlays/">
+          <h3>Add an OBS overlay</h3>
+          <p>Put a clock on a scene using a built-in example.</p>
+        </a>
+        <a href="/guides/automation/">
+          <h3>Build an automation</h3>
+          <p>Choose a trigger, add a step and test the result.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+</Page>

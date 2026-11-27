@@ -1,0 +1,51 @@
+---
+import Page from "../../layouts/Page.astro";
+import { downloads, manual, repo, release } from "../../lib/release.js";
+const packages = repo + "/releases/download/" + release + "/";
+---
+
+<Page
+  title="Install Streamerz"
+  description="Choose a Windows or Linux release and open the desktop window."
+>
+  <article>
+    <a class="back" href="/guides/">
+      All guides
+    </a>
+    <h1>Install Streamerz</h1>
+    <p>Choose a 64-bit desktop download for Streamerz {release}.</p>
+    <div class="buttons">
+      <a class="button" href={packages + "Streamerz-windows-x86_64.exe"}>
+        Windows executable
+      </a>
+      <a class="secondary" href={packages + "Streamerz-linux-x86_64.AppImage"}>
+        Linux AppImage
+      </a>
+    </div>
+    <p>
+      <a href={downloads}>Latest release and other Linux packages</a>
+    </p>
+    <ol>
+      <li>
+        Install the package or run the executable. For the AppImage, allow the
+        downloaded file to run as a program in its file properties.
+      </li>
+      <li>
+        Launch Streamerz, then click its tray icon to open the window. Choose
+        where to keep your settings when prompted.
+      </li>
+      <li>
+        Open <strong>Accounts</strong> to connect a channel. You can also try an
+        overlay locally before signing in to a platform.
+      </li>
+    </ol>
+    <p>
+      <a href={manual + "README.md#install"}>Package and update instructions</a>
+    </p>
+    <p>
+      <a class="secondary" href="/guides/overlays/">
+        Try a clock overlay
+      </a>
+    </p>
+  </article>
+</Page>

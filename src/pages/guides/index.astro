@@ -1,0 +1,40 @@
+---
+import Page from "../../layouts/Page.astro";
+import { manual, release } from "../../lib/release.js";
+---
+
+<Page
+  title="Guides"
+  description="Install Streamerz, add overlays and find versioned desktop documentation."
+>
+  <article>
+    <h1>Guides</h1>
+    <p>Start with a local setup, then connect the platforms you use.</p>
+    <ul class="links">
+      <li>
+        <a href="/guides/install/">Install and open Streamerz</a>
+      </li>
+      <li>
+        <a href="/guides/overlays/">Add a clock overlay to OBS</a>
+      </li>
+      <li>
+        <a href="/guides/automation/">Build an automation</a>
+      </li>
+    </ul>
+    <h2>Desktop reference</h2>
+    <p>These references describe Streamerz {release}.</p>
+    <ul class="links">
+      {[
+        ["Chat and moderation", "docs/CHAT.md"],
+        ["Chat commands", "docs/COMMANDS.md"],
+        ["Platform integrations", "docs/INTEGRATIONS.md"],
+        ["Overlay settings and permissions", "docs/OVERLAYS.md"],
+        ["Trigger and action reference", "docs/reference/README.md"],
+      ].map(([label, path]) => (
+        <li>
+          <a href={manual + path}>{label}</a>
+        </li>
+      ))}
+    </ul>
+  </article>
+</Page>
