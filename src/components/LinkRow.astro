@@ -1,0 +1,21 @@
+---
+import Icon from "./Icon.astro";
+
+interface Props {
+  href: string;
+  title: string;
+  icon: string;
+  description?: string;
+}
+
+const { href, title, icon, description } = Astro.props;
+---
+
+<a class="link-row" href={href}>
+  <Icon name={icon} size={18} class="ui-icon muted" />
+  <span>
+    <strong>{title}</strong>
+    {description && <small class="muted">{description}</small>}
+  </span>
+  <Icon name={href.startsWith("https://") ? "external-link" : "arrow-right"} size={16} class="ui-icon muted" />
+</a>

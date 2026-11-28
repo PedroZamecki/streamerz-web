@@ -1,0 +1,260 @@
+---
+import { release } from "../lib/release.js";
+import InputField from "./InputField.astro";
+import Dialog from "./Dialog.astro";
+import PageHeader from "./PageHeader.astro";
+import Icon from "./Icon.astro";
+const { heading = "Account" } = Astro.props;
+---
+
+<section class="section-tight">
+  <div class="container stack-md">
+    <PageHeader title={heading} description="Manage backups, connected channels, devices and shared overlays.">
+      <div class="btn-row">
+        <span class="badge badge-ok" id="env-badge" hidden><Icon name="hard-drive" size={13} /> Local Postgres</span>
+        <button type="button" id="signout" class="btn btn-ghost" hidden>
+          <Icon name="log-out" size={15} /><span>Sign out</span>
+        </button>
+      </div>
+    </PageHeader>
+
+    <nav class="btn-row" id="public-tools" aria-label="Public tools" hidden>
+      <a class="btn" href="/studio/"><Icon name="palette" size={15} /> Studio</a>
+      <a class="btn" href="/marketplace/"><Icon name="store" size={15} /> Marketplace</a>
+    </nav>
+
+    <noscript>
+      <div class="status-banner liquid-pill">Enable JavaScript to sign in.</div>
+    </noscript>
+
+    <div class="status-banner liquid-pill" id="notice-bar">
+      <p id="notice" role="status">Checking account service...</p>
+      <p id="contact" hidden class="muted">
+        <a id="mail">Support &amp; deletion</a>
+      </p>
+    </div>
+
+    <!-- Signed-out -->
+    <div id="signin" class="card-grid-2" hidden>
+      <div class="liquid-card stack-md">
+        <div class="section-title-row"><Icon name="mail" size={18} /><h2>Email code</h2></div>
+        <form id="email-form" class="field-grid">
+          <InputField id="email" label="Invited email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary">
+              <Icon name="mail" size={15} /><span>Send code</span>
+            </button>
+          </div>
+        </form>
+
+        <form id="code-form" class="field-grid" hidden>
+          <InputField id="code" label="Verification code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]+" required placeholder="123456" />
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary">
+              <Icon name="check" size={15} /><span>Verify</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="liquid-card stack-md">
+        <div class="section-title-row"><Icon name="key-round" size={18} /><h2>Google sign-in</h2></div>
+        <p class="muted">Identity only. YouTube live scopes are separate.</p>
+        <div class="btn-row">
+          <button type="button" id="google" class="btn">
+            <Icon name="globe" size={16} /><span>Continue with Google</span>
+          </button>
+        </div>
+
+        <div id="local-dev-panel" class="stack-sm" hidden style="margin-block-start: 0.6rem; padding-block-start: 0.85rem; border-block-start: 1px solid var(--rule);">
+          <span class="badge badge-ok"><Icon name="hard-drive" size={13} /> Local PGlite quick login</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" data-quick-email="alice@streamerz.local">
+              @alice_fx
+            </button>
+            <button type="button" class="btn" data-quick-email="bob@streamerz.local">
+              @bob_live
+            </button>
+            <button type="button" class="btn btn-ghost" data-quick-email="studio@streamerz.local">
+              @studio_labs
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Signed-in Hub -->
+    <section id="account" class="stack-md" hidden>
+      <div class="liquid-pill status-banner">
+        <div class="section-title-row">
+          <Icon name="user-check" size={17} />
+          <strong id="identity"></strong>
+          <span id="handle-pill" class="badge badge-accent" hidden></span>
+        </div>
+      </div>
+
+      <div class="showcase-tabs" role="group" aria-label="Account sections" id="hub-tabs">
+        <button type="button" class="tab-chip" data-tab="backups" aria-pressed="true">
+          <Icon name="cloud-upload" size={14} /><span>Backups</span>
+        </button>
+        <button type="button" class="tab-chip" data-tab="connections" aria-pressed="false">
+          <Icon name="plug" size={14} /><span>Channels</span>
+        </button>
+        <button type="button" class="tab-chip" data-tab="devices" aria-pressed="false">
+          <Icon name="laptop" size={14} /><span>Devices</span>
+        </button>
+        <button type="button" class="tab-chip" data-tab="library" aria-pressed="false">
+          <Icon name="layers" size={14} /><span>Overlays</span>
+        </button>
+        <button type="button" class="tab-chip" data-tab="marketplace" aria-pressed="false">
+          <Icon name="store" size={14} /><span>Listings</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: Profile & Backups -->
+      <div class="card-grid-2" data-panel="backups">
+        <div class="liquid-card stack-md">
+          <div class="section-title-row"><Icon name="user" size={17} /><h2>Profile</h2></div>
+          <form id="profile-form" class="field-grid">
+            <div class="field-row">
+              <InputField id="pf-handle" label="@handle" type="text" required pattern="[a-z0-9][a-z0-9_\-]{2,29}" placeholder="your_handle" />
+              <InputField id="pf-name" label="Name" type="text" required maxlength="60" placeholder="Display name" />
+            </div>
+            <div class="field">
+              <label for="pf-bio">Bio</label>
+              <textarea id="pf-bio" maxlength="240" placeholder="Optional creator bio."></textarea>
+            </div>
+            <label class="check-field"><input id="pf-creator" type="checkbox" /> Creator storefront</label>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary" id="pf-save">
+                <Icon name="save" size={15} /><span>Save</span>
+              </button>
+            </div>
+          </form>
+          <details class="accordion">
+            <summary>Account ID</summary>
+            <div class="btn-row">
+              <code id="user-id-display"></code>
+              <button type="button" id="copy-id-btn" class="icon-btn" aria-label="Copy account ID" title="Copy account ID">
+                <Icon name="copy" size={15} />
+              </button>
+            </div>
+          </details>
+        </div>
+
+        <div class="liquid-card stack-md">
+          <div class="showcase-chrome">
+            <span class="section-title-row"><Icon name="cloud-upload" size={17} /><h2>Cloud backups</h2></span>
+            <span class="badge tabular" id="backup-quota-label">0 / 5</span>
+          </div>
+          <progress id="backup-quota-fill" class="backup-progress" aria-hidden="true" value="0" max="5"></progress>
+          <p class="field-hint">Max 100 KB each. Tokens, cookies &amp; passwords blocked automatically.</p>
+
+          <form id="backup-form" class="field-grid">
+            <div class="field-grid">
+              <InputField id="bk-label" label="Label" type="text" required maxlength="80" placeholder="Pre-stream snapshot" />
+              <InputField id="bk-file" label="JSON file" type="file" accept="application/json,.json" required />
+            </div>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary" id="bk-submit">
+                <Icon name="upload" size={15} /><span>Save</span>
+              </button>
+              <button type="button" class="btn btn-ghost" id="bk-sample">
+                <Icon name="sparkles" size={15} /><span>Sample</span>
+              </button>
+            </div>
+          </form>
+
+          <div id="backups-list" class="item-list"></div>
+
+        </div>
+      </div>
+
+      <div class="btn-row" data-panel="backups">
+        <span class="field-hint">Pilot feedback</span>
+        <button type="button" id="interest" class="btn btn-ghost" disabled>Loading...</button>
+      </div>
+
+      <!-- TAB 2: Connected Channels -->
+      <div class="stack-md" data-panel="connections" hidden>
+        <div class="status-banner liquid-pill">
+          <span class="section-title-row"><Icon name="shield-check" size={16} /><span id="connections-banner-text">Managed channel OAuth is rolling out next. Desktop app logins work directly today.</span></span>
+        </div>
+        <div class="card-grid" id="connections-grid"></div>
+      </div>
+
+      <!-- TAB 3: Desktop Devices -->
+      <div class="card-grid-2" data-panel="devices" hidden>
+        <div class="liquid-card stack-md">
+          <div class="section-title-row"><Icon name="laptop" size={17} /><h2>Pair desktop</h2></div>
+          <form id="device-form" class="field-grid">
+            <InputField id="dv-name" label="Computer name" type="text" required maxlength="60" placeholder="Streaming PC" />
+            <div class="field-row">
+              <div class="field">
+                <label for="dv-platform">OS</label>
+                <select id="dv-platform">
+                  <option value="linux">Linux</option>
+                  <option value="windows">Windows</option>
+                </select>
+              </div>
+              <InputField id="dv-version" label="Version" type="text" value={release} pattern="v?[0-9]+\.[0-9]+\.[0-9]+" required />
+            </div>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary" id="dv-submit">
+                <Icon name="link-2" size={15} /><span>Pair device</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="liquid-card stack-md">
+          <div class="section-title-row"><Icon name="monitor" size={17} /><h2>Paired devices</h2></div>
+          <div id="devices-list" class="item-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: Overlays & Grants -->
+      <div class="stack-md" data-panel="library" hidden>
+        <div class="showcase-chrome">
+          <span class="section-title-row"><Icon name="layers" size={17} /><h2>Overlays &amp; private grants</h2></span>
+          <a class="btn btn-primary" href="/studio/">
+            <Icon name="plus" size={15} /><span>New in Studio</span>
+          </a>
+        </div>
+        <div id="library-list" class="item-list"></div>
+      </div>
+
+      <!-- TAB 5: Creator Listings & Unlocks -->
+      <div class="card-grid-2" data-panel="marketplace" hidden>
+        <div class="liquid-card stack-md">
+          <div class="showcase-chrome">
+            <span class="section-title-row"><Icon name="store" size={17} /><h2>Published</h2></span>
+            <a class="btn btn-ghost" href="/studio/"><Icon name="upload" size={14} /><span>Publish</span></a>
+          </div>
+          <div id="published-list" class="item-list"></div>
+        </div>
+
+        <div class="liquid-card stack-md">
+          <div class="showcase-chrome">
+            <span class="section-title-row"><Icon name="unlock" size={17} /><h2>Unlocked</h2></span>
+            <a class="btn btn-ghost" href="/marketplace/"><Icon name="search" size={14} /><span>Browse</span></a>
+          </div>
+          <div id="unlocked-list" class="item-list"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<Dialog id="hub-dialog" titleId="hub-dialog-title" title="Details">
+  <div class="modal-body" id="hub-dialog-body"></div>
+  <div class="modal-actions" id="hub-dialog-actions"></div>
+</Dialog>
+
+<script>
+  import "../lib/account-hub.js";
+</script>
+
+<style>
+  .backup-progress { inline-size: 100%; block-size: 0.4rem; }
+</style>

@@ -1,60 +1,122 @@
 ---
 import Page from "../layouts/Page.astro";
-import { downloads } from "../lib/release.js";
+import "../styles/home.css";
+import DownloadLink from "../components/DownloadLink.astro";
+import Dialog from "../components/Dialog.astro";
+import Icon from "../components/Icon.astro";
+import LinkRow from "../components/LinkRow.astro";
+import { downloads, manual, repo, release } from "../lib/release.js";
+
+const siteUrl = (Astro.site ?? new URL("https://streamerz-web.workers.dev")).href;
+const softwareSchema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Streamerz",
+  applicationCategory: "MultimediaApplication",
+  operatingSystem: "Windows, Linux",
+  softwareVersion: release,
+  url: siteUrl,
+  downloadUrl: downloads,
+  description: "Stream automation, unified chat, and OBS overlays for Twitch, Kick, YouTube, and TikTok.",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  license: "https://opensource.org/licenses/MIT",
+};
+
+const screenshots = [
+  ["actions", "Actions", "zap"],
+  ["overlays", "Overlays", "layers"],
+  ["servers", "Servers", "server"],
+  ["settings", "Settings", "settings"],
+] as const;
+
+const desktop = [
+  { icon: "zap", title: "Automations", description: "Build actions from triggers, steps and hotkeys.", href: "/guides/automation/" },
+  { icon: "message-square", title: "Chat", description: "Read chat from all four platforms in one window.", href: manual + "docs/CHAT.md" },
+  { icon: "layers", title: "OBS overlays", description: "Add alerts, chat, goals and timers to a scene.", href: "/guides/overlays/" },
+  { icon: "server", title: "Streamer.bot compatibility", description: "Import actions and connect your existing tools.", href: manual + "docs/INTEGRATIONS.md" },
+  { icon: "puzzle", title: "Plugins", description: "Extend Streamerz with WASM plugins.", href: repo + "/blob/" + release + "/PLUGINS.md" },
+];
+
+const web = [
+  { icon: "palette", title: "Overlay Studio", description: "Design an overlay and export it to Streamerz for OBS.", href: "/studio/" },
+  { icon: "store", title: "Marketplace", description: "Browse 24 built-in overlays and packs from creators.", href: "/marketplace/" },
+  { icon: "user", title: "Account", description: "Manage backups, connected channels and devices.", href: "/account/" },
+];
 ---
 
-<Page
-  title="Streamerz"
-  description="Open-source stream automation for Windows and Linux. Connect chat, build actions and add overlays to OBS."
->
-  <section class="hero">
-    <div class="hero-copy">
-      <h1>Stream automation for your desktop.</h1>
-      <p>
-        Bring chat from Twitch, Kick, YouTube and TikTok into one window. Turn
-        stream events into actions and build overlays for OBS.
-      </p>
-      <div class="buttons">
-        <a class="button" href={downloads}>
-          Download Streamerz
-        </a>
-        <a class="secondary" href="/guides/install/">
-          Setup guide
-        </a>
+<Page title="Streamerz" description="Stream automation, chat and OBS overlays for Twitch, Kick, YouTube and TikTok.">
+  <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(softwareSchema)} />
+  <section class="hero section">
+    <div class="container hero-grid">
+      <div class="stack-lg">
+        <div class="stack-md">
+          <h1>Stream automation for your desktop</h1>
+          <p class="hero-lead">Build actions, read chat and manage OBS overlays for Twitch, Kick, YouTube and TikTok.</p>
+        </div>
+        <div class="stack-sm">
+          <div class="btn-row">
+            <DownloadLink recommend />
+            <a class="btn btn-ghost" data-download-options href="/guides/install/" hidden>Other options</a>
+          </div>
+          <small class="muted">Windows and Linux (x86-64) · {release}</small>
+        </div>
       </div>
-      <small>Open source · Windows and Linux</small>
+
+      <figure class="showcase-frame liquid-panel">
+        <div class="showcase-stage">
+          <img id="shot-img" src="/images/actions.webp" width="1100" height="800" fetchpriority="high" alt="Streamerz Actions editor" />
+          <button type="button" class="icon-btn showcase-zoom" command="show-modal" commandfor="shot-lightbox"
+            id="zoom-trigger" aria-label="Inspect full size" title="Inspect full size">
+            <Icon name="maximize-2" size={16} />
+          </button>
+        </div>
+        <figcaption class="showcase-tabs" id="shot-picker" role="group" aria-label="Desktop screenshots">
+          {screenshots.map(([id, label, icon], i) => (
+            <button type="button" class="tab-chip" data-shot-id={id} aria-pressed={i === 0 ? "true" : "false"}>
+              <Icon name={icon} size={14} /><span>{label}</span>
+            </button>
+          ))}
+        </figcaption>
+      </figure>
     </div>
-    <figure class="screen">
-      <a
-        href="/images/actions.webp"
-        aria-label="View the full Actions screenshot"
-      >
-        <img
-          src="/images/actions.webp"
-          alt="The Streamerz Actions window with a list of automations and the selected action’s steps"
-          width="1100"
-          height="800"
-        />
-      </a>
-    </figure>
   </section>
-  <section class="band">
-    <div class="wrap">
-      <h2>Get started</h2>
-      <div class="cards">
-        <a href="/guides/install/">
-          <h3>Install Streamerz</h3>
-          <p>Choose a download and open the app from your tray.</p>
-        </a>
-        <a href="/guides/overlays/">
-          <h3>Add an OBS overlay</h3>
-          <p>Put a clock on a scene using a built-in example.</p>
-        </a>
-        <a href="/guides/automation/">
-          <h3>Build an automation</h3>
-          <p>Choose a trigger, add a step and test the result.</p>
-        </a>
+
+  <section class="section home-section">
+    <div class="container home-columns">
+      <div>
+        <h2>On your desktop</h2>
+        {desktop.map((item) => <LinkRow {...item} />)}
+      </div>
+      <div>
+        <h2>In your browser</h2>
+        {web.map((item) => <LinkRow {...item} />)}
       </div>
     </div>
   </section>
+
+  <section class="section-tight home-section">
+    <div class="container stack-md">
+      <h2>Common questions</h2>
+      <div class="accordion">
+        <details>
+          <summary>Do I need an account?</summary>
+          <div class="details-body">The desktop app and Studio export work without an account. Sign in for cloud backups, saved overlays and private packs.</div>
+        </details>
+        <details>
+          <summary>Can I bring my Streamer.bot setup?</summary>
+          <div class="details-body">You can import actions and connect through the same WebSocket (8080), HTTP (7474), UDP (4242) and Stream Deck (8059) ports.</div>
+        </details>
+        <details>
+          <summary>Where does Streamerz store my logins?</summary>
+          <div class="details-body">The desktop app uses Windows DPAPI or the Linux keyring. Cloud backups exclude tokens and cookies.</div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <Dialog id="shot-lightbox" titleId="lightbox-title" title="Actions" wide>
+    <div class="modal-body">
+      <img id="lightbox-img" src="/images/actions.webp" alt="Streamerz Actions editor" width="1100" height="800" />
+    </div>
+  </Dialog>
 </Page>

@@ -1,0 +1,11 @@
+<svg class="glass-svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    {["lens", "pill"].map((variant) => (
+      <filter id={`liquid-glass-${variant}`} x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence baseFrequency=".012 .018" numOctaves="1" seed="7" result="texture" />
+        <feGaussianBlur in="texture" stdDeviation="4" result="softMap" />
+        <feDisplacementMap in="SourceGraphic" in2="softMap" scale={variant === "lens" ? 5 : 3} xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    ))}
+  </defs>
+</svg>

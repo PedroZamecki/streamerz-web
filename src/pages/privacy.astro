@@ -2,37 +2,27 @@
 import Page from "../layouts/Page.astro";
 ---
 
-<Page
-  title="Privacy"
-  description="How the public site and optional account pilot handle data."
->
-  <article>
+<Page title="Privacy" description="How Streamerz Web handles data, backups, and accounts.">
+  <article class="prose">
     <h1>Privacy</h1>
-    <h2>Browsing the site</h2>
+    <h2>Public site &amp; Studio</h2>
     <p>
-      You can read guides and view screenshots without an account. The site
-      serves its own images and fonts. It sets no analytics cookies. A host
-      receives ordinary network information, including your IP address, when it
-      serves a page. Desktop downloads and source links take you to GitHub.
+      Guides, the 24-pack catalog, and Overlay Studio exports require no account and set zero
+      tracking cookies. Signed-out Studio drafts stay in your browser only.
     </p>
-    <h2>Joining the private beta</h2>
+    <h2>Optional accounts</h2>
     <p>
-      When account access is open, Supabase handles sign-in using your email or
-      Google identity. Signing in on the site does not connect a streaming
-      channel. The pilot keeps your session in this browser so you can return to
-      your account.
+      When account sign-in is open, you can sign in with an email code or Google. Your account
+      stores your profile, saved overlays, listings, access grants, backups up to 100 KB, channel
+      status, and paired devices.
     </p>
+    <h2>Secrets, rights &amp; deletion</h2>
     <p>
-      Choosing “Request cloud backups” records your account ID once. Withdrawing
-      removes that request. This pilot does not upload desktop settings, media
-      or chat history. Use the sign-out button to end an active session on this
-      device.
-    </p>
-    <h2>Contact and deletion</h2>
-    <p>
-      The <a href="/pilot/">private beta page</a> lists the maintainer’s private
-      contact when enrollment is configured. Use it to ask about your data or
-      request account deletion. Keep account details out of public bug reports.
+      Cloud backup uploads reject OAuth tokens, refresh tokens, passwords, JWTs, and cookies.
+      Under LGPD and GDPR, you may request access, export, or deletion of your account data at any
+      time; deleting your account cascades every record you own. Check the{" "}
+      <a href="/account/">Account</a> page for the operator contact when enrollment is active, and
+      review our <a href="/terms/">Terms</a>.
     </p>
   </article>
 </Page>

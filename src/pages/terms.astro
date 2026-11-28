@@ -1,0 +1,39 @@
+---
+import Page from "../layouts/Page.astro";
+import { repo } from "../lib/release.js";
+---
+
+<Page title="Terms" description="Terms of use for Streamerz Web, Overlay Studio, optional accounts, and Marketplace.">
+  <article class="prose">
+    <h1>Terms of use</h1>
+    <h2>Desktop app &amp; open source</h2>
+    <p>
+      The Streamerz desktop application and website are published under the MIT License on{" "}
+      <a href={repo}>GitHub</a>. You run the desktop app locally on your own hardware and are
+      responsible for complying with Twitch, Kick, YouTube, TikTok, and Spotify platform rules.
+    </p>
+    <h2>Overlay Studio</h2>
+    <p>
+      You keep ownership of overlays you design and export with Overlay Studio. Signed-out drafts
+      stay in your browser storage only.
+    </p>
+    <h2>Optional accounts &amp; backups</h2>
+    <p>
+      Accounts are optional and subject to storage caps (5 portable snapshots up to 100 KB each).
+      Do not upload secrets, OAuth tokens, passwords, or cookies; automated filters block known
+      credential fields, and accounts abusing storage or API limits may be suspended.
+    </p>
+    <h2>Creator Marketplace</h2>
+    <p>
+      Creators publishing packs warrant they have the right to distribute all included assets and
+      scripts. Malicious overlays, impersonation, or unauthorized redistribution are removed. When
+      paid checkout launches, platform fees and payout terms will be presented before enabling
+      paid listings.
+    </p>
+    <h2>Privacy &amp; contact</h2>
+    <p>
+      See <a href="/privacy/">Privacy</a> for data handling, LGPD/GDPR rights, and account deletion
+      instructions.
+    </p>
+  </article>
+</Page>

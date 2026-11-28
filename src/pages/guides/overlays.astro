@@ -1,48 +1,27 @@
 ---
 import Page from "../../layouts/Page.astro";
+import Icon from "../../components/Icon.astro";
 import { manual } from "../../lib/release.js";
 ---
 
-<Page
-  title="Add a clock overlay"
-  description="Try a built-in clock in an OBS browser source."
->
-  <article>
-    <a class="back" href="/guides/">
-      All guides
-    </a>
+<Page title="Add a clock overlay" description="Serve a built-in clock locally and drop it into OBS.">
+  <article class="prose">
+    <a class="back-link" href="/guides/"><Icon name="book-open" size={14} /> Guides</a>
     <h1>Add a clock overlay</h1>
     <ol>
-      <li>
-        In Streamerz, open <strong>Servers</strong> and turn on the HTTP server.
-        The default port is 7474.
-      </li>
-      <li>
-        Open <strong>Overlays</strong>, choose <strong>Examples</strong>, select{" "}
-        <strong>Clock</strong> and choose <strong>Add</strong>.
-      </li>
-      <li>
-        Select the clock page and choose <strong>Copy URL</strong>. Open a test
-        scene in OBS, add a Browser source and paste the URL.
-      </li>
-      <li>
-        Check that the time advances in the scene preview. Keep Streamerz
-        running while OBS uses its local URL.
-      </li>
+      <li>Open <strong>Servers</strong> and enable the <strong>HTTP server</strong> (port <code>7474</code>).</li>
+      <li>Open <strong>Overlays &gt; Examples &gt; Clock &gt; Add</strong> (or <strong>Import</strong> a <code>.streamerz</code> file).</li>
+      <li>Click <strong>Add to OBS</strong> or <strong>Copy URL</strong> into a Browser source.</li>
+      <li>Edit colors, font size, or format in <strong>Settings</strong>; OBS updates live.</li>
     </ol>
-    <a href="/images/overlays.webp">
-      <img
-        class="example"
-        src="/images/overlays.webp"
-        alt="The Overlays page in Streamerz"
-        width="1100"
-        height="800"
-      />
-    </a>
-    <p>
-      <a href={manual + "docs/OVERLAYS.md"}>
-        Overlay settings, permissions and examples
-      </a>
-    </p>
+
+    <figure class="showcase-frame liquid-panel" style="margin-block: 1.5rem;">
+      <img src="/images/overlays.webp" alt="Streamerz Overlays page" width="1100" height="800" />
+    </figure>
+
+    <div class="btn-row">
+      <a class="btn btn-primary" href="/studio/"><Icon name="palette" size={15} /><span>Overlay Studio</span></a>
+      <a class="btn btn-ghost" href={manual + "docs/OVERLAYS.md"}><Icon name="external-link" size={15} /><span>Overlay API</span></a>
+    </div>
   </article>
 </Page>

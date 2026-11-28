@@ -1,0 +1,51 @@
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 35rem));
+    align-items: center;
+    gap: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .hero h1 {
+    font-size: clamp(1.875rem, 3.5vw, 2.65rem);
+    line-height: 1.03;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  .hero-lead {
+    max-inline-size: 43ch;
+    color: var(--muted);
+    font-size: 1rem;
+  }
+
+  .showcase-frame { max-inline-size: 35rem; }
+
+  .showcase-stage { position: relative; }
+
+  .showcase-zoom {
+    position: absolute;
+    inset: auto 0.6rem 0.6rem auto;
+  }
+
+  .showcase-frame .tab-chip {
+    border-color: transparent;
+    color: var(--muted);
+  }
+
+  .showcase-frame .tab-chip[aria-pressed="true"] { color: var(--accent); }
+
+  .showcase-frame figcaption {
+    padding: 0.4rem;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .home-section { border-block-start: 1px solid var(--rule); }
+
+  @media (max-width: 800px) {
+    .hero-grid { grid-template-columns: minmax(0, 1fr); }
+    .showcase-frame .tab-chip .ui-icon { display: none; }
+  }
+}

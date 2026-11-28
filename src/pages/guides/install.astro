@@ -1,51 +1,61 @@
 ---
 import Page from "../../layouts/Page.astro";
-import { downloads, manual, repo, release } from "../../lib/release.js";
-const packages = repo + "/releases/download/" + release + "/";
+import Icon from "../../components/Icon.astro";
+import { manual, packages, release, windowsDownload, linuxDownload } from "../../lib/release.js";
+const linuxPackages = [
+  ["Debian / Ubuntu", ".deb"],
+  ["Fedora / openSUSE", ".rpm"],
+  ["Arch Linux", ".pkg.tar.zst"],
+  ["Flatpak bundle", ".flatpak"],
+] as const;
 ---
 
-<Page
-  title="Install Streamerz"
-  description="Choose a Windows or Linux release and open the desktop window."
->
-  <article>
-    <a class="back" href="/guides/">
-      All guides
-    </a>
-    <h1>Install Streamerz</h1>
-    <p>Choose a 64-bit desktop download for Streamerz {release}.</p>
-    <div class="buttons">
-      <a class="button" href={packages + "Streamerz-windows-x86_64.exe"}>
-        Windows executable
+<Page title="Install Streamerz" description="Download Streamerz for Windows or Linux.">
+  <article class="prose">
+    <a class="back-link" href="/guides/"><Icon name="book-open" size={14} /> Guides</a>
+    <h1>Install Streamerz {release}</h1>
+    <p>Streamerz runs on x86-64 Windows and Linux (64-bit Intel or AMD).</p>
+
+    <div class="btn-row" style="margin-block: 0.9rem;">
+      <a class="btn" href={windowsDownload} data-install-platform="windows">
+        <Icon name="download" size={16} /><span>Windows executable</span>
       </a>
-      <a class="secondary" href={packages + "Streamerz-linux-x86_64.AppImage"}>
-        Linux AppImage
+      <a class="btn" href={linuxDownload} data-install-platform="linux">
+        <Icon name="download" size={16} /><span>Linux AppImage</span>
       </a>
     </div>
-    <p>
-      <a href={downloads}>Latest release and other Linux packages</a>
-    </p>
+
+    <p>Run the Windows executable directly. On Linux, mark the AppImage as executable before opening it.</p>
+
+    <h2>Linux packages</h2>
+    <div class="btn-row">
+      {linuxPackages.map(([label, extension]) => (
+        <a class="btn" href={packages + "Streamerz-linux-x86_64" + extension}>
+          <Icon name="download" size={14} /> {label}
+        </a>
+      ))}
+      <a class="btn btn-ghost" href="https://pedrozamecki.github.io/streamerz/">Package repositories</a>
+    </div>
+
+    <h2>Install with Flatpak</h2>
+    <div class="code-copy-box liquid-pill">
+      <code id="flatpak-cmd">flatpak install --user https://pedrozamecki.github.io/streamerz/streamerz.flatpakref</code>
+      <button type="button" class="icon-btn" data-copy="flatpak-cmd" aria-label="Copy Flatpak command" title="Copy">
+        <Icon name="copy" size={15} />
+      </button>
+      <span id="copy-status" role="status"></span>
+    </div>
+
+    <h2>First run</h2>
     <ol>
-      <li>
-        Install the package or run the executable. For the AppImage, allow the
-        downloaded file to run as a program in its file properties.
-      </li>
-      <li>
-        Launch Streamerz, then click its tray icon to open the window. Choose
-        where to keep your settings when prompted.
-      </li>
-      <li>
-        Open <strong>Accounts</strong> to connect a channel. You can also try an
-        overlay locally before signing in to a platform.
-      </li>
+      <li>Launch Streamerz and click the tray icon to open the window.</li>
+      <li>Choose where to store <code>streamerz.json</code>.</li>
+      <li>Open <strong>Accounts</strong> to connect platforms, or try local OBS overlays first.</li>
     </ol>
-    <p>
-      <a href={manual + "README.md#install"}>Package and update instructions</a>
-    </p>
-    <p>
-      <a class="secondary" href="/guides/overlays/">
-        Try a clock overlay
-      </a>
-    </p>
+
+    <div class="btn-row" style="margin-block-start: 1.75rem;">
+      <a class="btn" href="/guides/overlays/"><Icon name="layers" size={15} /><span>Try a clock overlay</span></a>
+      <a class="btn btn-ghost" href={manual + "README.md#install"}><Icon name="external-link" size={15} /><span>Full install docs</span></a>
+    </div>
   </article>
 </Page>

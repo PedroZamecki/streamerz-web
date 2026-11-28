@@ -1,60 +1,72 @@
-# Streamerz web
+# Streamerz Web
 
-Public desktop guides and a private account pilot for Streamerz. The public site runs without a database, a domain or a provider registration. The pilot adds email or Google sign-in and a reversible request for cloud backups. The [90-day delivery plan](PLAN.md) covers managed Kick, creator grants and the conditions for starting paid sales.
+Public website, interactive Overlay Studio, 24-pack overlay catalog, Creator Marketplace, and account backend for Streamerz.
+
+- **Public site (zero backend needed):** Homepage, desktop downloads, install/overlay/automation guides, all 24 official desktop overlays, and full multi-template Overlay Studio `.streamerz` export work with `PILOT_ENABLED=false` and zero credentials.
+- **Full local MVP stack (`npm run dev`):** Boots real PostgreSQL via PGlite (`dev/local-supabase.mjs`), runs all SQL migrations in `supabase/migrations/` with real Row Level Security, seeds demo creator and streamer accounts, builds Astro, and starts Cloudflare Wrangler locally.
+- **Production architecture:** Static Astro output in `dist/` + Cloudflare Worker (`service/worker.mjs`) + Supabase Auth and PostgreSQL (`private` schema + `security invoker` RPCs). See [AGENTS.md](AGENTS.md) for concrete web dev rules and [PLAN.md](PLAN.md) for the production launch roadmap.
 
 ## Run locally
 
-Use Node 22.23.4 or newer on a supported Node release. From this directory:
+Requires Node 22.23.4 or newer:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Wrangler. This builds the static site and starts the Worker locally. Restart the command after editing a page. For live editing of public pages alone, run `npx astro dev`. Wrangler serves both the pages and API for a complete test.
+`npm run dev` starts the fast HMR dev stack:
+1. Local PostgreSQL (PGlite) on `http://127.0.0.1:18788`, persisted to `.local-db/pglite/` with seeded accounts (`alice@streamerz.local`, `bob@streamerz.local`, `studio@streamerz.local`, OTP code `123456`).
+2. Local Node API server running the exact `service/worker.mjs` `handle()` on `http://127.0.0.1:18787`.
+3. Astro Dev Server with instant Vite HMR on `http://127.0.0.1:4321`, proxying `/api/*`, `/healthz`, and `/_local-supabase/*`.
 
-| Request | Access | Result |
+To test inside the full Cloudflare Wrangler local runtime against built `dist/`, run `npm run dev:edge`.
+
+## Verification
+
+Run everything in one command:
+
+```sh
+npm run check
+```
+
+This runs unit, PGlite RLS, fullstack HTTP-to-Postgres, `.streamerz` template ZIP, copy/icon lint, MCP tests, Chrome Modern Web Guidance `legacy-scan`, Astro build, Playwright E2E (375px and 1280px), and `wrangler deploy --dry-run`.
+
+## API routes
+
+| Route | Access | Purpose |
 | --- | --- | --- |
-| GET /healthz | Public | Process readiness and pilot configuration sanity. Dependency availability is checked when used. |
-| GET /api/pilot | Public | Enrollment state and support contact. When open, also the Supabase origin and browser publishable key. |
-| GET /api/backup-interest | Signed-in user | Current user's saved request as an interested boolean. |
-| PUT /api/backup-interest | Signed-in user | Record the request once. Repeating the request has the same result. |
-| DELETE /api/backup-interest | Signed-in user | Withdraw the request. Safe to retry. |
+| `GET /healthz` | Public | Worker readiness and config sanity |
+| `GET /api/pilot` | Public | Account service status, contact, and browser Supabase config when enabled |
+| `GET /api/marketplace` | Public | Browse published creator listings (works gracefully when accounts are closed) |
+| `GET / PUT / DELETE /api/backup-interest` | Signed-in | Record or withdraw cloud backup beta interest |
+| `GET / PUT /api/profile` | Signed-in | Read or update `@handle`, display name, bio, and creator toggle |
+| `GET /api/designs`, `PUT / DELETE /api/designs/:id` | Signed-in | Save, list, and delete multi-template Studio overlays |
+| `PUT / DELETE /api/designs/:id/grants` | Signed-in | Grant or revoke private overlay access by `@handle` or UUID |
+| `POST / DELETE /api/marketplace`, `POST /:id/claim`, `PUT / DELETE /:id/grants` | Signed-in | Publish packs, claim free packs, grant/revoke creator unlocks |
+| `GET /api/entitlements` | Signed-in | List your published listings and unlocked packs |
+| `GET / POST /api/backups`, `GET / DELETE /api/backups/:id` | Signed-in | Store portable JSON backups (100 KB max, 5 slots, blocks secrets) |
+| `GET /api/connections`, `PUT / DELETE /api/connections/:provider` | Signed-in | Manage Twitch, Kick, YouTube, TikTok, and Spotify channel connections |
+| `GET /api/devices`, `POST /api/devices/pair`, `DELETE /api/devices/:id` | Signed-in | Pair and individually revoke desktop Streamerz instances |
 
-## Prepare a private staging environment
+## Database migrations
 
-1. Use accounts owned by the maintainer. Choose the staging HTTPS origin, record the renewal price before purchasing a domain, set MFA and save recovery codes offline. A Cloudflare staging hostname is enough for initial web tests.
-2. In a dedicated Supabase project, run [001_backup_interest.sql](supabase/migrations/001_backup_interest.sql) once in the SQL editor. Keep the `private` schema outside the exposed Data API schemas. Public RPCs run with the caller's rights. The row is keyed by the authenticated user and is deleted with that account.
-3. In Supabase Auth, disable new user sign-ups and anonymous sign-ins. Provision the invited test addresses through the admin dashboard. Keep email sign-in enabled. Configure a transactional SMTP sender and set the email login template to include the numeric `{{ .Token }}` value. Test a real inbox and a non-invited address.
-4. Configure **Google sign-in for identity** in Supabase. Register the exact callback Supabase gives you with Google. Set the Auth site URL and allow the exact staging return URL ending in `/pilot/`. Use separate exact URLs in production. Use basic identity scopes. The YouTube Data API connection is a separate registration and consent decision.
-5. For local testing, copy `.dev.vars.example` to `.dev.vars`. Set `PILOT_CONTACT` to a monitored private mailbox, `SUPABASE_URL` to the project HTTPS origin and `SUPABASE_PUBLISHABLE_KEY` to the project's `sb_publishable_` key. Set `PILOT_ENABLED=true` only after configuring Auth and the migration. For a deployed environment set the same names in Worker bindings. The browser receives the publishable key. Store admin credentials and Google client secrets only in their respective provider consoles.
-6. Build and check the deployment locally with `npm run build` and `npx wrangler deploy --dry-run`. To publish an authorized staging deployment, select the maintainer's Cloudflare account and the intended Worker name before deploying. Default configuration serves public pages with enrollment closed. Keep the privacy contact configured whenever accounts exist.
-7. With two invited identities, complete email and Google sign-in, request a backup, reload, withdraw, and sign out. Confirm that each sees only its own state, an uninvited Google identity cannot enter, and the same verified email reaches the intended account on both methods. Check account recovery before enrolling anyone else.
+Apply in order inside your Supabase project SQL editor:
 
-The SDK stores the session in this browser. The Worker forwards the user's bearer token to a fixed Supabase RPC using a publishable key. The database derives ownership from that token. Static downloads, images and guides load independently of account-service availability.
+1. `supabase/migrations/001_backup_interest.sql`
+2. `supabase/migrations/002_platform_mvp.sql`
 
-## Operate the pilot
-
-Count requests in the Supabase SQL editor with `select count(*) from private.backup_interest;`. Count active rows. Withdrawal and account deletion remove the row. No email export is needed.
-
-Use the private contact for account deletion. Verify the requester's identity, delete the matching Auth user through the dashboard, and check that the request row disappeared. Keep the support record free of tokens and chat history. Review actual hosting log retention, the published operator contact and provider settings before admitting real users.
-
-To pause invitations, stop provisioning users and keep normal access available for existing testers. To close the web pilot, set `PILOT_ENABLED=false`. This closes the portal and Worker routes. To suspend access at Supabase during an incident, also revoke the authenticated role's EXECUTE privileges on the two RPCs and manage affected sessions there. For a site regression, restore the last verified Worker and asset deployment. Preserve the database when rolling back the website.
+Keep the `private` schema outside Supabase's exposed Data API schemas. `private.oauth_credentials` has zero grants for `anon` or `authenticated`.
 
 ## Verification
 
 ```sh
 npm test
-npx playwright install chromium
-npm run test:browser
-npm run build
-npx wrangler deploy --dry-run
+npm --prefix mcp test
+npx --yes modern-web-guidance@latest legacy-scan src public
+CHROMIUM_PATH=/usr/bin/chromium npm run verify
 ```
-
-After Chromium is available, `npm run verify` runs the service tests, browser checks and deployment dry run in order. Set `CHROMIUM_PATH` to use installed Chromium. Browser tests run the real local Worker and built static assets. The account journey uses browser fixtures for identity and preference responses. Worker tests exercise the RPC mapping. The migration test runs PostgreSQL through PGlite with simulated Supabase auth roles and two separate user identities. The hosted Auth gateway, email delivery, provider consent and production DNS require the staging checks above.
-
-The optional stdio adapter lives in [mcp](mcp/). Install its dependencies with `npm ci --prefix mcp` and test it with `npm --prefix mcp test`. Its health tool can call the running Worker using `STREAMERZ_WEB_URL`. The older connection-status tool targets a proposed managed OAuth endpoint and has fixture coverage only. The website build and its test suite run independently of this adapter.
 
 ## Desktop content
 
-The logo, screenshots and automation reference come from desktop release [v1.10.1](https://github.com/PedroZamecki/streamerz/releases/tag/v1.10.1), commit `1490e0c7e621fd6863a503638fd7ca6e87f7d41b`. The screenshots are optimized local WebP copies. The full automation guide and its plain Markdown download are built from the same file. When updating the desktop reference, update the pin in `src/lib/release.js`, copy `docs/AUTOMATION.md` from that tag and verify the guide steps and screenshots against the release. Third-party and desktop asset notices are in [public/licenses](public/licenses/).
+Screenshots and automation docs are pinned to desktop release [v1.10.1](https://github.com/PedroZamecki/streamerz/releases/tag/v1.10.1). Notices live in [public/licenses](public/licenses/).

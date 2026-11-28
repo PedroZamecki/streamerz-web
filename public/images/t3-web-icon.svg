@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="sz-grad" x1="111.659" y1="1088.835" x2="971.865" y2="-8.835" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#93278f"/>
+      <stop offset="1" stop-color="#1b1464"/>
+    </linearGradient>
+    <linearGradient id="web-tag-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06b6d4"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <!-- Normal Streamerz logo -->
+  <g transform="translate(0, -40) scale(0.92)" transform-origin="540 540">
+    <path d="M891.762 93.38 L422.845 93.38 C295.221 93.38 191.762 193.36 191.762 316.69 C191.762 440.021 295.221 540 422.845 540 L660.679 540 C788.303 540 891.762 639.979 891.762 763.31 C891.762 886.64 788.303 986.62 660.679 986.62 L191.762 986.62" fill="none" stroke="url(#sz-grad)" stroke-width="185" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M412.296 316.691 L890 316.691 L193.524 761.692 L683.43 761.692" fill="none" stroke="url(#sz-grad)" stroke-width="185" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M891.762 93.38 L422.845 93.38 C295.221 93.38 191.762 193.36 191.762 316.69 C191.762 440.021 295.221 540 422.845 540 L660.679 540 C788.303 540 891.762 639.979 891.762 763.31 C891.762 886.64 788.303 986.62 660.679 986.62 L191.762 986.62" fill="none" stroke="#ffffff" stroke-width="100" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M412.296 316.691 L890 316.691 L193.524 761.692 L683.43 761.692" fill="none" stroke="#ffffff" stroke-width="100" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Crisp WEB badge tag for T3 Code project differentiation -->
+  <rect x="440" y="690" width="600" height="330" rx="110" fill="#090c14"/>
+  <rect x="462" y="712" width="556" height="286" rx="92" fill="url(#web-tag-bg)" stroke="#e0f2fe" stroke-width="18"/>
+  <text x="740" y="924" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="215" font-weight="900" letter-spacing="8" fill="#ffffff">WEB</text>
+</svg>

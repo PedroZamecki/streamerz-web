@@ -1,71 +1,12 @@
 ---
 import Page from "../layouts/Page.astro";
+import AccountHub from "../components/AccountHub.astro";
 ---
 
 <Page
   title="Private beta"
-  description="Manage your invitation and request cloud backups for Streamerz."
+  description="Manage your invitation, cloud backups, OAuth channels, and overlay library for Streamerz."
+  noindex
 >
-  <article>
-    <h1>Private beta</h1>
-    <p id="intro">
-      The account pilot is for invited testers. The desktop app is available to
-      everyone.
-    </p>
-    <noscript>Enable JavaScript to check account access.</noscript>
-    <p id="notice" role="status">
-      Checking availability…
-    </p>
-    <div id="signin" hidden>
-      <form id="email-form">
-        <label for="email">Invited email address</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autocomplete="email"
-          required
-        />
-        <button>Send sign-in code</button>
-      </form>
-      <form id="code-form" hidden>
-        <label for="code">Code from your email</label>
-        <input
-          id="code"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          pattern="[0-9]+"
-          required
-        />
-        <button>Verify code</button>
-      </form>
-      <button type="button" id="google">
-        Continue with Google
-      </button>
-    </div>
-    <section id="account" hidden>
-      <p>
-        Signed in as <strong id="identity"></strong>
-      </p>
-      <h2>Cloud backups</h2>
-      <p>
-        We’ll start a backup pilot when 100 people request it. You can withdraw
-        your request here at any time.
-      </p>
-      <button type="button" id="interest" disabled>
-        Loading preference
-      </button>
-      <br />
-      <button type="button" id="signout">
-        Sign out of this browser
-      </button>
-    </section>
-    <p id="contact" hidden>
-      For account help or deletion,{" "}
-      <a id="mail">contact the maintainer privately</a>.
-    </p>
-  </article>
-  <script>
-    import "../lib/pilot.js";
-  </script>
+  <AccountHub heading="Private beta" />
 </Page>

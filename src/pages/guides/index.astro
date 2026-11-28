@@ -1,40 +1,39 @@
 ---
 import Page from "../../layouts/Page.astro";
+import LinkRow from "../../components/LinkRow.astro";
+import PageHeader from "../../components/PageHeader.astro";
 import { manual, release } from "../../lib/release.js";
+
+const guides = [
+  { href: "/guides/install/", icon: "download", title: "Install", description: "Get Streamerz running on Windows or Linux." },
+  { href: "/guides/overlays/", icon: "layers", title: "OBS Overlays", description: "Add your first overlay to an OBS scene." },
+  { href: "/guides/automation/", icon: "zap", title: "Automations", description: "Create a trigger and see what it does in a test." },
+] as const;
+
+const refs = [
+  ["Chat", "docs/CHAT.md", "message-square"],
+  ["Commands", "docs/COMMANDS.md", "terminal"],
+  ["Integrations", "docs/INTEGRATIONS.md", "plug"],
+  ["Overlays API", "docs/OVERLAYS.md", "layers"],
+  ["Triggers & Actions", "docs/reference/README.md", "zap"],
+  ["WASM Plugins", "PLUGINS.md", "puzzle"],
+] as const;
 ---
 
-<Page
-  title="Guides"
-  description="Install Streamerz, add overlays and find versioned desktop documentation."
->
-  <article>
-    <h1>Guides</h1>
-    <p>Start with a local setup, then connect the platforms you use.</p>
-    <ul class="links">
-      <li>
-        <a href="/guides/install/">Install and open Streamerz</a>
-      </li>
-      <li>
-        <a href="/guides/overlays/">Add a clock overlay to OBS</a>
-      </li>
-      <li>
-        <a href="/guides/automation/">Build an automation</a>
-      </li>
-    </ul>
-    <h2>Desktop reference</h2>
-    <p>These references describe Streamerz {release}.</p>
-    <ul class="links">
-      {[
-        ["Chat and moderation", "docs/CHAT.md"],
-        ["Chat commands", "docs/COMMANDS.md"],
-        ["Platform integrations", "docs/INTEGRATIONS.md"],
-        ["Overlay settings and permissions", "docs/OVERLAYS.md"],
-        ["Trigger and action reference", "docs/reference/README.md"],
-      ].map(([label, path]) => (
-        <li>
-          <a href={manual + path}>{label}</a>
-        </li>
-      ))}
-    </ul>
-  </article>
+<Page title="Guides" description="Install Streamerz, add OBS overlays, and build automations.">
+  <section class="section-tight">
+    <div class="container stack-lg">
+      <PageHeader title="Guides" description={`Instructions for Streamerz ${release}.`} />
+      <div class="home-columns">
+        <div>
+          <h2>Get started</h2>
+          {guides.map((guide) => <LinkRow {...guide} />)}
+        </div>
+        <div>
+          <h2>Reference</h2>
+          {refs.map(([title, path, icon]) => <LinkRow href={manual + path} {title} {icon} />)}
+        </div>
+      </div>
+    </div>
+  </section>
 </Page>

@@ -1,58 +1,312 @@
 import { test, expect } from "@playwright/test";
+import { unzipSync, strFromU8 } from "fflate";
+import { readFile } from "node:fs/promises";
+
+test.describe("theme without JavaScript", () => {
+  test.use({ javaScriptEnabled: false, colorScheme: "light" });
+
+  test("follows the OS and leaves manual controls disabled", async ({ page }) => {
+    await page.goto("/");
+    const trigger = page.getByRole("button", { name: "Color theme, System" });
+    await expect(trigger).toBeDisabled();
+    await expect(trigger.locator(".theme-glyph-system")).toBeVisible();
+    await expect(page.locator(".brand .logo-light:visible")).toHaveCount(2);
+    await expect(page.locator("#theme-menu")).toBeHidden();
+  });
+});
 
 for (const width of [375, 1280]) {
-  test(
-    "public site and guides work at " + width + "px",
-    async ({ page, request }) => {
-      await page.setViewportSize({ width, height: 900 });
-      const errors = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(
-        "Stream automation",
-      );
-      await expect(
-        page.getByRole("link", { name: "Download Streamerz" }),
-      ).toHaveAttribute("href", /releases\/latest$/);
-      await expect(page.locator(".screen img")).toBeVisible();
-      expect(
-        await page
-          .locator(".screen img")
-          .evaluate((img) => img.complete && img.naturalWidth > 0),
-      ).toBeTruthy();
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      await page.getByRole("link", { name: "Setup guide" }).click();
-      await expect(
-        page.getByRole("link", { name: "Windows executable" }),
-      ).toHaveAttribute("href", /Streamerz-windows-x86_64\.exe$/);
-      await page.getByRole("link", { name: "Try a clock overlay" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "Add a clock overlay",
-      );
-      await page.getByRole("link", { name: "All guides" }).click();
-      await page.getByRole("link", { name: "Build an automation" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-        "Build an automation",
-      );
-      await page.getByRole("link", { name: "Private beta" }).click();
-      await expect(page.getByRole("status")).toContainText("closed");
-      await expect(
-        page.getByRole("button", { name: "Send sign-in code" }),
-      ).toBeHidden();
-      expect((await request.get("/healthz")).status()).toBe(200);
-      const markdown = await request.get("/guides/automation.md");
-      expect(markdown.headers()["content-type"]).toContain("text/markdown");
-      expect(await markdown.text()).toContain("# Build an automation");
-      const missing = await request.get("/missing-page");
-      expect(missing.status()).toBe(404);
-      expect(await missing.text()).toContain("Page not found");
-      expect(errors).toEqual([]);
-    },
-  );
+  test("production CSS preserves component styles at " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [theme, ink] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(20, 35, 56)"]]) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const route of ["/studio/", "/marketplace/"]) {
+        await page.goto(route);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.locator(`.brand .logo-${theme}:visible`)).toHaveCount(2);
+        await expect(page.locator(".brand img:visible")).toHaveCount(2);
+        await expect(page.locator("#theme-trigger .theme-glyph-system")).toBeVisible();
+        const action = route === "/studio/"
+          ? page.locator("#st-export")
+          : page.getByRole("link", { name: "Build in Studio" });
+        await expect(action).toHaveCSS("color", ink);
+        await expect(action).toHaveCSS("font-weight", "650");
+      }
+    }
+  });
+
+  test("public site, liquid glass, official logo, theme popover, Studio, Marketplace & guides at " + width + "px", async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const systemTheme = width === 375 ? "light" : "dark";
+    await page.emulateMedia({ colorScheme: systemTheme });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(`${page.url()} :: ${e.message}`));
+    const consoleErrors = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") consoleErrors.push(`${page.url()} :: ${m.text()}`);
+    });
+
+    await page.goto("/");
+
+    // Official favicon, SEO metadata, and system theme default
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/images/streamerz.svg");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /^https:\/\/.+\/$/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/images\/og-card\.png$/);
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+    expect(await page.locator('script[type="application/ld+json"]').textContent()).toContain('"SoftwareApplication"');
+    await expect(page.locator("html")).toHaveAttribute("data-theme", systemTheme);
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light dark");
+    await expect(page.locator("#liquid-glass-lens")).toHaveCount(1);
+    await expect(page.locator("#liquid-glass-pill")).toHaveCount(1);
+
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Stream automation");
+
+    // Screenshot switcher + native <dialog> lightbox
+    const shot = page.locator("#shot-img");
+    await expect(shot).toBeVisible();
+    expect(await shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBeTruthy();
+    await page.locator('#shot-picker button[data-shot-id="overlays"]').click();
+    await expect(shot).toHaveAttribute("src", "/images/overlays.webp");
+    await page.locator('#shot-picker button[data-shot-id="servers"]').click();
+    await expect(shot).toHaveAttribute("src", "/images/servers.webp");
+
+    await page.locator("#zoom-trigger").click();
+    await expect(page.locator("#shot-lightbox")).toHaveAttribute("open", "");
+    await page.locator('#shot-lightbox button[aria-label="Close"]').click();
+    await expect(page.locator("#shot-lightbox")).not.toHaveAttribute("open", "");
+
+    // Theme follows the system, persists overrides, and stays centered under its button.
+    const trigger = page.locator("#theme-trigger");
+    const menu = page.locator("#theme-menu");
+    async function expectThemeIcon(mode, label) {
+      await expect(trigger).toHaveAccessibleName(`Color theme, ${label}`);
+      await expect(trigger.locator("svg:visible")).toHaveCount(1);
+      const icon = trigger.locator(`.theme-glyph-${mode}`);
+      await expect(icon).toBeVisible();
+      const button = await trigger.boundingBox();
+      const glyph = await icon.boundingBox();
+      for (const [axis, length] of [["x", "width"], ["y", "height"]]) {
+        const offset = glyph[axis] + glyph[length] / 2 - button[axis] - button[length] / 2;
+        expect(Math.abs(offset)).toBeLessThan(0.5);
+      }
+    }
+
+    await expectThemeIcon("system", systemTheme === "dark" ? "System (Dark)" : "System (Light)");
+    await trigger.focus();
+    await trigger.press("Enter");
+    await expect(menu).toBeVisible();
+    const anchor = await trigger.boundingBox();
+    const panel = await menu.boundingBox();
+    const header = await page.locator(".site-header").boundingBox();
+    expect(Math.abs(panel.x + panel.width / 2 - anchor.x - anchor.width / 2)).toBeLessThanOrEqual(2);
+    expect(panel.y).toBeGreaterThanOrEqual(header.y + header.height + 4);
+    expect(panel.x).toBeGreaterThanOrEqual(8);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(width - 8);
+    await expect(trigger).not.toHaveAttribute("title", /./);
+    const system = menu.getByRole("button", { name: "System" });
+    const light = menu.getByRole("button", { name: "Light" });
+    const dark = menu.getByRole("button", { name: "Dark" });
+    await expect(system).toHaveAttribute("aria-pressed", "true");
+
+    const iconRail = (await system.locator("svg").boundingBox()).x;
+    for (const row of [light, dark]) {
+      expect((await row.locator("svg").boundingBox()).x).toBe(iconRail);
+    }
+    const selectedStyle = await system.evaluate((row) => {
+      const { color, backgroundColor } = getComputedStyle(row);
+      return { color, backgroundColor };
+    });
+    await system.hover();
+    await expect(system).toHaveCSS("color", selectedStyle.color);
+    await expect(system).toHaveCSS("background-color", selectedStyle.backgroundColor);
+
+    const neighbor = width === 375
+      ? page.getByRole("button", { name: "Navigation menu" })
+      : page.getByRole("link", { name: "Install", exact: true });
+    const ring = await trigger.evaluate((button) => {
+      const { outlineWidth, outlineOffset } = getComputedStyle(button);
+      return parseFloat(outlineWidth) + parseFloat(outlineOffset);
+    });
+    expect(anchor.x + anchor.width + ring).toBeLessThan((await neighbor.boundingBox()).x);
+
+    for (const row of [system, light, dark, neighbor]) {
+      await page.keyboard.press("Tab");
+      await expect(row).toBeFocused();
+    }
+    await expect(menu).toBeHidden();
+
+    await trigger.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await expect(menu).toBeHidden();
+    await expect(trigger).not.toBeFocused();
+
+    await trigger.press("Enter");
+    await light.press("Enter");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expectThemeIcon("light", "Light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expectThemeIcon("light", "Light");
+    await trigger.click();
+    await page.locator('[data-theme-choice="dark"]').click();
+    await expectThemeIcon("dark", "Dark");
+    await trigger.click();
+    await page.locator('[data-theme-choice="system"]').click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expectThemeIcon("system", "System (Dark)");
+    await page.emulateMedia({ colorScheme: "light", forcedColors: "active" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator(".site-header")).toHaveCSS("backdrop-filter", "none");
+    await expectThemeIcon("system", "System (Light)");
+    await page.emulateMedia({ forcedColors: "none" });
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // Overlay Studio: switch templates, inspect JSON, export valid .streamerz zip
+    await page.goto("/studio/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overlay Studio");
+    const selectTemplate = (kind) => page.locator(`#template-tabs button[data-kind="${kind}"]`).click();
+    await page.getByLabel("Name", { exact: true }).fill("My stream clock");
+    await selectTemplate("goal");
+    await expect(page.locator("#pv-goal")).toBeVisible();
+    await expect(page.locator('#st-preset option[value="neon"]')).toHaveAttribute("hidden", "");
+    await page.getByLabel("Style").selectOption("broadcast");
+    await selectTemplate("starting-soon");
+    await expect(page.getByLabel("Style")).toBeHidden();
+    await selectTemplate("clock");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("My stream clock");
+    await page.goto("/studio/?template=goal");
+    await expect(page.getByLabel("Style")).toHaveValue("broadcast");
+    await expect(page.locator("#pv-goal")).toHaveAttribute("data-preset", "broadcast");
+    await page.locator("#open-manifest").click();
+    await expect(page.locator("#manifest-dialog")).toHaveAttribute("open", "");
+    await expect(page.locator("#manifest-preview")).toContainText('"format": 1');
+    await page.locator('#manifest-dialog button[aria-label="Close"]').click();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#st-export").click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.streamerz$/);
+    const files = unzipSync(new Uint8Array(await readFile(await download.path())));
+    expect(Object.keys(files).sort()).toEqual(["actions.json", "files/index.html", "template.json"]);
+    expect(JSON.parse(strFromU8(files["template.json"])).format).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // Marketplace: 24 official overlays searchable & inspectable
+    await page.goto("/marketplace/");
+    await expect(page.locator("[data-official-card]")).toHaveCount(24);
+    await expect(page.locator("#community-section")).toBeHidden();
+    await expect(page.locator("#mk-source")).toBeHidden();
+    await page.locator("#mk-search").fill("not-an-overlay-12345");
+    await expect(page.locator("#official-section")).toBeHidden();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.locator("[data-official-card]:visible")).toHaveCount(24);
+    await page.locator("#mk-search").fill("subathon");
+    await expect(page.locator("[data-official-card]:visible")).toHaveCount(1);
+    await page.locator('[data-inspect-official="subathon"]').click();
+    await expect(page.locator("#pack-dialog")).toHaveAttribute("open", "");
+    await expect(page.locator("#pack-dialog-title")).toHaveText("Subathon");
+    await page.locator('#pack-dialog button[aria-label="Close"]').click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    await page.route("**/api/marketplace", (route) => route.fulfill({
+      json: {
+        communityEnabled: true,
+        listings: [{
+          id: "50000000-0000-4000-8000-000000000001",
+          template_kind: "clock",
+          title: "Creator clock",
+          summary: "A clock for your stream.",
+          category: "clocks",
+          creator_handle: "studio_labs",
+          version: 1,
+          price_cents: 0,
+          currency: "USD",
+        }],
+      },
+    }));
+    await page.reload();
+    await page.getByLabel("Filter by source").selectOption("community");
+    await expect(page.locator("#official-section")).toBeHidden();
+    await page.getByRole("button", { name: "Details for Creator clock" }).click();
+    await expect(page.locator("#pack-dialog-title")).toHaveText("Creator clock");
+    await expect(page.getByRole("button", { name: "Download free" })).toBeVisible();
+    await page.locator('#pack-dialog button[aria-label="Close"]').click();
+
+    // Guides & versioned Markdown
+    await page.goto("/guides/install/");
+    await expect(page.getByRole("link", { name: "Windows executable" })).toHaveAttribute(
+      "href",
+      /Streamerz-windows-x86_64\.exe$/,
+    );
+    await page.getByRole("link", { name: "Try a clock overlay" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add a clock overlay");
+    await page.goto("/guides/automation/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Build an automation");
+
+    // Closed account page hides sign-in controls cleanly
+    await page.goto("/pilot/");
+    await expect(page.locator("#notice")).toContainText("closed");
+    await expect(page.getByRole("button", { name: "Send code" })).toBeHidden();
+
+    // Legal & discovery endpoints
+    await page.goto("/terms/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms of use");
+    const sitemap = await request.get("/sitemap.xml");
+    expect(sitemap.status()).toBe(200);
+    expect(await sitemap.text()).toContain("<urlset");
+    const robots = await request.get("/robots.txt");
+    expect(robots.status()).toBe(200);
+    expect(await robots.text()).toContain("Sitemap:");
+
+    expect((await request.get("/healthz")).status()).toBe(200);
+    const markdown = await request.get("/guides/automation.md");
+    expect(markdown.headers()["content-type"]).toContain("text/markdown");
+    expect(await markdown.text()).toContain("# Build an automation");
+    const missing = await request.get("/missing-page");
+    expect(missing.status()).toBe(404);
+    expect(await missing.text()).toContain("Page not found");
+
+    expect(errors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+}
+
+for (const [platform, architecture, bitness, userAgent, download] of [
+  ["Windows", "x86", "64", "Windows", "Streamerz-windows-x86_64.exe"],
+  ["Linux", "x86", "64", "Linux", "Streamerz-linux-x86_64.AppImage"],
+  ["Windows", "", "64", "Windows NT 10.0; Win64; x64", "Streamerz-windows-x86_64.exe"],
+  ["Linux", "arm", "64", "Linux x86_64", null],
+  ["Linux", "x86", "32", "Linux x86_64", null],
+  ["macOS", "arm", "64", "Macintosh", null],
+  ["Android", "arm", "64", "Linux; Android", null],
+  ["", "", "", "Unknown browser", null],
+]) {
+  test(`download recommendation for ${platform || "unknown"} ${architecture || "masked"} ${bitness}`, async ({ page }) => {
+    await page.addInitScript(({ platform, architecture, bitness, userAgent }) => {
+      Object.defineProperty(navigator, "userAgent", { get: () => userAgent });
+      Object.defineProperty(navigator, "userAgentData", {
+        get: () => ({ platform, getHighEntropyValues: async () => ({ architecture, bitness }) }),
+      });
+    }, { platform, architecture, bitness, userAgent });
+    await page.goto("/");
+    const link = page.locator("main [data-download]");
+    const options = page.getByRole("link", { name: "Other options" });
+    if (download) {
+      await expect(link).toHaveAttribute("href", `https://github.com/PedroZamecki/streamerz/releases/latest/download/${download}`);
+      await expect(link).toHaveAccessibleName(`Download for ${platform}`);
+      await options.click();
+      await expect(page.locator(`[data-install-platform="${platform.toLowerCase()}"]`)).toHaveClass(/btn-primary/);
+    } else {
+      await expect(link).toHaveAttribute("href", "/guides/install/");
+      await expect(options).toBeHidden();
+    }
+  });
 }
 
 const authOrigin = "https://pilot-fixture.supabase.invalid";
@@ -69,102 +323,164 @@ async function enableFixture(page) {
   );
 }
 
-test("invited tester requests, reloads and withdraws using email code", async ({
-  page,
-}) => {
-  await enableFixture(page);
-  const user = {
-    id: "a0000000-0000-4000-8000-000000000001",
-    email: "tester@example.org",
-    role: "authenticated",
-    aud: "authenticated",
-    app_metadata: {},
-    user_metadata: {},
-  };
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  const payload = (part) =>
-    Buffer.from(JSON.stringify(part)).toString("base64url");
-  const token = [
-    payload({ alg: "HS256" }),
-    payload({ exp, sub: user.id, role: user.role }),
-    "Zml4dHVyZQ",
-  ].join(".");
-  const authCalls = [];
-  await page.route(authOrigin + "/auth/v1/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    authCalls.push(path);
-    if (path.endsWith("/otp")) {
-      expect(route.request().postDataJSON().create_user).toBe(false);
-      await route.fulfill({ json: {} });
-    } else if (path.endsWith("/verify")) {
-      expect(route.request().postDataJSON()).toMatchObject({
-        email: user.email,
-        token: "123456",
-      });
-      await route.fulfill({
-        json: {
-          user,
-          access_token: token,
-          refresh_token: "fixture",
-          token_type: "bearer",
-          expires_in: 3600,
-        },
-      });
-    } else if (path.endsWith("/logout")) {
-      await route.fulfill({ status: 204 });
-    } else if (path.endsWith("/user")) {
-      await route.fulfill({ json: user });
-    } else {
-      await route.abort();
-    }
-  });
-  let interested = false;
-  await page.route("**/api/backup-interest", async (route) => {
-    expect(route.request().headers().authorization).toBe("Bearer " + token);
-    if (route.request().method() === "PUT") interested = true;
-    if (route.request().method() === "DELETE") interested = false;
-    await route.fulfill({ json: { interested } });
-  });
-  await page.goto("/pilot/");
-  await page.getByLabel("Invited email address").fill(user.email);
-  await page.getByRole("button", { name: "Send sign-in code" }).click();
-  await page.getByLabel("Code from your email").fill("123456");
-  await page.getByRole("button", { name: "Verify code" }).click();
-  await page.getByRole("button", { name: "Request cloud backups" }).click();
-  await expect(page.getByRole("status")).toContainText("recorded");
-  await page.reload();
-  await page.getByRole("button", { name: "Withdraw request" }).click();
-  await expect(
-    page.getByRole("button", { name: "Request cloud backups" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Sign out of this browser" }).click();
-  await expect(
-    page.getByRole("button", { name: "Send sign-in code" }),
-  ).toBeVisible();
-  expect(interested).toBe(false);
-  expect(authCalls).toContain("/auth/v1/logout");
-});
+for (const width of [375, 1280]) {
+  test("Account Hub email OTP, backups, channels, devices, reload, withdraw, and sign-out at " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await enableFixture(page);
+    const user = {
+      id: "a0000000-0000-4000-8000-000000000001",
+      email: "tester@example.org",
+      role: "authenticated",
+      aud: "authenticated",
+      app_metadata: {},
+      user_metadata: {},
+    };
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const payload = (part) => Buffer.from(JSON.stringify(part)).toString("base64url");
+    const token = [payload({ alg: "HS256" }), payload({ exp, sub: user.id, role: user.role }), "Zml4dHVyZQ"].join(".");
+    const authCalls = [];
 
-test("Google sign-in starts PKCE with the configured callback", async ({
-  page,
-  baseURL,
-}) => {
+    await page.route(authOrigin + "/auth/v1/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      authCalls.push(path);
+      if (path.endsWith("/otp")) {
+        expect(route.request().postDataJSON().create_user).toBe(false);
+        await route.fulfill({ json: {} });
+      } else if (path.endsWith("/verify")) {
+        await route.fulfill({
+          json: { user, access_token: token, refresh_token: "fixture", token_type: "bearer", expires_in: 3600 },
+        });
+      } else if (path.endsWith("/logout")) {
+        await route.fulfill({ status: 204 });
+      } else if (path.endsWith("/user")) {
+        await route.fulfill({ json: user });
+      } else {
+        await route.abort();
+      }
+    });
+
+    let interested = false;
+    let profile = { user_id: user.id, handle: null, display_name: "", bio: "", creator_enabled: false };
+    const backups = [];
+    let deleteAttempts = 0;
+    const connections = [];
+    const devices = [];
+
+    await page.route("**/api/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const method = route.request().method();
+      if (path === "/api/pilot") return route.fallback();
+      expect(route.request().headers().authorization).toBe("Bearer " + token);
+
+      if (path === "/api/backup-interest") {
+        if (method === "PUT") interested = true;
+        if (method === "DELETE") interested = false;
+        return route.fulfill({ json: { interested } });
+      }
+      if (path === "/api/profile") {
+        if (method === "PUT") profile = { ...profile, ...route.request().postDataJSON() };
+        return route.fulfill({ json: { profile } });
+      }
+      if (path.startsWith("/api/backups/") && method === "DELETE") {
+        if (++deleteAttempts === 1) return route.fulfill({ status: 503, json: {} });
+        backups.length = 0;
+        return route.fulfill({ json: {} });
+      }
+      if (path === "/api/backups") {
+        if (method === "POST") {
+          const body = route.request().postDataJSON();
+          backups.push({
+            id: "30000000-0000-4000-8000-000000000001",
+            label: body.label,
+            desktop_version: body.desktop_version,
+            size_bytes: 512,
+            checksum_sha256: "a".repeat(64),
+            summary: { actions: 2, commands: 2 },
+            payload: body.payload,
+          });
+          return route.fulfill({ status: 201, json: { id: "30000000-0000-4000-8000-000000000001" } });
+        }
+        return route.fulfill({ json: { backups, maxSnapshots: 5 } });
+      }
+      if (path === "/api/connections") return route.fulfill({ json: { connections } });
+      if (path === "/api/devices") return route.fulfill({ json: { devices } });
+      if (path === "/api/devices/pair") {
+        const b = route.request().postDataJSON();
+        devices.push({
+          id: "40000000-0000-4000-8000-000000000001",
+          device_name: b.device_name,
+          platform: b.platform,
+          app_version: b.app_version,
+          pairing_fingerprint: "sz_fixture_1234",
+          revoked_at: null,
+        });
+        return route.fulfill({ status: 201, json: { id: "40000000-0000-4000-8000-000000000001", pairing_fingerprint: "sz_fixture_1234" } });
+      }
+      if (path === "/api/designs") return route.fulfill({ json: { designs: [] } });
+      if (path === "/api/entitlements") return route.fulfill({ json: { published: [], unlocked: [] } });
+      return route.fulfill({ json: {} });
+    });
+
+    await page.goto("/pilot/");
+    await page.getByLabel("Invited email").fill(user.email);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByLabel("Verification code").fill("123456");
+    await page.getByRole("button", { name: "Verify" }).click();
+
+    await page.getByRole("button", { name: "Request cloud backups" }).click();
+    await expect(page.locator("#notice")).toContainText("recorded");
+
+    await expect(page.getByLabel("JSON file")).toHaveAttribute("required", "");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Sample" }).click();
+    await expect(page.locator("#backups-list")).toContainText("Sample portable snapshot");
+    await page.getByRole("button", { name: "Delete Sample portable snapshot" }).click();
+    const confirmation = page.getByRole("dialog");
+    await expect(confirmation).toBeVisible();
+    expect(deleteAttempts).toBe(0);
+    await confirmation.getByRole("button", { name: "Confirm" }).click();
+    await expect(confirmation.getByRole("status")).toContainText("Try again");
+    await confirmation.getByRole("button", { name: "Confirm" }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(page.locator("#backups-list")).toContainText("No snapshots yet.");
+
+    await page.locator('#hub-tabs button[data-tab="connections"]').click();
+    await expect(page.locator("#connections-grid")).toContainText("Kick");
+    await expect(page.locator("#connections-grid button", { hasText: "Coming soon" }).first()).toBeDisabled();
+
+    await page.locator('#hub-tabs button[data-tab="devices"]').click();
+    await page.getByLabel("Computer name").fill("Arch Studio Box");
+    await page.getByRole("button", { name: "Pair device" }).click();
+    await expect(page.locator("#devices-list")).toContainText("Arch Studio Box");
+
+    await page.reload();
+    await page.getByRole("button", { name: "Withdraw backup vote" }).click();
+    await expect(page.getByRole("button", { name: "Request cloud backups" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
+    expect(interested).toBe(false);
+    expect(authCalls).toContain("/auth/v1/logout");
+    expect(errors).toEqual([
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    ]);
+  });
+}
+
+test("Google sign-in starts PKCE with the configured callback", async ({ page, baseURL }) => {
   await enableFixture(page);
   await page.route(authOrigin + "/auth/v1/authorize**", (route) =>
     route.fulfill({ body: "Fixture consent screen" }),
   );
   await page.goto("/pilot/");
   await page.getByRole("button", { name: "Continue with Google" }).click();
-  await page.waitForURL(
-    (url) => url.origin === authOrigin && url.pathname === "/auth/v1/authorize",
-  );
+  await page.waitForURL((url) => url.origin === authOrigin && url.pathname === "/auth/v1/authorize");
   const location = new URL(page.url());
-  expect(location.origin + location.pathname).toBe(
-    authOrigin + "/auth/v1/authorize",
-  );
   expect(location.searchParams.get("provider")).toBe("google");
   expect(location.searchParams.get("redirect_to")).toBe(baseURL + "/pilot/");
-  expect(
-    location.searchParams.get("code_challenge_method")?.toLowerCase(),
-  ).toBe("s256");
+  expect(location.searchParams.get("code_challenge_method")?.toLowerCase()).toBe("s256");
 });

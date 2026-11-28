@@ -1,0 +1,22 @@
+---
+import Icon from "./Icon.astro";
+
+interface Props {
+  id: string;
+  title: string;
+  titleId?: string;
+  wide?: boolean;
+}
+
+const { id, title, titleId = `${id}-title`, wide } = Astro.props;
+---
+
+<dialog id={id} class:list={["liquid-modal", { "modal-wide": wide }]} closedby="any" aria-labelledby={titleId}>
+  <div class="modal-head">
+    <h2 id={titleId}>{title}</h2>
+    <button type="button" class="icon-btn" command="close" commandfor={id} aria-label="Close">
+      <Icon name="x" size={17} />
+    </button>
+  </div>
+  <slot />
+</dialog>

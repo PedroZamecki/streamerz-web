@@ -1,0 +1,11 @@
+---
+import { windowsDownload, linuxDownload } from "../lib/release.js";
+import Icon from "./Icon.astro";
+
+const { class: className = "btn btn-primary", label = "Download options", recommend = false } = Astro.props;
+---
+
+<a class={className} href="/guides/install/" data-download={recommend ? "" : undefined}
+  data-windows={recommend ? windowsDownload : undefined} data-linux={recommend ? linuxDownload : undefined}>
+  <Icon name="download" size={15} /><span>{label}</span>
+</a>

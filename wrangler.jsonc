@@ -1,12 +1,25 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "streamerz-web-pilot",
+  "name": "streamerz-web",
   "main": "service/worker.mjs",
   "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "vars": {
+    "PILOT_ENABLED": "false"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/healthz", "/api/*"],
+    "run_worker_first": ["/healthz", "/api/*", "/_local-supabase/*"],
     "not_found_handling": "404-page"
+  },
+  "env": {
+    "staging": {
+      "name": "streamerz-web-staging",
+      "workers_dev": true,
+      "vars": {
+        "PILOT_ENABLED": "false"
+      }
+    }
   }
 }

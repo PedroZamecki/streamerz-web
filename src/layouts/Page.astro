@@ -1,8 +1,34 @@
 ---
 import "../styles/site.css";
 import "@fontsource-variable/dm-sans/wght.css";
-import { repo } from "../lib/release.js";
-const { title, description } = Astro.props;
+import Icon from "../components/Icon.astro";
+import DownloadLink from "../components/DownloadLink.astro";
+import GlassFilter from "../components/GlassFilter.astro";
+import { downloads, repo, release } from "../lib/release.js";
+
+const { title, description, noindex = false } = Astro.props;
+const current = Astro.url.pathname;
+const siteOrigin = Astro.site ?? new URL("https://streamerz-web.workers.dev");
+const canonical = new URL(current, siteOrigin).href;
+const ogImage = new URL("/images/og-card.png", siteOrigin).href;
+const pageTitle = title === "Streamerz" ? "Streamerz" : `${title} | Streamerz`;
+const navLinks = [
+  ["/studio/", "Studio", "palette"],
+  ["/marketplace/", "Marketplace", "store"],
+  ["/guides/", "Guides", "book-open"],
+  ["/account/", "Account", "user"],
+] as const;
+
+const themeChoices = [
+  ["system", "System", "monitor"],
+  ["light", "Light", "sun"],
+  ["dark", "Dark", "moon"],
+] as const;
+
+const isCurrent = (url: string) =>
+  url === "/account/"
+    ? current === "/account/" || current === "/pilot/"
+    : current === url || (url !== "/" && current.startsWith(url));
 ---
 
 <!doctype html>
@@ -11,38 +37,134 @@ const { title, description } = Astro.props;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#15191a" />
-    <link rel="icon" href="/images/streamerz.svg" />
-    <title>{title === 'Streamerz' ? title : title + ' | Streamerz'}</title>
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Streamerz" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Streamerz desktop stream automation, unified chat, and OBS overlays" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafaf9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151617" />
+    <link rel="icon" type="image/svg+xml" href="/images/streamerz.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
+    <link rel="expect" href="#main" blocking="render" />
+    <script is:inline src="/theme.js" blocking="render"></script>
+    <script defer src="/ui.js"></script>
+    <title>{pageTitle}</title>
+    <slot name="head" />
   </head>
   <body>
-    <a class="skip" href="#main">
-      Skip to content
-    </a>
-    <header>
-      <div class="bar">
+    <GlassFilter />
+
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header liquid-bar">
+      <div class="container header-shell">
         <a class="brand" href="/">
-          <img src="/images/streamerz.svg" alt="" width="32" height="32" />
-          Streamerz
+          <img class="brand-logo logo-dark" src="/images/streamerz.svg" alt="" width="24" height="24" />
+          <img class="brand-logo logo-light" src="/images/streamerz-light.svg" alt="" width="24" height="24" />
+          <span>Streamerz</span>
         </a>
-        <nav aria-label="Main">
-          <a href="/guides/">Guides</a>
-          <a href="/pilot/">Private beta</a>
-          <a href={repo}>GitHub</a>
+
+        <nav class="primary-nav" aria-label="Main">
+          {
+            navLinks.map(([url, label]) => (
+              <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
+                <span>{label}</span>
+              </a>
+            ))
+          }
         </nav>
+
+        <div class="header-actions">
+          <a
+            class="icon-btn desktop-only"
+            href={repo}
+            aria-label="Source code on GitHub"
+          >
+            <Icon name="folder-git" size={17} />
+          </a>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="theme-trigger"
+            disabled
+            popovertarget="theme-menu"
+            aria-label="Color theme, System"
+          >
+            {themeChoices.map(([value, , icon]) => (
+              <Icon name={icon} size={18} class={`ui-icon theme-glyph-${value}`} />
+            ))}
+          </button>
+
+          <div id="theme-menu" popover class="liquid-popover theme-popover" role="group" aria-label="Color theme">
+            {themeChoices.map(([value, label, icon]) => (
+              <button type="button" aria-pressed={value === "system" ? "true" : "false"} data-theme-choice={value}>
+                <Icon name={icon} size={15} /><span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          <DownloadLink class="btn desktop-only" label="Install" />
+
+          <button
+            type="button"
+            class="icon-btn mobile-menu-trigger"
+            popovertarget="mobile-nav"
+            aria-label="Navigation menu"
+          >
+            <Icon name="menu" size={18} />
+          </button>
+
+          <nav id="mobile-nav" popover class="liquid-popover mobile-popover" aria-label="Mobile navigation">
+            <a href="/" aria-current={current === "/" ? "page" : undefined}>
+              <Icon name="home" size={16} />
+              <span>Home</span>
+            </a>
+            {
+              navLinks.map(([url, label, icon]) => (
+                <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
+                  <Icon name={icon} size={16} />
+                  <span>{label}</span>
+                </a>
+              ))
+            }
+            <DownloadLink class="btn" label="Install" />
+          </nav>
+        </div>
       </div>
     </header>
+
     <main id="main">
       <slot />
     </main>
-    <footer>
-      <div class="bar">
-        <a class="wordmark" href="/">
-          Streamerz
+
+    <footer class="site-footer">
+      <div class="container footer-bar">
+        <a class="brand" href="/">
+          <img class="brand-logo logo-dark" src="/images/streamerz.svg" alt="" width="24" height="24" />
+          <img class="brand-logo logo-light" src="/images/streamerz-light.svg" alt="" width="24" height="24" />
+          <span>Streamerz</span>
         </a>
-        <nav aria-label="Support">
-          <a href="/privacy/">Privacy</a>
-          <a href={repo + "/issues"}>Report a bug</a>
+        <nav class="footer-links" aria-label="Footer">
+          <a href={downloads}><Icon name="download" size={14} /><span>{release}</span></a>
+          <a href="/studio/"><Icon name="palette" size={14} /><span>Studio</span></a>
+          <a href="/marketplace/"><Icon name="store" size={14} /><span>Marketplace</span></a>
+          <a href="/guides/"><Icon name="book-open" size={14} /><span>Guides</span></a>
+          <a href="/privacy/"><Icon name="shield-check" size={14} /><span>Privacy</span></a>
+          <a href="/terms/"><Icon name="file-text" size={14} /><span>Terms</span></a>
+          <a href={repo}><Icon name="folder-git" size={14} /><span>Source</span></a>
         </nav>
       </div>
     </footer>

@@ -1,0 +1,573 @@
+---
+import Page from "../layouts/Page.astro";
+import "../styles/studio.css";
+import InputField from "../components/InputField.astro";
+import Dialog from "../components/Dialog.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Icon from "../components/Icon.astro";
+---
+
+<Page
+  title="Overlay Studio"
+  description="Design Clock, Goal Bar, Now Playing, and Starting Soon overlays and export .streamerz packages for OBS."
+>
+  <section class="section-tight">
+    <div class="container stack-md">
+      <PageHeader title="Overlay Studio" description="Design an overlay and export it for Streamerz.">
+        <div class="btn-row">
+          <button
+            type="button"
+            class="btn"
+            command="show-modal"
+            commandfor="manifest-dialog"
+            id="open-manifest"
+            title="Inspect template.json"
+          >
+            <Icon name="code-2" size={17} /> View JSON
+          </button>
+
+        </div>
+      </PageHeader>
+
+      <div class="showcase-tabs" role="group" aria-label="Overlay templates" id="template-tabs">
+        <button type="button" class="tab-chip" data-kind="clock" aria-pressed="true">
+          <Icon name="clock" size={15} /><span>Clock</span>
+        </button>
+        <button type="button" class="tab-chip" data-kind="goal" aria-pressed="false">
+          <Icon name="target" size={15} /><span>Goal</span>
+        </button>
+        <button type="button" class="tab-chip" data-kind="now-playing" aria-pressed="false">
+          <Icon name="music" size={15} /><span>Music</span>
+        </button>
+        <button type="button" class="tab-chip" data-kind="starting-soon" aria-pressed="false">
+          <Icon name="tv" size={15} /><span>Starting</span>
+        </button>
+      </div>
+
+      <div class="studio-grid">
+        <div class="liquid-panel stack-md studio-preview">
+          <div class="showcase-chrome">
+            <span class="section-title-row"><Icon name="tv" size={16} /><strong>OBS preview</strong></span>
+            <div class="showcase-tabs" id="backdrop-picker" role="group" aria-label="Scene backdrop">
+              <button type="button" class="tab-chip" data-bg="checker" aria-pressed="true">Alpha</button>
+              <button type="button" class="tab-chip" data-bg="game-dark" aria-pressed="false">Dark</button>
+              <button type="button" class="tab-chip" data-bg="game-bright" aria-pressed="false">Bright</button>
+              <button type="button" class="tab-chip" data-bg="violet" aria-pressed="false">Violet</button>
+            </div>
+          </div>
+
+          <div class="obs-stage" id="obs-stage" data-backdrop="checker">
+            <div id="pv-clock" class="pv-clock" data-preset="glass">
+              <span class="pv-clock-label" id="pv-clock-label">LOCAL TIME</span>
+              <span class="pv-clock-time" id="pv-clock-time">21:48</span>
+            </div>
+
+            <div id="pv-goal" class="pv-goal" data-preset="glass" hidden>
+              <div class="pv-goal-top">
+                <span id="pv-goal-title">Monthly Sub Goal</span>
+                <span id="pv-goal-count" class="tabular">68 / 100 subs (68%)</span>
+              </div>
+              <div class="pv-goal-track">
+                <div class="pv-goal-fill" id="pv-goal-fill" style="inline-size: 68%;"></div>
+              </div>
+            </div>
+
+            <div id="pv-song" class="pv-song" hidden>
+              <div class="pv-song-art" aria-hidden="true"><Icon name="music" size={22} /></div>
+              <div style="min-inline-size: 0; flex: 1;">
+                <div id="pv-song-track" style="font-weight: 700;">Midnight Signal</div>
+                <div id="pv-song-artist" class="muted" style="font-size: 0.84rem;">Kairo Wave</div>
+                <div class="pv-song-bar" id="pv-song-bar"><div class="pv-song-fill"></div></div>
+              </div>
+            </div>
+
+            <div id="pv-starting" class="pv-starting" hidden>
+              <h3 id="pv-ss-headline">Stream starts shortly</h3>
+              <p id="pv-ss-subtext">Checking audio &amp; scenes</p>
+              <div class="pv-starting-timer" id="pv-ss-timer">05:00</div>
+            </div>
+          </div>
+
+          <p class="field-hint">
+            Import the file in Streamerz under <strong>Overlays</strong>. Enable HTTP (7474) and choose <strong>Add to OBS</strong>.
+          </p>
+        </div>
+
+        <form id="studio-form" class="liquid-card stack-md">
+          <InputField id="st-title" label="Name" type="text" maxlength="60" required value="Liquid Glass Clock" />
+
+          <div class="field" data-for="clock goal">
+            <label for="st-preset">Style</label>
+            <select id="st-preset">
+              <option value="glass">Liquid glass</option>
+              <option id="neon-style" value="neon">Neon rim</option>
+              <option value="broadcast">Broadcast</option>
+              <option value="minimal">Minimal</option>
+            </select>
+          </div>
+
+          <div class="field-grid" data-for="clock">
+            <InputField id="st-label" label="Label" type="text" maxlength="60" value="LOCAL TIME" />
+            <div class="field-row">
+              <InputField id="st-color" label="Text" type="color" value="#f8fafc" />
+              <InputField id="st-accent" label="Accent" type="color" value="#22d3ee" />
+            </div>
+            <div class="field">
+              <label for="st-size">Size (<span id="st-size-val" class="tabular">64</span>px)</label>
+              <input id="st-size" type="range" min="28" max="128" step="2" value="64" />
+            </div>
+            <div class="btn-row">
+              <label class="check-field"><input id="st-hours12" type="checkbox" /> 12h</label>
+              <label class="check-field"><input id="st-seconds" type="checkbox" /> Seconds</label>
+            </div>
+          </div>
+
+          <div class="field-grid" data-for="goal" hidden>
+            <InputField id="st-goal-label" label="Title" type="text" maxlength="60" value="Monthly Sub Goal" />
+            <div class="field-row">
+              <InputField id="st-current" label="Current" type="number" min="0" max="1000000" value="68" />
+              <InputField id="st-target" label="Target" type="number" min="1" max="1000000" value="100" />
+            </div>
+            <InputField id="st-unit" label="Unit" type="text" maxlength="24" value="subs" />
+            <div class="field-row">
+              <InputField id="st-goal-accent" label="Start" type="color" value="#a855f7" />
+              <InputField id="st-goal-secondary" label="End" type="color" value="#22d3ee" />
+            </div>
+            <label class="check-field"><input id="st-show-pct" type="checkbox" checked /> Show %</label>
+          </div>
+
+          <div class="field-grid" data-for="now-playing" hidden>
+            <InputField id="st-track" label="Track" type="text" maxlength="60" value="Midnight Signal" />
+            <InputField id="st-artist" label="Artist" type="text" maxlength="60" value="Kairo Wave" />
+            <InputField id="st-song-accent" label="Accent" type="color" value="#22d3ee" />
+            <label class="check-field"><input id="st-show-prog" type="checkbox" checked /> Progress bar</label>
+          </div>
+
+          <div class="field-grid" data-for="starting-soon" hidden>
+            <InputField id="st-headline" label="Headline" type="text" maxlength="60" value="Stream starts shortly" />
+            <InputField id="st-subtext" label="Subtext" type="text" maxlength="100" value="Checking audio & scenes" />
+            <InputField id="st-minutes" label="Minutes" type="number" min="1" max="120" value="5" />
+            <div class="field-row">
+              <InputField id="st-ss-accent" label="Glow" type="color" value="#6366f1" />
+              <InputField id="st-ss-secondary" label="Timer" type="color" value="#22d3ee" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary" id="st-export">
+              <Icon name="download" size={16} /><span>Export .streamerz</span>
+            </button>
+            <button type="button" class="btn" id="st-save-cloud" hidden>
+              <Icon name="save" size={16} /><span>Save</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              id="st-publish-open"
+              hidden
+              command="show-modal"
+              commandfor="publish-dialog"
+            >
+              <Icon name="upload" size={16} /><span>Publish</span>
+            </button>
+            <button type="button" class="icon-btn" id="st-reset" aria-label="Reset template" title="Reset">
+              <Icon name="rotate-ccw" size={16} />
+            </button>
+          </div>
+          <p role="status" id="studio-status" class="field-hint">Saved locally.</p>
+        </form>
+
+        <div class="stack-md studio-library">
+          <div class="liquid-card stack-md" id="cloud-library-card" hidden>
+            <div class="showcase-chrome">
+              <span class="section-title-row"><Icon name="cloud" size={16} /><strong>Cloud library</strong></span>
+              <span class="badge badge-ok" id="cloud-user-badge">Signed in</span>
+            </div>
+            <div id="cloud-designs-list" class="item-list"></div>
+          </div>
+
+          <div class="status-banner liquid-pill" id="studio-signin-callout" hidden>
+            <span class="section-title-row"><Icon name="share-2" size={16} /><span>Sign in to save, share privately, or publish.</span></span>
+            <a class="btn btn-primary" href="/account/">Account</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <Dialog id="manifest-dialog" titleId="manifest-title" title="template.json">
+    <div class="modal-body">
+      <pre><code id="manifest-preview"></code></pre>
+    </div>
+  </Dialog>
+
+  <Dialog id="publish-dialog" titleId="publish-title" title="Publish to Marketplace">
+    <form id="publish-form">
+      <div class="modal-body">
+        <div class="field-row">
+          <InputField id="pub-slug" label="Slug" type="text" required pattern="[a-z0-9][a-z0-9\-]{2,63}" placeholder="my-glass-clock" />
+          <div class="field">
+            <label for="pub-category">Category</label>
+            <select id="pub-category">
+              <option value="clocks">Clocks</option>
+              <option value="goals">Goals</option>
+              <option value="music">Music</option>
+              <option value="screens">Screens</option>
+              <option value="alerts">Alerts</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pub-summary">Summary</label>
+          <textarea id="pub-summary" required minlength="10" maxlength="240" placeholder="Short description of this overlay."></textarea>
+        </div>
+        <div class="field-row">
+          <InputField id="pub-price" label="Price (0 = Free)" type="number" min="0" max="2500" step="1" value="0" />
+          <div class="field">
+            <label for="pub-currency">Currency</label>
+            <select id="pub-currency">
+              <option value="USD">USD</option>
+              <option value="BRL">BRL</option>
+            </select>
+          </div>
+        </div>
+        <p class="field-hint" id="pub-fee-note">Free pack: instant claim and download.</p>
+        <p role="status" id="pub-status" class="field-hint"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" command="close" commandfor="publish-dialog">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="pub-submit">Publish</button>
+      </div>
+    </form>
+  </Dialog>
+</Page>
+
+<script>
+  import {
+    TEMPLATE_DEFAULTS,
+    buildManifest,
+    createDraft,
+    normalizeConfig,
+    readStudioDraft,
+    writeStudioDraft,
+  } from "../lib/templates.js";
+  import { apiJson, downloadOverlayZip, getCurrentSession } from "../lib/client-api.js";
+  import { iconButton, listRow } from "../lib/dom.js";
+
+  const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const input = (id: string) => document.getElementById(id) as HTMLInputElement;
+  const select = (id: string) => document.getElementById(id) as HTMLSelectElement;
+
+  const status = el("studio-status");
+  const requestedKind = new URLSearchParams(location.search).get("template");
+
+  const initialKind = requestedKind && Object.hasOwn(TEMPLATE_DEFAULTS, requestedKind) ? requestedKind : undefined;
+  let draft = readStudioDraft(initialKind) ?? createDraft(initialKind);
+
+  let activeSession: any = null;
+
+  function showKindFields(kind: string) {
+    for (const block of document.querySelectorAll<HTMLElement>("[data-for]")) {
+      block.hidden = !(block.dataset.for || "").split(" ").includes(kind);
+    }
+    for (const tab of document.querySelectorAll<HTMLButtonElement>("#template-tabs button")) {
+      tab.setAttribute("aria-pressed", String(tab.dataset.kind === kind));
+    }
+    el("pv-clock").hidden = kind !== "clock";
+    el("pv-goal").hidden = kind !== "goal";
+    el("pv-song").hidden = kind !== "now-playing";
+    el("pv-starting").hidden = kind !== "starting-soon";
+  }
+
+  function populateForm() {
+    showKindFields(draft.template_kind);
+    input("st-title").value = draft.title;
+    const c = draft.config;
+    const preset = select("st-preset");
+    preset.options.namedItem("neon-style")!.hidden = draft.template_kind !== "clock";
+    const selected = Array.from(preset.options).find((option) => option.value === c.preset && !option.hidden);
+    preset.value = selected?.value ?? "glass";
+    if (draft.template_kind === "clock") {
+      input("st-label").value = c.label ?? "";
+      input("st-color").value = c.color ?? "#f8fafc";
+      input("st-accent").value = c.accent ?? "#22d3ee";
+      input("st-size").value = String(c.size ?? 64);
+      input("st-hours12").checked = Boolean(c.hours12);
+      input("st-seconds").checked = Boolean(c.seconds);
+    } else if (draft.template_kind === "goal") {
+      input("st-goal-label").value = c.label ?? "";
+      input("st-current").value = String(c.current ?? 68);
+      input("st-target").value = String(c.target ?? 100);
+      input("st-unit").value = c.unit ?? "subs";
+      input("st-goal-accent").value = c.accent ?? "#a855f7";
+      input("st-goal-secondary").value = c.secondary ?? "#22d3ee";
+      input("st-show-pct").checked = c.showPercent !== false;
+    } else if (draft.template_kind === "now-playing") {
+      input("st-track").value = c.sampleTrack ?? "";
+      input("st-artist").value = c.sampleArtist ?? "";
+      input("st-song-accent").value = c.accent ?? "#22d3ee";
+      input("st-show-prog").checked = c.showProgress !== false;
+    } else if (draft.template_kind === "starting-soon") {
+      input("st-headline").value = c.headline ?? "";
+      input("st-subtext").value = c.subtext ?? "";
+      input("st-minutes").value = String(c.minutes ?? 5);
+      input("st-ss-accent").value = c.accent ?? "#6366f1";
+      input("st-ss-secondary").value = c.secondary ?? "#22d3ee";
+    }
+    syncFromForm();
+  }
+
+  function renderPreview() {
+    const c = draft.config;
+    if (draft.template_kind === "clock") {
+      const box = el("pv-clock");
+      box.dataset.preset = c.preset || "glass";
+      box.style.setProperty("--pv-color", c.color);
+      box.style.setProperty("--pv-accent", c.accent);
+      const now = new Date();
+      const time = now.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: c.seconds ? "2-digit" : undefined,
+        hour12: Boolean(c.hours12),
+      });
+      const display = el("pv-clock-time");
+      display.textContent = time;
+      display.style.setProperty("--clock-size", (c.size || 64) + "px");
+      display.style.setProperty("--clock-width", String(time.length * 0.64));
+      el("st-size-val").textContent = String(c.size || 64);
+      el("pv-clock-label").textContent = c.label || "";
+      el("pv-clock-label").hidden = !c.label;
+    } else if (draft.template_kind === "goal") {
+      const box = el("pv-goal");
+      box.dataset.preset = c.preset || "glass";
+      box.style.setProperty("--pv-accent", c.accent);
+      box.style.setProperty("--pv-secondary", c.secondary);
+      const cur = Math.max(0, Number(c.current) || 0);
+      const target = Math.max(1, Number(c.target) || 100);
+      const pct = Math.min(100, Math.round((cur / target) * 100));
+      el("pv-goal-title").textContent = c.label || "Stream goal";
+      el("pv-goal-count").textContent =
+        `${cur} / ${target}${c.unit ? " " + c.unit : ""}${c.showPercent ? ` (${pct}%)` : ""}`;
+      el("pv-goal-fill").style.inlineSize = pct + "%";
+    } else if (draft.template_kind === "now-playing") {
+      el("pv-song").style.setProperty("--pv-accent", c.accent);
+      el("pv-song-track").textContent = c.sampleTrack || "Nothing playing";
+      el("pv-song-artist").textContent = c.sampleArtist || "Local Spotify";
+      el("pv-song-bar").hidden = !c.showProgress;
+    } else if (draft.template_kind === "starting-soon") {
+      const box = el("pv-starting");
+      box.style.setProperty("--pv-accent", c.accent);
+      box.style.setProperty("--pv-secondary", c.secondary);
+      el("pv-ss-headline").textContent = c.headline || "Stream starts shortly";
+      el("pv-ss-subtext").textContent = c.subtext || "";
+      const mins = Math.max(1, Math.min(120, Number(c.minutes) || 5));
+      el("pv-ss-timer").textContent = String(mins).padStart(2, "0") + ":00";
+    }
+  }
+
+  function syncFromForm() {
+    draft.title = input("st-title").value || TEMPLATE_DEFAULTS[draft.template_kind].title;
+    const preset = select("st-preset").value;
+    if (draft.template_kind === "clock") {
+      draft.config = normalizeConfig("clock", {
+        label: input("st-label").value,
+        color: input("st-color").value,
+        accent: input("st-accent").value,
+        size: Number(input("st-size").value),
+        hours12: input("st-hours12").checked,
+        seconds: input("st-seconds").checked,
+        preset,
+      });
+    } else if (draft.template_kind === "goal") {
+      draft.config = normalizeConfig("goal", {
+        label: input("st-goal-label").value,
+        current: Number(input("st-current").value),
+        target: Number(input("st-target").value),
+        unit: input("st-unit").value,
+        accent: input("st-goal-accent").value,
+        secondary: input("st-goal-secondary").value,
+        showPercent: input("st-show-pct").checked,
+        preset,
+      });
+    } else if (draft.template_kind === "now-playing") {
+      draft.config = normalizeConfig("now-playing", {
+        sampleTrack: input("st-track").value,
+        sampleArtist: input("st-artist").value,
+        accent: input("st-song-accent").value,
+        showProgress: input("st-show-prog").checked,
+        preset: "glass",
+      });
+    } else if (draft.template_kind === "starting-soon") {
+      draft.config = normalizeConfig("starting-soon", {
+        headline: input("st-headline").value,
+        subtext: input("st-subtext").value,
+        minutes: Number(input("st-minutes").value),
+        accent: input("st-ss-accent").value,
+        secondary: input("st-ss-secondary").value,
+      });
+    }
+    writeStudioDraft(draft);
+    el("manifest-preview").textContent = JSON.stringify(buildManifest(draft), null, 2);
+    renderPreview();
+  }
+
+  for (const tab of document.querySelectorAll<HTMLButtonElement>("#template-tabs button")) {
+    tab.addEventListener("click", () => {
+      const nextKind = tab.dataset.kind!;
+      if (nextKind === draft.template_kind) return;
+      draft = readStudioDraft(nextKind) ?? createDraft(nextKind);
+      populateForm();
+      status.textContent = "Loaded " + tab.textContent?.trim() + ".";
+    });
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("#backdrop-picker button")) {
+    btn.addEventListener("click", () => {
+      el("obs-stage").dataset.backdrop = btn.dataset.bg!;
+      for (const b of document.querySelectorAll("#backdrop-picker button")) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      }
+    });
+  }
+
+  el("studio-form").addEventListener("input", syncFromForm);
+  el("studio-form").addEventListener("change", syncFromForm);
+
+  el("studio-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    try {
+      downloadOverlayZip(draft);
+      status.textContent = "Exported .streamerz.";
+    } catch {
+      status.textContent = "Export failed.";
+    }
+  });
+
+  el("st-reset").addEventListener("click", () => {
+    draft = createDraft(draft.template_kind);
+    populateForm();
+    status.textContent = "Reset to defaults.";
+  });
+
+  setInterval(() => {
+    if (draft.template_kind === "clock") renderPreview();
+  }, 1000);
+
+  async function loadCloudLibrary() {
+    if (!activeSession) return;
+    try {
+      const { designs } = await apiJson("/api/designs", { token: activeSession.access_token });
+      const list = el("cloud-designs-list");
+      list.replaceChildren();
+      if (!designs.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No saved overlays yet.";
+        list.appendChild(empty);
+        return;
+      }
+      for (const item of designs) {
+        const loadBtn = iconButton("wand", "Load " + item.title, "Load");
+        loadBtn.onclick = () => {
+          draft = {
+            id: item.owned ? item.id : crypto.randomUUID(),
+            template_kind: item.template_kind,
+            title: item.title,
+            config: normalizeConfig(item.template_kind, item.config),
+          };
+          populateForm();
+          status.textContent = `Loaded "${item.title}".`;
+        };
+        const dlBtn = iconButton("download", "Download " + item.title, "Download");
+        dlBtn.onclick = () => downloadOverlayZip(item);
+
+        list.append(listRow(item.title, `${item.template_kind} | ${item.owned ? "Owned" : "Shared"}`, loadBtn, dlBtn));
+      }
+    } catch {}
+  }
+
+  el("st-save-cloud").addEventListener("click", async () => {
+    if (!activeSession) return;
+    const btn = el<HTMLButtonElement>("st-save-cloud");
+    btn.disabled = true;
+    try {
+      await apiJson("/api/designs/" + draft.id, {
+        method: "PUT",
+        token: activeSession.access_token,
+        body: { template_kind: draft.template_kind, title: draft.title, config: draft.config },
+      });
+      status.textContent = "Saved to account.";
+      await loadCloudLibrary();
+    } catch {
+      status.textContent = "Save failed.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  const updateFeeNote = () => {
+    const dollars = Number(input("pub-price").value) || 0;
+    const sym = select("pub-currency").value === "BRL" ? "R$" : "$";
+    el("pub-fee-note").textContent =
+      dollars <= 0
+        ? "Free pack: instant claim and download."
+        : `90/10 split: ${sym}${(dollars * 0.9).toFixed(2)} creator, ${sym}${(dollars * 0.1).toFixed(2)} platform fee.`;
+  };
+  input("pub-price").addEventListener("input", updateFeeNote);
+  select("pub-currency").addEventListener("change", updateFeeNote);
+
+  el("st-publish-open").addEventListener("click", () => {
+    const slug = draft.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+    input("pub-slug").value = slug.length >= 3 ? slug : "overlay-pack";
+    const map: Record<string, string> = { clock: "clocks", goal: "goals", "now-playing": "music", "starting-soon": "screens" };
+    select("pub-category").value = map[draft.template_kind] || "clocks";
+    updateFeeNote();
+  });
+
+  el("publish-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!activeSession) return;
+    const pubStatus = el("pub-status");
+    const btn = el<HTMLButtonElement>("pub-submit");
+    btn.disabled = true;
+    try {
+      await apiJson("/api/marketplace", {
+        method: "POST",
+        token: activeSession.access_token,
+        body: {
+          slug: input("pub-slug").value.trim().toLowerCase(),
+          title: draft.title.trim(),
+          summary: (el("pub-summary") as HTMLTextAreaElement).value.trim(),
+          category: select("pub-category").value,
+          platforms: draft.template_kind === "now-playing" ? ["spotify", "local"] : ["local"],
+          permissions: ["settings"],
+          price_cents: Math.round((Number(input("pub-price").value) || 0) * 100),
+          currency: select("pub-currency").value,
+          template_kind: draft.template_kind,
+          config: draft.config,
+          version: "1.0.0",
+        },
+      });
+      pubStatus.textContent = "Published to Marketplace.";
+      setTimeout(() => (el("publish-dialog") as HTMLDialogElement).close(), 700);
+    } catch {
+      pubStatus.textContent = "Could not publish (check slug or summary).";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  populateForm();
+
+  getCurrentSession().then(({ session, config }) => {
+    el("studio-signin-callout").hidden = !config.enabled || Boolean(session);
+    if (!session) return;
+    activeSession = session;
+    el("st-save-cloud").hidden = false;
+    el("st-publish-open").hidden = false;
+    el("cloud-library-card").hidden = false;
+    el("cloud-user-badge").textContent = session.user?.email || "Signed in";
+    loadCloudLibrary();
+  });
+</script>

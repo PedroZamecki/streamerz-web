@@ -1,15 +1,16 @@
 ---
 import Page from "../layouts/Page.astro";
+import Icon from "../components/Icon.astro";
 ---
 
-<Page
-  title="Page not found"
-  description="Find Streamerz setup guides and downloads."
->
-  <article>
+<Page title="Page not found" description="Return to Streamerz.">
+  <article class="prose">
     <h1>Page not found</h1>
-    <p>
-      <a href="/guides/">Browse the guides</a> or <a href="/">return home</a>.
-    </p>
+    <p>The link may be out of date.</p>
+    <div class="btn-row" style="margin-block-start: 1.25rem;">
+      <a class="btn btn-primary" href="/"><Icon name="home" size={15} /><span>Home</span></a>
+      <a class="btn" href="/studio/"><Icon name="palette" size={15} /><span>Studio</span></a>
+      <a class="btn btn-ghost" href="/marketplace/"><Icon name="store" size={15} /><span>Marketplace</span></a>
+    </div>
   </article>
 </Page>

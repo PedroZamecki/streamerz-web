@@ -1,0 +1,40 @@
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer components {
+  #official-grid article, #community-grid article { grid-template-rows: auto 1fr auto; }
+
+  #official-grid article p, #community-grid article p {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .search-wrap {
+    position: relative;
+    flex: 1 1 14rem;
+    display: flex;
+    align-items: center;
+  }
+
+  .search-wrap .ui-icon {
+    position: absolute;
+    inset-inline-start: 0.78rem;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .search-wrap input[type="search"] {
+    padding-inline-start: 2.3rem;
+  }
+
+  .filter-bar select {
+    flex: 0 1 13.5rem;
+  }
+}

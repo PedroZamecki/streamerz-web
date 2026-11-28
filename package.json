@@ -3,15 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "mcp": "node mcp/server.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "dev": "node dev/dev.mjs",
+    "dev:edge": "node dev/start-local.mjs",
+    "dev:static": "astro dev",
     "build": "astro build",
-    "dev": "npm run build && wrangler dev --local",
-    "test:browser": "npm run build && playwright test",
-    "verify": "npm test && npm run test:browser && wrangler deploy --dry-run"
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "npm run build && TMPDIR=/tmp playwright test",
+    "check": "node dev/check.mjs",
+    "verify": "node dev/check.mjs",
+    "mcp": "node mcp/server.mjs"
   },
   "dependencies": {
-    "@supabase/auth-js": "2.119.2"
+    "@supabase/auth-js": "2.119.2",
+    "fflate": "0.8.3",
+    "lucide": "^1.13.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",
