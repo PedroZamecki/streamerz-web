@@ -4,10 +4,7 @@
   "main": "service/worker.mjs",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "vars": {
-    "PILOT_ENABLED": "false",
-    "PILOT_OPEN_SIGNUPS": "false"
-  },
+  "keep_vars": true,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

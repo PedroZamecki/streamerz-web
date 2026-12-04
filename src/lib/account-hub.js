@@ -640,14 +640,21 @@ async function start() {
     if (
       await submitAuth(
         event.submitter,
-        () => auth.signInWithOtp({ email, options: { shouldCreateUser: openSignups } }),
+        () =>
+          auth.signInWithOtp({
+            email,
+            options: {
+              shouldCreateUser: openSignups,
+              emailRedirectTo: location.origin + location.pathname,
+            },
+          }),
         "Could not send code.",
       )
     ) {
       codeEmail = email;
       el("code-form").hidden = false;
       el("code").focus();
-      notice("Enter the code sent to your email.");
+      notice("Check your email for a sign-in link or verification code.");
     }
   };
 
