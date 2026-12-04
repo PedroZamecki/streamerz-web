@@ -9,4 +9,6 @@ dist/
 .local-db/
 test-results/
 .serena/
+supabase/.temp/
+supabase/.branches/
 !/.dev.vars.example
