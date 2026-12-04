@@ -25,7 +25,7 @@ const steps = [
     ["--yes", "modern-web-guidance@latest", "legacy-scan", "src", "public"],
   ],
   ["Astro build & Playwright E2E (375px + 1280px)", "npm", ["run", "test:browser"]],
-  ["Cloudflare Worker deploy dry-run", "npx", ["wrangler", "deploy", "--dry-run", "--env="]],
+  ["Cloudflare Worker deploy dry-run", "npx", ["wrangler", "deploy", "--dry-run"]],
 ];
 
 let failed = false;

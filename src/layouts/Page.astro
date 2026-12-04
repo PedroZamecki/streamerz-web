@@ -8,7 +8,7 @@ import { downloads, repo, release } from "../lib/release.js";
 
 const { title, description, noindex = false } = Astro.props;
 const current = Astro.url.pathname;
-const siteOrigin = Astro.site ?? new URL("https://streamerz-web.workers.dev");
+const siteOrigin = Astro.site ?? new URL("https://streamerz.streamerz-web.workers.dev");
 const canonical = new URL(current, siteOrigin).href;
 const ogImage = new URL("/images/og-card.png", siteOrigin).href;
 const pageTitle = title === "Streamerz" ? "Streamerz" : `${title} | Streamerz`;

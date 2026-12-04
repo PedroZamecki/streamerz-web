@@ -14,7 +14,7 @@ const ROUTES = [
 ];
 
 export const GET: APIRoute = ({ site }) => {
-  const origin = site ?? new URL("https://streamerz-web.workers.dev");
+  const origin = site ?? new URL("https://streamerz.streamerz-web.workers.dev");
   const urls = ROUTES.map(
     (path) => `  <url><loc>${new URL(path, origin).href}</loc></url>`,
   ).join("\n");
