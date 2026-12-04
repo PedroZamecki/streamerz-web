@@ -33,5 +33,42 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run full verification suite
+      - name: Run unit, SQL RLS, static E2E, and dry-run checks
         run: npm run check
+
+  supabase-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start real local Supabase (Postgres 17 + GoTrue + PostgREST + Mailpit)
+        run: npm run db:start
+
+      - name: Run pgTAP PostgreSQL 17 tests
+        run: npm run test:db
+
+      - name: Run live Supabase PostgREST & security audit
+        run: npm run supabase:check
+
+      - name: Run real GoTrue + Mailpit + Worker HTTP integration tests
+        run: npm run test:integration
+
+      - name: Run real Playwright browser E2E against Supabase + Mailpit
+        run: npm run test:e2e:supabase
+
+      - name: Stop local Supabase
+        if: always()
+        run: npm run db:stop

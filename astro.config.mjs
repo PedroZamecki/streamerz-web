@@ -11,7 +11,6 @@ export default defineConfig({
       proxy: {
         "/healthz": apiTarget,
         "/api": apiTarget,
-        "/_local-supabase": apiTarget,
       },
     },
   },

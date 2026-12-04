@@ -1,7 +1,10 @@
 // Unified single-command verification runner for humans and AI agents.
 // Usage: npm run check
+// Automatically includes real PostgreSQL 17 + GoTrue + Mailpit + Playwright Supabase suites
+// whenever local Supabase CLI (`npm run db:start`) is running.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readLocalSupabaseStatus } from "./supabase-env.mjs";
 
 const chromiumPath =
   process.env.CHROMIUM_PATH ||
@@ -16,8 +19,10 @@ const env = {
   ...(chromiumPath ? { CHROMIUM_PATH: chromiumPath } : {}),
 };
 
+const localSupabase = readLocalSupabaseStatus();
+
 const steps = [
-  ["Unit, DB RLS, Fullstack, Templates & Copy tests", "npm", ["test"]],
+  ["Unit, SQL RLS, Templates & Copy tests", "npm", ["test"]],
   ["MCP adapter tests", "npm", ["--prefix", "mcp", "test"]],
   [
     "Chrome Modern Web Guidance legacy-scan",
@@ -27,6 +32,18 @@ const steps = [
   ["Astro build & Playwright E2E (375px + 1280px)", "npm", ["run", "test:browser"]],
   ["Cloudflare Worker deploy dry-run", "npx", ["wrangler", "deploy", "--dry-run"]],
 ];
+
+if (localSupabase) {
+  steps.push(
+    ["Real PostgreSQL 17 pgTAP tests (supabase test db)", "npm", ["run", "test:db"]],
+    ["Live Supabase security & PostgREST audit", "npm", ["run", "supabase:check"]],
+    ["Real Supabase + Mailpit HTTP integration suite", "npm", ["run", "test:integration"]],
+    ["Real Supabase + Mailpit Playwright browser E2E", "npm", ["run", "test:e2e:supabase"]],
+  );
+} else {
+  console.log("Note: Local Supabase CLI is not running; skipping real Postgres/Mailpit suites.");
+  console.log("Start it with `npm run db:start` to include pgTAP, live GoTrue/Mailpit integration, and browser E2E.");
+}
 
 let failed = false;
 const startAll = performance.now();

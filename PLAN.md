@@ -6,23 +6,23 @@
 - [x] Full desktop showcase (`actions`, `overlays`, `servers`, `settings` screenshots with modal zoom), auto-latest Windows/Linux downloads, install/overlay/automation guides, and Markdown automation export.
 - [x] Multi-template Overlay Studio (`Clock`, `Goal bar`, `Now playing`, `Starting soon`) with live OBS scene backdrops, manifest inspector, and client-side `.streamerz` ZIP export (works with zero account).
 - [x] Marketplace cataloging all 24 official desktop overlays alongside PostgreSQL-backed creator packs, free claims, private creator grants by `@handle`, paid listing config masking, and transparent 90/10 revenue split display.
-- [x] Consolidated PostgreSQL schema (`001_backup_interest.sql`, `002_platform_mvp.sql`) with Row Level Security, per-account row caps (5 backups, 50 designs, 25 listings, 20 active devices), server-only `oauth_credentials` vault, portable 100 KB backups with automatic secret-field blocking, profile handles, and revocable desktop device pairing.
-- [x] Production hardening: API security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Cache-Control: no-store`), simulated OAuth gated strictly to `localDev`, Open Graph & Twitter preview card, `sitemap.xml`, `robots.txt`, `SoftwareApplication` JSON-LD, `/privacy/` & `/terms/` pages, MIT `LICENSE`, and GitHub Actions CI + Cloudflare Workers deploy workflows.
-- [x] Local zero-config PostgreSQL dev stack (`npm run dev` via PGlite) plus automated unit, PGlite RLS, fullstack HTTP-to-Postgres, Playwright (375px and 1280px, dark and light), and Wrangler dry-run checks.
+- [x] Consolidated PostgreSQL schema (`20261127000001_backup_interest.sql`, `20261128000002_platform_mvp.sql`) with Row Level Security, per-account row caps (5 backups, 50 designs, 25 listings, 20 active devices), server-only `oauth_credentials` vault, portable 100 KB backups with automatic secret-field blocking, profile handles, and revocable desktop device pairing.
+- [x] Production hardening: API security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Cache-Control: no-store`), zero mock auth/OAuth code in production Worker or UI, configurable `PILOT_OPEN_SIGNUPS` toggle, Open Graph & Twitter preview card, `sitemap.xml`, `robots.txt`, `SoftwareApplication` JSON-LD, `/privacy/` & `/terms/` pages, MIT `LICENSE`, and GitHub Actions CI + Cloudflare Workers deploy workflows.
+- [x] Official Supabase CLI local stack (`supabase/config.toml`, `supabase/seed.sql`, real PostgreSQL 17 pgTAP tests in `supabase/tests/rls_and_rpc.sql`), real GoTrue + Mailpit OTP integration and Playwright E2E suites, and live hosted audit script (`npm run supabase:check`).
 
-## Stage 1: Public static-first launch (now)
+## Stage 1: Public static-first launch (live)
 
-- [ ] Push `PedroZamecki/streamerz-web` as a public GitHub repository (keeping `PedroZamecki/streamerz` GitHub Pages dedicated to signed Linux `apt`/`rpm`/`arch`/`flatpak` package repos).
-- [ ] Run `npx wrangler login` and `npm run build && npx wrangler deploy` to go live on `*.workers.dev` with `PILOT_ENABLED=false` (zero credentials, zero cost).
-- [ ] Add `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `SITE_URL` in GitHub repository settings so pushes to `main` deploy automatically.
-- [ ] Set `PedroZamecki/streamerz` GitHub repo homepage URL to the live site and add a link in the desktop README.
+- [x] Published `PedroZamecki/streamerz-web` as a public GitHub repository (keeping `PedroZamecki/streamerz` GitHub Pages dedicated to signed Linux `apt`/`rpm`/`arch`/`flatpak` package repos).
+- [x] Deployed live on Cloudflare Workers at `https://streamerz.streamerz-web.workers.dev/` with `PILOT_ENABLED=false` (zero credentials, zero cost).
+- [x] Linked both GitHub repository homepages to `https://streamerz.streamerz-web.workers.dev/`.
+- [ ] Optional: add `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in GitHub secrets (or finish connecting Cloudflare Workers Builds on the `streamerz` Worker with `npm run build` + `npx wrangler deploy`) for auto-deploy on push to `main`.
 
 ## Stage 2: Custom domain and hosted Supabase accounts
 
 - [ ] Buy and attach a custom domain (for example `streamerz.app`) in Cloudflare DNS with HTTPS, MFA, and recovery codes, then update `SITE_URL` in GitHub Actions.
-- [ ] Create staging and production Supabase projects and apply `001_backup_interest.sql` and `002_platform_mvp.sql` (keeping `private` outside exposed Data API schemas).
-- [ ] Configure transactional SMTP for email OTP codes, decide invite-only vs. open sign-up (`shouldCreateUser` toggle), and configure Google identity OAuth callbacks (`/account/` and `/pilot/`).
-- [ ] Configure Cloudflare Worker vars/secrets (`PILOT_ENABLED=true`, `PILOT_CONTACT`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) and add Cloudflare Rate Limiting rules on `/api/*`.
+- [ ] Create staging and production Supabase projects, link via `npx supabase link`, and push migrations via `npm run db:push` (keeping `private` outside exposed Data API schemas).
+- [ ] Configure transactional SMTP for email OTP codes, set `PILOT_OPEN_SIGNUPS` (`false` for invite-only beta or `true` for open sign-ups), and configure Google identity OAuth callbacks (`/account/` and `/pilot/`).
+- [ ] Audit the live hosted project with `npm run supabase:check`, then set Cloudflare Worker vars (`PILOT_ENABLED=true`, `PILOT_OPEN_SIGNUPS`, `PILOT_CONTACT`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) and add Cloudflare Rate Limiting rules on `/api/*`.
 - [ ] Add self-serve account deletion endpoint/flow (using Supabase Admin delete via server secret) to complement email-based deletion requests.
 
 ## Stage 3: Real production OAuth apps and encrypted token vault

@@ -1,21 +1,26 @@
 // Fast live-reloading dev orchestrator:
-//   1. Real PostgreSQL (PGlite) with migrations + RLS (:18788)
-//   2. Real Cloudflare Worker handle() directly in Node (:18787)
-//   3. Astro Dev Server with instant Vite HMR (:4321) proxying /api, /healthz, /_local-supabase
+//   1. Resolves real Supabase from .dev.vars or running Supabase CLI (`npm run db:start`)
+//   2. Runs exact production Worker handle() in Node (:18787)
+//   3. Runs Astro Dev Server with instant Vite HMR (:4321)
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
-import { startLocalSupabase } from "./local-supabase.mjs";
 import { startApiServer } from "./api-server.mjs";
 
-const SUPABASE_PORT = Number(process.env.LOCAL_SUPABASE_PORT || 18788);
 const API_PORT = Number(process.env.DEV_API_PORT || 18787);
 const ASTRO_PORT = Number(process.env.PORT || 4321);
 
-const { server: dbServer, db } = await startLocalSupabase(SUPABASE_PORT);
-const { server: apiServer } = await startApiServer({
-  port: API_PORT,
-  supabaseUrl: `http://127.0.0.1:${SUPABASE_PORT}`,
-});
+const { server: apiServer, resolved } = await startApiServer({ port: API_PORT });
+
+if (resolved.source === "local-supabase") {
+  console.log(`[supabase] Connected to local Supabase CLI: ${resolved.env.SUPABASE_URL}`);
+  if (resolved.studioUrl) console.log(`[supabase] Studio UI:  ${resolved.studioUrl}`);
+  if (resolved.mailpitUrl) console.log(`[supabase] Mailpit UI: ${resolved.mailpitUrl} (read OTP codes here)`);
+} else if (resolved.source === "env") {
+  console.log(`[supabase] Connected via .dev.vars / env: ${resolved.env.SUPABASE_URL}`);
+} else {
+  console.log("[supabase] Running in static-only mode (PILOT_ENABLED=false).");
+  console.log("[supabase] To test accounts locally with real Postgres + GoTrue + Mailpit, run: npm run db:start");
+}
 
 const astroBin = resolve("node_modules/.bin/astro");
 const astro = spawn(
@@ -28,18 +33,16 @@ const astro = spawn(
 );
 
 let closing = false;
-const shutdown = async () => {
+const shutdown = () => {
   if (closing) return;
   closing = true;
   astro.kill("SIGTERM");
   apiServer.close();
-  dbServer.close();
-  await db.close();
 };
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-astro.on("close", async (code) => {
-  await shutdown();
+astro.on("close", (code) => {
+  shutdown();
   process.exit(code ?? 0);
 });

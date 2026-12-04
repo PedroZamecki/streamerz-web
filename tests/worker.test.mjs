@@ -32,7 +32,18 @@ test("public service runs without accounts or credentials", async () => {
   assert.deepEqual(await (await handle(request("/api/pilot"), {})).json(), {
     enabled: false,
     contact: null,
+    openSignups: false,
   });
+  assert.deepEqual(
+    await (await handle(request("/api/pilot"), { ...config, PILOT_OPEN_SIGNUPS: "true" })).json(),
+    {
+      enabled: true,
+      contact: config.PILOT_CONTACT,
+      openSignups: true,
+      url: config.SUPABASE_URL,
+      key: config.SUPABASE_PUBLISHABLE_KEY,
+    },
+  );
   assert.deepEqual(await (await handle(request("/api/marketplace"), {})).json(), {
     listings: [],
     communityEnabled: false,
@@ -200,20 +211,10 @@ test("profile, designs, marketplace, connections, and devices validate inputs st
     (await handle(request("/api/connections/invalid", "PUT", "tok", {}), config, mockUpstream)).status,
     404,
   );
-  // Simulated connection writes are blocked outside localDev.
+  // Simulated connection writes are permanently disabled until real server-side OAuth lands.
   assert.equal(
     (await handle(request("/api/connections/kick", "PUT", "tok", { role: "broadcaster", status: "connected", external_name: "alice", scopes: ["chat:write"] }), config, mockUpstream)).status,
     501,
-  );
-  const localDevConfig = {
-    ...config,
-    SUPABASE_URL: "http://127.0.0.1:18788",
-    ALLOW_LOCAL_SUPABASE: "true",
-    LOCAL_DEV_MODE: "true",
-  };
-  assert.equal(
-    (await handle(request("/api/connections/kick", "PUT", "tok", { role: "broadcaster", status: "connected", external_name: "alice", scopes: ["chat:write"] }), localDevConfig, mockUpstream)).status,
-    200,
   );
   assert.equal(
     (await handle(request("/api/devices/pair", "POST", "tok", { device_name: "Main Rig", platform: "linux", app_version: "v1.10.1" }), config, mockUpstream)).status,
@@ -229,7 +230,7 @@ test("profile, designs, marketplace, connections, and devices validate inputs st
   );
   assert.deepEqual(
     calls.map((c) => c[0]),
-    ["upsert_profile", "save_design", "set_connection_state", "pair_device"],
+    ["upsert_profile", "save_design", "pair_device"],
   );
 });
 

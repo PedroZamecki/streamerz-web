@@ -56,8 +56,9 @@ function pilotSettings(env) {
   const contact = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.PILOT_CONTACT ?? "")
     ? env.PILOT_CONTACT
     : null;
+  const openSignups = env.PILOT_OPEN_SIGNUPS === "true";
   if (env.PILOT_ENABLED !== "true") {
-    return { enabled: false, contact, localDev: false };
+    return { enabled: false, contact, openSignups };
   }
   const origin = URL.parse(env.SUPABASE_URL ?? "");
   const allowLocal = env.ALLOW_LOCAL_SUPABASE === "true";
@@ -76,9 +77,9 @@ function pilotSettings(env) {
   return {
     enabled: true,
     contact,
+    openSignups,
     url: origin.origin,
     key: env.SUPABASE_PUBLISHABLE_KEY,
-    localDev: env.LOCAL_DEV_MODE === "true" && allowLocal,
   };
 }
 
@@ -198,35 +199,16 @@ export async function handle(request, env, upstream = fetch) {
   if (path === "/api/pilot") {
     if (method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
     if (!settings) return json({ error: "pilot_configuration_incomplete" }, 503);
-    const out = { enabled: settings.enabled, contact: settings.contact };
+    const out = {
+      enabled: settings.enabled,
+      contact: settings.contact,
+      openSignups: settings.openSignups,
+    };
     if (settings.enabled) {
-      out.url = settings.localDev ? url.origin + "/_local-supabase" : settings.url;
+      out.url = settings.url;
       out.key = settings.key;
-      if (settings.localDev) out.localDev = true;
     }
     return json(out);
-  }
-
-  // Same-origin auth proxy strictly for local PGlite dev so production CSP never needs localhost.
-  if (settings?.localDev && path.startsWith("/_local-supabase/auth/v1/")) {
-    const subPath = path.slice("/_local-supabase".length) + url.search;
-    const headers = new Headers();
-    for (const h of ["authorization", "apikey", "content-type", "x-client-info"]) {
-      const val = request.headers.get(h);
-      if (val) headers.set(h, val);
-    }
-    const init = {
-      method,
-      headers,
-      redirect: "manual",
-      signal: AbortSignal.timeout(5000),
-    };
-    if (method !== "GET" && method !== "HEAD") init.body = await request.text();
-    const proxied = await upstream(settings.url + subPath, init);
-    if (proxied.status >= 300 && proxied.status < 400) {
-      return json({ error: "storage_unavailable" }, 503);
-    }
-    return proxied;
   }
 
   // Public Marketplace browse works even when account pilot is closed.
@@ -610,47 +592,7 @@ export async function handle(request, env, upstream = fetch) {
       if (res.error) return json({ error: res.error }, res.status);
       return json({ disconnected: Boolean(res.data), provider, role });
     }
-    if (!settings.localDev) {
-      return json({ error: "oauth_not_configured" }, 501);
-    }
-    const parsed = await readJsonBody(request, 4_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const {
-      role = "broadcaster",
-      status = "connected",
-      external_id = "",
-      external_name = "",
-      scopes = [],
-    } = parsed.data;
-    const cleanScopes = cleanStringArray(scopes, 24, 64);
-    if (
-      !ROLES.has(role) ||
-      !CONNECTION_STATES.has(status) ||
-      typeof external_id !== "string" ||
-      external_id.length > 120 ||
-      typeof external_name !== "string" ||
-      external_name.length > 120 ||
-      !cleanScopes
-    ) {
-      return json({ error: "invalid_input" }, 400);
-    }
-    const res = await callRpc(
-      settings,
-      upstream,
-      "set_connection_state",
-      {
-        p_provider: provider,
-        p_role: role,
-        p_status: status,
-        p_external_id: external_id.trim(),
-        p_external_name: external_name.trim(),
-        p_scopes: cleanScopes,
-        p_expires_at: null,
-      },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    return json(res.data);
+    return json({ error: "oauth_not_configured" }, 501);
   }
 
   // 7. Paired Desktop Devices

@@ -11,7 +11,6 @@ const { heading = "Account" } = Astro.props;
   <div class="container stack-md">
     <PageHeader title={heading} description="Manage backups, connected channels, devices and shared overlays.">
       <div class="btn-row">
-        <span class="badge badge-ok" id="env-badge" hidden><Icon name="hard-drive" size={13} /> Local Postgres</span>
         <button type="button" id="signout" class="btn btn-ghost" hidden>
           <Icon name="log-out" size={15} /><span>Sign out</span>
         </button>
@@ -64,21 +63,6 @@ const { heading = "Account" } = Astro.props;
           <button type="button" id="google" class="btn">
             <Icon name="globe" size={16} /><span>Continue with Google</span>
           </button>
-        </div>
-
-        <div id="local-dev-panel" class="stack-sm" hidden style="margin-block-start: 0.6rem; padding-block-start: 0.85rem; border-block-start: 1px solid var(--rule);">
-          <span class="badge badge-ok"><Icon name="hard-drive" size={13} /> Local PGlite quick login</span>
-          <div class="btn-row">
-            <button type="button" class="btn btn-primary" data-quick-email="alice@streamerz.local">
-              @alice_fx
-            </button>
-            <button type="button" class="btn" data-quick-email="bob@streamerz.local">
-              @bob_live
-            </button>
-            <button type="button" class="btn btn-ghost" data-quick-email="studio@streamerz.local">
-              @studio_labs
-            </button>
-          </div>
         </div>
       </div>
     </div>

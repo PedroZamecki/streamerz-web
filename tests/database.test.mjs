@@ -16,8 +16,8 @@ async function bootDb(t) {
     grant usage on schema auth to authenticated;
   `);
   for (const file of [
-    "001_backup_interest.sql",
-    "002_platform_mvp.sql",
+    "20261127000001_backup_interest.sql",
+    "20261128000002_platform_mvp.sql",
   ]) {
     const sql = await readFile(
       new URL("../supabase/migrations/" + file, import.meta.url),

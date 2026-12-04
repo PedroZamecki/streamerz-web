@@ -1,40 +1,31 @@
+// Runs the full Cloudflare Wrangler local runtime against built dist/
+// wired to either .dev.vars (hosted Supabase), local Supabase CLI (`npm run db:start`), or static-only mode.
 import { spawn } from "node:child_process";
-import { startLocalSupabase } from "./local-supabase.mjs";
-
-const SUPABASE_PORT = Number(process.env.LOCAL_SUPABASE_PORT || 18788);
+import { resolveSupabaseEnv } from "./supabase-env.mjs";
 
 const build = spawn("npm", ["run", "build"], { stdio: "inherit" });
-const buildCode = await new Promise((resolve) => build.on("close", resolve));
+const buildCode = await new Promise((resolveCode) => build.on("close", resolveCode));
 if (buildCode !== 0) process.exit(buildCode ?? 1);
 
-const { server, db } = await startLocalSupabase(SUPABASE_PORT);
+const resolved = resolveSupabaseEnv();
+console.log(`[edge] Starting Wrangler dev (mode: ${resolved.source})`);
+if (resolved.mailpitUrl) {
+  console.log(`[edge] Mailpit inbox: ${resolved.mailpitUrl}`);
+}
 
-const wrangler = spawn(
-  "npx",
-  [
-    "wrangler",
-    "dev",
-    "--local",
-    "--var", "PILOT_ENABLED:true",
-    "--var", "ALLOW_LOCAL_SUPABASE:true",
-    "--var", "LOCAL_DEV_MODE:true",
-    "--var", "PILOT_CONTACT:dev@streamerz.local",
-    "--var", `SUPABASE_URL:http://127.0.0.1:${SUPABASE_PORT}`,
-    "--var", "SUPABASE_PUBLISHABLE_KEY:sb_publishable_localdev",
-  ],
-  { stdio: "inherit" },
-);
+const args = ["wrangler", "dev", "--local"];
+for (const [k, v] of Object.entries(resolved.env)) {
+  if (v !== undefined && v !== null) args.push("--var", `${k}:${v}`);
+}
 
-const cleanup = async () => {
+const wrangler = spawn("npx", args, { stdio: "inherit" });
+
+const cleanup = () => {
   wrangler.kill("SIGTERM");
-  server.close();
-  await db.close();
 };
 process.on("SIGINT", cleanup);
 process.on("SIGTERM", cleanup);
 
-wrangler.on("close", async (code) => {
-  server.close();
-  await db.close();
+wrangler.on("close", (code) => {
   process.exit(code ?? 0);
 });

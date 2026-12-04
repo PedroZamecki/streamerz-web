@@ -5,12 +5,13 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "vars": {
-    "PILOT_ENABLED": "false"
+    "PILOT_ENABLED": "false",
+    "PILOT_OPEN_SIGNUPS": "false"
   },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/healthz", "/api/*", "/_local-supabase/*"],
+    "run_worker_first": ["/healthz", "/api/*"],
     "not_found_handling": "404-page"
   }
 }

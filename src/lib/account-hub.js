@@ -30,13 +30,10 @@ async function start() {
     return;
   }
 
-  if (config.localDev) {
-    el("env-badge").hidden = false;
-    el("local-dev-panel").hidden = false;
-    const banner = el("connections-banner-text");
-    if (banner) {
-      banner.textContent = "Local preview mode. The controls below simulate connecting an account.";
-    }
+  const openSignups = Boolean(config.openSignups);
+  const emailLabel = document.querySelector('label[for="email"]');
+  if (emailLabel) {
+    emailLabel.textContent = openSignups ? "Email" : "Invited email";
   }
 
   let session = null;
@@ -327,37 +324,21 @@ async function start() {
 
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
-        if (!config.localDev && !isConnected) {
+        if (!isConnected) {
           toggleBtn.className = "btn btn-ghost";
           toggleBtn.textContent = "Coming soon";
           toggleBtn.disabled = true;
         } else {
-          toggleBtn.className = isConnected ? "btn btn-danger" : "btn btn-primary";
-          toggleBtn.textContent = isConnected ? "Disconnect" : "Connect";
+          toggleBtn.className = "btn btn-danger";
+          toggleBtn.textContent = "Disconnect";
           toggleBtn.onclick = async () => {
             toggleBtn.disabled = true;
             try {
-              if (isConnected) {
-                await apiJson(`/api/connections/${provider.id}?role=broadcaster`, {
-                  method: "DELETE",
-                  token: session.access_token,
-                });
-                notice(`Disconnected ${provider.name}.`);
-              } else {
-                const handleGuess = el("pf-handle").value.trim() || session.user.email.split("@")[0];
-                await apiJson(`/api/connections/${provider.id}`, {
-                  method: "PUT",
-                  token: session.access_token,
-                  body: {
-                    role: "broadcaster",
-                    status: "connected",
-                    external_id: `${provider.id}_${session.user.id.slice(0, 8)}`,
-                    external_name: handleGuess,
-                    scopes: provider.defaultScopes,
-                  },
-                });
-                notice(`Connected ${provider.name}.`);
-              }
+              await apiJson(`/api/connections/${provider.id}?role=broadcaster`, {
+                method: "DELETE",
+                token: session.access_token,
+              });
+              notice(`Disconnected ${provider.name}.`);
               await loadConnections();
             } catch {
               notice(`Could not update ${provider.name}.`);
@@ -659,7 +640,7 @@ async function start() {
     if (
       await submitAuth(
         event.submitter,
-        () => auth.signInWithOtp({ email, options: { shouldCreateUser: false } }),
+        () => auth.signInWithOtp({ email, options: { shouldCreateUser: openSignups } }),
         "Could not send code.",
       )
     ) {
@@ -688,22 +669,6 @@ async function start() {
 
   el("signout").onclick = (event) =>
     submitAuth(event.currentTarget, () => auth.signOut({ scope: "local" }), "Sign out failed.");
-
-  for (const btn of document.querySelectorAll("[data-quick-email]")) {
-    btn.addEventListener("click", async () => {
-      const email = btn.dataset.quickEmail;
-      btn.disabled = true;
-      try {
-        await auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-        const verify = await auth.verifyOtp({ email, token: "123456", type: "email" });
-        if (verify.error) throw new Error();
-      } catch {
-        notice("Local dev login failed.");
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  }
 }
 
 start().catch(() => notice("Account service unavailable."));

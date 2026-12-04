@@ -6,10 +6,15 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 
 | Command | What it runs |
 | --- | --- |
-| `npm run dev` | Instant HMR dev stack: PGlite Postgres (`:18788`) + Worker API (`:18787`) + Astro HMR (`:4321`) |
-| `npm run dev:edge` | Full Cloudflare Wrangler local runtime against built `dist/` + PGlite |
-| `npm test` | Fast Node suite (~3s): DB RLS, Worker contract, fullstack HTTP-to-Postgres, ZIP templates, copy/icon lint |
-| `npm run check` | Complete verification: `npm test` + MCP tests + Chrome Modern Web `legacy-scan` + Astro build + Playwright (375px & 1280px) + Wrangler dry-run |
+| `npm run db:start` | Official local Supabase CLI in Docker (Postgres 17, GoTrue, PostgREST, Studio `:54323`, Mailpit `:54324`) |
+| `npm run dev` | Instant HMR dev stack: Worker API (`:18787`) + Astro HMR (`:4321`) wired to local Supabase or `.dev.vars` |
+| `npm run dev:edge` | Full Cloudflare Wrangler local runtime against built `dist/` + Supabase |
+| `npm test` | Fast Node suite (~2s): PGlite SQL RLS, Worker contract, ZIP templates, copy/icon lint |
+| `npm run test:db` | Real PostgreSQL 17 pgTAP suite (`supabase/tests/rls_and_rpc.sql`) |
+| `npm run test:integration` | Real HTTP -> Worker -> GoTrue + Mailpit OTP -> PostgREST -> Postgres 17 integration tests |
+| `npm run test:e2e:supabase` | Real Playwright browser E2E logging in via live Mailpit OTP emails |
+| `npm run supabase:check` | Non-destructive security & PostgREST exposure audit for local or hosted Supabase |
+| `npm run check` | Complete verification: `npm test` + MCP + `legacy-scan` + Astro + Playwright + Wrangler dry-run (+ all real Supabase suites when `db:start` is active) |
 
 ## Repo map
 
@@ -18,9 +23,9 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 - `src/components/GlassFilter.astro`: GPU SVG optical displacement filters (`#liquid-glass-lens`, `#liquid-glass-pill`) with automatic frosted/solid CSS fallbacks.
 - `src/styles/site.css`: Shared layered CSS. Home, Studio, and Marketplace import their own route styles.
 - `src/pages/`: `index.astro`, `studio.astro`, `marketplace.astro`, `account.astro`, `pilot.astro`, `guides/`, `privacy.astro`, `terms.astro`, `sitemap.xml.ts`, `robots.txt.ts`, `404.astro`.
-- `service/worker.mjs`: Pure, edge-compatible Cloudflare Worker API (`redirect: "manual"` + 3xx rejection).
-- `supabase/migrations/`: Ordered PostgreSQL migrations (`001`..`002`) in `private` schema with RLS + `public.*` `security invoker` RPCs.
-- `dev/`: `dev.mjs` (HMR orchestrator), `api-server.mjs`, `local-supabase.mjs` (PGlite), `check.mjs`.
+- `service/worker.mjs`: Pure, edge-compatible Cloudflare Worker API (`redirect: "manual"` + 3xx rejection). Zero mock auth or local dev backdoors.
+- `supabase/`: Official Supabase CLI config (`config.toml`), timestamped migrations (`migrations/`), local dev seed (`seed.sql`), and real PostgreSQL 17 pgTAP tests (`tests/rls_and_rpc.sql`).
+- `dev/`: `dev.mjs`, `api-server.mjs`, `start-local.mjs`, `supabase-env.mjs`, `supabase-check.mjs`, `check.mjs`.
 
 ## UI, Icons & Liquid Glass rules
 
@@ -34,4 +39,4 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 
 - **Static first:** Public pages, Studio `.streamerz` export, and the 24 official overlays must work with `PILOT_ENABLED=false` and zero credentials.
 - **RLS everywhere:** Every table lives in `private` with RLS enabled and `auth.uid()` ownership. `private.oauth_credentials` has zero `anon`/`authenticated` grants. Backups cap at 100 KB and block tokens, secrets, JWTs, and cookies.
-- **Real tests:** Every migration needs PGlite multi-user RLS tests (`tests/database.test.mjs`), every API route needs fullstack HTTP-to-Postgres coverage (`tests/fullstack.test.mjs`) and Worker validation (`tests/worker.test.mjs`), and every UI flow must pass Playwright at 375px and 1280px with zero page or console errors. Run `npm run check` before committing.
+- **Real tests:** Never fake Supabase Auth or PostgREST with hand-rolled mocks. Every migration needs SQL RLS tests (`tests/database.test.mjs`) and real PostgreSQL 17 pgTAP tests (`supabase/tests/rls_and_rpc.sql`), every API route needs real Supabase + Mailpit integration coverage (`tests/supabase.integration.test.mjs`) and Worker unit validation (`tests/worker.test.mjs`), and every UI flow must pass Playwright at 375px and 1280px with zero page or console errors. Run `npm run check` before committing.

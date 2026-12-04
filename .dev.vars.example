@@ -1,4 +1,9 @@
+# Copy to .dev.vars for local Wrangler / dev server testing against hosted or local Supabase.
+# Leave PILOT_ENABLED=false for public static-only mode (Studio, 24-pack catalog, and guides work without Supabase).
 PILOT_ENABLED=false
+PILOT_OPEN_SIGNUPS=false
 PILOT_CONTACT=
 SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
+# Set to true only when pointing SUPABASE_URL at local Supabase CLI (http://127.0.0.1:54321).
+ALLOW_LOCAL_SUPABASE=false

@@ -19,7 +19,7 @@ test("PostgreSQL enforces ownership, retry safety, withdrawal and account deleti
   `);
   await db.query("insert into auth.users values ($1), ($2)", [alice, bob]);
   const migration = await readFile(
-    new URL("../supabase/migrations/001_backup_interest.sql", import.meta.url),
+    new URL("../supabase/migrations/20261127000001_backup_interest.sql", import.meta.url),
     "utf8",
   );
   await db.exec(migration);
