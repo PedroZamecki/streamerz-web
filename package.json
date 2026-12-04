@@ -7,7 +7,7 @@
     "dev:edge": "node dev/start-local.mjs",
     "dev:static": "astro dev",
     "build": "astro build",
-    "db:start": "supabase start",
+    "db:start": "node dev/db-start.mjs",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:status": "supabase status",
