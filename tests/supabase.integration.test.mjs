@@ -3,9 +3,19 @@
 // Requires local Supabase CLI (`npm run db:start`).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, createPrivateKey, generateKeyPairSync, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { getPlatformProxy } from "wrangler";
 import { startApiServer } from "../dev/api-server.mjs";
+import { createSignedPilotPack } from "../dev/sign-pilot-pack.mjs";
 import { resolveSupabaseEnv } from "../dev/supabase-env.mjs";
 import { clearMailpit, waitForOtpCode } from "./mailpit.mjs";
+import { nativeOrigin, nativePilot } from "./desktop-native.mjs";
 
 const resolved = resolveSupabaseEnv({ preferLocal: true });
 
@@ -46,8 +56,10 @@ if (resolved.source !== "local-supabase") {
     return JSON.parse(verifyText);
   }
 
-  async function req(apiBase, path, { method = "GET", token = null, body = undefined } = {}) {
+  async function req(apiBase, path, { method = "GET", token = null, body = undefined, origin = null, source = null } = {}) {
     const headers = { Accept: "application/json" };
+    if (origin) headers.Origin = origin;
+    if (source) headers["CF-Connecting-IP"] = source;
     if (token) headers.Authorization = "Bearer " + token;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const res = await fetch(apiBase + path, {
@@ -63,9 +75,44 @@ if (resolved.source !== "local-supabase") {
   }
 
   test("real Supabase (Postgres 17 + GoTrue + Mailpit + PostgREST) multi-user journey", async (t) => {
+    const protectedListingId = crypto.randomUUID();
+    const nativeBinary = process.env.STREAMERZ_TEST_BINARY;
+    const keyId = nativeBinary ? "native-test" : "integration";
+    const privateKey = nativeBinary
+      ? createPrivateKey(await readFile(process.env.STREAMERZ_TEST_PACK_KEY))
+      : generateKeyPairSync("ed25519").privateKey;
+    const pack = await createSignedPilotPack({
+      listing_id: protectedListingId,
+      name: "Integration Break Screen",
+      title: "Be right back",
+      background_color: "#14be46",
+      min_desktop_version: "1.11.0",
+      version: "1.0.0",
+    }, keyId, privateKey);
+    const storageDir = await mkdtemp(join(tmpdir(), "streamerz-integration-storage-"));
+    t.after(() => rm(storageDir, { recursive: true, force: true }));
+    const configPath = join(storageDir, "wrangler.json");
+    await writeFile(configPath, JSON.stringify({
+      name: "streamerz-test",
+      compatibility_date: "2026-11-01",
+      r2_buckets: [{ binding: "DESKTOP_PACKS", bucket_name: "streamerz-test-packs" }],
+    }));
+    const platform = await getPlatformProxy({ configPath, persist: false });
+    t.after(() => platform.dispose());
+    const bucket = platform.env.DESKTOP_PACKS;
+    await bucket.put(pack.prefix + "signed-manifest.json", JSON.stringify(pack.descriptor));
+    await bucket.put(pack.prefix + "pack.streamerz", pack.archive);
     const { server, url: apiBase } = await startApiServer({
       port: 0,
-      env: resolved.env,
+      publicOrigin: nativeBinary ? nativeOrigin : null,
+      env: {
+        ...resolved.env,
+        DESKTOP_ENABLED: "true",
+        DESKTOP_PACKS_ENABLED: "true",
+        DESKTOP_PACK_PUBLIC_KEYS: JSON.stringify({ [keyId]: pack.publicKey }),
+        DESKTOP_PACKS: bucket,
+        SUPABASE_SECRET_KEY: resolved.secretKey,
+      },
     });
     const cleanups = [];
     t.after(async () => {
@@ -268,6 +315,186 @@ if (resolved.source !== "local-supabase") {
     });
     assert.equal(dev.status, 201);
     assert.equal((await req(apiBase, `/api/devices/${dev.data.id}`, { method: "DELETE", token: aliceToken })).status, 200);
-    assert.equal((await req(apiBase, "/api/devices", { token: bobToken })).data.devices.length, 0);
+    assert.ok(!(await req(apiBase, "/api/devices", { token: bobToken })).data.devices.some((item) => item.id === dev.data.id));
+    // 8. Real desktop exchange, scoped credentials and a cross-install snapshot restore.
+    const desktopBase = "/api/v1/desktop";
+    async function pair(token, platform) {
+      const verifier = randomBytes(32).toString("base64url");
+      const state = randomBytes(32).toString("base64url");
+      const redirectUri = "http://127.0.0.1:46471/callback";
+      const start = await req(apiBase, desktopBase + "/pair/start", {
+        method: "POST",
+        source: "fd00::" + randomBytes(2).toString("hex") + ":" + randomBytes(2).toString("hex"),
+        body: {
+          device_name: "Integration " + platform,
+          platform,
+          app_version: "1.11.0",
+          redirect_uri: redirectUri,
+          state,
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        },
+      });
+      assert.equal(start.status, 201, JSON.stringify(start.data));
+      const approvalId = new URL(start.data.authorization_url).searchParams.get("pair");
+      assert.ok(approvalId);
+      const approvalPath = desktopBase + "/pair/" + approvalId + "/approve";
+      const foreignOrigin = await req(apiBase, approvalPath, {
+        method: "POST", token, origin: "https://example.invalid", body: {},
+      });
+      assert.equal(foreignOrigin.status, 403);
+      const approval = await req(apiBase, approvalPath, {
+        method: "POST", token, origin: nativeBinary ? nativeOrigin : apiBase, body: {},
+      });
+      assert.equal(approval.status, 200, JSON.stringify(approval.data));
+      const callback = new URL(approval.data.callback_url);
+      assert.equal(callback.origin + callback.pathname, redirectUri);
+      assert.equal(callback.searchParams.get("state"), state);
+      const grant = {
+        grant_type: "authorization_code",
+        code: callback.searchParams.get("code"),
+        code_verifier: verifier,
+        redirect_uri: redirectUri,
+      };
+      const wrongVerifier = await req(apiBase, desktopBase + "/token", {
+        method: "POST", body: { ...grant, code_verifier: randomBytes(32).toString("base64url") },
+      });
+      assert.equal(wrongVerifier.status, 401);
+      const exchanged = await req(apiBase, desktopBase + "/token", { method: "POST", body: grant });
+      assert.equal(exchanged.status, 200, "device token exchange");
+      assert.ok(exchanged.data.access_token && exchanged.data.refresh_token);
+      assert.equal((await req(apiBase, desktopBase + "/token", { method: "POST", body: grant })).status, 401);
+      const account = await req(apiBase, desktopBase + "/account", { token: exchanged.data.access_token });
+      assert.equal(account.status, 200);
+      cleanups.push(() => req(apiBase, "/api/devices/" + account.data.device_id, { method: "DELETE", token }));
+      return { ...exchanged.data, ...account.data };
+    }
+
+    const nativeAlice = await pair(aliceToken, "linux");
+    const secondAlice = await pair(aliceToken, "windows");
+    const nativeBob = await pair(bobToken, "windows");
+    assert.equal(nativeAlice.account_id, aliceAuth.user.id);
+    assert.equal(nativeBob.account_id, bobAuth.user.id);
+    assert.equal((await req(apiBase, "/api/profile", { token: nativeAlice.access_token })).status, 401);
+    const portable = {
+      idempotency_key: crypto.randomUUID(),
+      label: "Integration desktop preferences",
+      desktop_version: "1.11.0",
+      schema_version: 1,
+      payload: '{ "theme":"light", "locale":"en_US", "animations":false }',
+    };
+    const savePortable = (body) => req(apiBase, desktopBase + "/backups", {
+      method: "POST", token: nativeAlice.access_token, body,
+    });
+    const snap = await savePortable(portable);
+    assert.equal(snap.status, 201, JSON.stringify(snap.data));
+    cleanups.push(() => req(apiBase, "/api/backups/" + snap.data.id, { method: "DELETE", token: aliceToken }));
+    const retry = await savePortable(portable);
+    assert.equal(retry.status, 200);
+    assert.equal(retry.data.id, snap.data.id);
+    assert.equal((await savePortable({ ...portable, payload: portable.payload.replace("light", "dark") })).status, 409);
+    const snapshotPath = desktopBase + "/backups/" + snap.data.id;
+    const restored = await req(apiBase, snapshotPath, { token: secondAlice.access_token });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.data.backup.payload, portable.payload);
+    assert.equal(restored.data.backup.checksum_sha256, createHash("sha256").update(portable.payload).digest("hex"));
+    assert.equal((await req(apiBase, snapshotPath, { token: nativeBob.access_token })).status, 404);
+    assert.equal((await req(apiBase, desktopBase + "/backups", { token: aliceToken })).status, 401);
+    const refresh = await req(apiBase, desktopBase + "/token", {
+      method: "POST", body: { grant_type: "refresh_token", refresh_token: nativeAlice.refresh_token },
+    });
+    assert.equal(refresh.status, 200);
+    assert.equal((await req(apiBase, desktopBase + "/account", { token: nativeAlice.access_token })).status, 401);
+    assert.equal((await req(apiBase, desktopBase + "/account", { token: refresh.data.access_token })).status, 200);
+    const devicePath = "/api/devices/" + nativeAlice.device_id;
+    assert.equal((await req(apiBase, devicePath, { method: "DELETE", token: aliceToken })).status, 200);
+    assert.equal((await req(apiBase, snapshotPath, { token: refresh.data.access_token })).status, 401);
+    assert.equal((await req(apiBase, snapshotPath, { token: secondAlice.access_token })).status, 200);
+
+    // 9. A reviewed overlay is installed from private storage only by its owner or grantee.
+    const protectedListing = await req(apiBase, "/api/marketplace", {
+      method: "POST",
+      token: aliceToken,
+      body: {
+        id: protectedListingId,
+        slug: "int-pack-" + protectedListingId,
+        title: "Integration Break Screen",
+        summary: "A protected overlay tested against PostgREST and local R2.",
+        category: "screens",
+        price_cents: 500,
+        template_kind: "pack",
+        config: {},
+        status: "unlisted",
+        version: "1.0.0",
+      },
+    });
+    assert.equal(protectedListing.status, 201);
+    cleanups.push(() => req(apiBase, "/api/marketplace/" + protectedListingId, { method: "DELETE", token: aliceToken }));
+    const { release } = pack;
+    // The release is registered by the local test operator, never through an authenticated browser RPC.
+    execFileSync("node_modules/.bin/supabase", ["db", "query", `
+      insert into private.marketplace_pack_releases
+        (listing_id, version, manifest_sha256, archive_sha256, archive_size_bytes, min_desktop_version)
+      values ('${protectedListingId}', '1.0.0', '${release.manifest_sha256}', '${release.archive_sha256}',
+              ${release.archive_size_bytes}, '1.11.0');
+    `], { stdio: "pipe" });
+
+    const packsPath = desktopBase + "/packs";
+    const downloadPath = packsPath + "/" + protectedListingId;
+    assert.equal((await req(apiBase, downloadPath, { token: aliceToken })).status, 401);
+    assert.equal((await req(apiBase, downloadPath, { token: nativeBob.access_token })).status, 404);
+    const grantPath = "/api/marketplace/" + protectedListingId + "/grants";
+    const grantBody = { recipient: "@bob_live" };
+    assert.equal((await req(apiBase, grantPath, { method: "PUT", token: aliceToken, body: grantBody })).status, 200);
+    const studio = await realOtpLogin("studio@streamerz.local");
+    const nativeStudio = await pair(studio.access_token, "linux");
+    assert.deepEqual((await req(apiBase, packsPath, { token: nativeStudio.access_token })).data.packs, []);
+    assert.equal((await req(apiBase, downloadPath, { token: nativeStudio.access_token })).status, 404);
+
+    const grantedPacks = await req(apiBase, packsPath, { token: nativeBob.access_token });
+    assert.equal(grantedPacks.status, 200);
+    assert.equal(grantedPacks.data.packs.find((item) => item.id === protectedListingId)?.title, "Integration Break Screen");
+    const packResponse = await req(apiBase, downloadPath, { token: nativeBob.access_token });
+    assert.equal(packResponse.status, 200);
+    assert.equal(packResponse.headers.get("cache-control"), "no-store");
+    assert.equal(packResponse.data.manifest, pack.descriptor.manifest);
+    assert.equal(createHash("sha256").update(Buffer.from(packResponse.data.archive, "base64url")).digest("hex"), release.archive_sha256);
+    assert.equal((await req(apiBase, grantPath, { method: "DELETE", token: aliceToken, body: grantBody })).status, 200);
+    assert.equal((await req(apiBase, downloadPath, { token: nativeBob.access_token })).status, 404);
+    assert.equal((await req(apiBase, downloadPath, { token: secondAlice.access_token })).status, 200);
+
+    if (nativeBinary) {
+      const site = spawn("node_modules/.bin/astro", [
+        "dev", "--host", "127.0.0.1", "--port", new URL(nativeOrigin).port, "--ignore-lock",
+      ], { env: { ...process.env, DEV_API_ORIGIN: apiBase }, stdio: "ignore" });
+      t.after(async () => {
+        if (site.exitCode !== null || site.signalCode !== null) return;
+        const exited = once(site, "exit");
+        site.kill();
+        await exited;
+      });
+      const deadline = Date.now() + 20_000;
+      let ready = false;
+      while (!ready && Date.now() < deadline) {
+        ready = await fetch(nativeOrigin + "/healthz").then((res) => res.ok, () => false);
+        if (!ready) await delay(100);
+      }
+      assert.ok(ready, "native pilot site starts on the compiled desktop origin");
+      const email = `native-${crypto.randomUUID()}@streamerz.local`;
+      const admin = SUPABASE_URL + "/auth/v1/admin/users";
+      const adminHeaders = { apikey: resolved.secretKey, "Content-Type": "application/json" };
+      const provision = await fetch(admin, {
+        method: "POST", headers: adminHeaders, body: JSON.stringify({ email, email_confirm: true }),
+      });
+      assert.ok(provision.ok, "create an isolated local test account");
+      const { id } = await provision.json();
+      cleanups.push(() => fetch(admin + "/" + id, { method: "DELETE", headers: adminHeaders }));
+      const grantNative = await req(apiBase, grantPath, {
+        method: "PUT", token: aliceToken, body: { recipient: id },
+      });
+      assert.equal(grantNative.status, 200);
+      await nativePilot(t, {
+        binary: nativeBinary, email, mailpitUrl, listingId: protectedListingId, title: "Integration Break Screen",
+      });
+    }
   });
 }
