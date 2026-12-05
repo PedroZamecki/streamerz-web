@@ -7,13 +7,14 @@ import { resolveSupabaseEnv } from "./supabase-env.mjs";
 export async function startApiServer({
   port = Number(process.env.DEV_API_PORT || 18787),
   env = null,
+  publicOrigin = null,
 } = {}) {
   const resolved = env ? { source: "explicit", env } : resolveSupabaseEnv();
   const workerEnv = resolved.env;
 
   const server = createServer(async (req, res) => {
     try {
-      const origin = `http://${req.headers.host || `127.0.0.1:${port}`}`;
+      const origin = publicOrigin ?? `http://${req.headers.host || `127.0.0.1:${port}`}`;
       const chunks = [];
       if (req.method !== "GET" && req.method !== "HEAD") {
         for await (const c of req) chunks.push(c);

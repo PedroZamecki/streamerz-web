@@ -20,6 +20,66 @@ function request(path, method = "GET", auth = "", body = undefined) {
   });
 }
 
+test("desktop API validates callback, grant and browser origin before upstream calls", async () => {
+  const desktop = { ...config, DESKTOP_ENABLED: "true", SUPABASE_SECRET_KEY: "sb_secret_fixture" };
+  const unused = () => assert.fail("invalid request made an upstream call");
+  const base = "/api/v1/desktop";
+  const options = {
+    device_name: "Test PC",
+    platform: "linux",
+    app_version: "1.11.0",
+    state: "s".repeat(43),
+    code_challenge: "a".repeat(43),
+  };
+  assert.equal((await handle(request(base + "/account"), config, unused)).status, 503);
+  assert.equal((await handle(request(base + "/account", "GET", "web.jwt.token"), desktop, unused)).status, 401);
+  assert.equal((await handle(request(base + "/token", "POST", "", { grant_type: "unknown" }), desktop, unused)).status, 400);
+  for (const redirect_uri of [
+    "http://localhost:3000/callback",
+    "https://127.0.0.1:3000/callback",
+    "http://127.0.0.1:65536/callback",
+    "http://127.0.0.1:3000/callback?code=foo",
+    "http://127.0.0.1:3000/wrong",
+    "http://127.0.0.1:3000@external.invalid/callback",
+  ]) {
+    const res = await handle(request(base + "/pair/start", "POST", "", { ...options, redirect_uri }), desktop, unused);
+    assert.equal(res.status, 400, redirect_uri);
+  }
+  const decision = base + "/pair/d0000000-0000-4000-8000-000000000001/approve";
+  const denied = await handle(request(decision, "POST", "web.jwt.token", {}), desktop, unused);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("Cache-Control"), "no-store");
+  const rejected = await handle(request(base + "/pair/start", "POST", "", {
+    ...options, device_name: "a".repeat(2500),
+  }), desktop, unused);
+  assert.equal(rejected.status, 413);
+  const pilot = await (await handle(request("/api/pilot"), desktop, unused)).json();
+  assert.equal(pilot.desktopEnabled, true);
+  assert.equal(JSON.stringify(pilot).includes(desktop.SUPABASE_SECRET_KEY), false);
+});
+
+test("desktop rate limit rejects at the edge without touching storage", async () => {
+  const env = {
+    ...config,
+    DESKTOP_ENABLED: "true",
+    SUPABASE_SECRET_KEY: "sb_secret_fixture",
+    ALLOW_LOCAL_SUPABASE: "true",
+    DESKTOP_EDGE_LIMIT: {
+      limit({ key }) {
+        assert.equal(key, "local");
+        return { success: false };
+      },
+    },
+  };
+  const limited = await handle(
+    request("/api/v1/desktop/pair/start", "POST", "", {}),
+    env,
+    () => assert.fail("rate-limited request made an upstream call"),
+  );
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("Retry-After"), "60");
+});
+
 test("public service runs without accounts or credentials", async () => {
   const health = await handle(request("/healthz"), {});
   assert.equal(health.headers.get("X-Content-Type-Options"), "nosniff");

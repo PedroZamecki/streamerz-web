@@ -1,6 +1,8 @@
 // Real browser E2E test against official local Supabase CLI (Postgres 17 + GoTrue + Mailpit + PostgREST).
 // Zero mocked auth or API routes: uses real email OTP captured from Mailpit!
 import { test, expect } from "@playwright/test";
+import { randomBytes, createHash } from "node:crypto";
+import { createServer } from "node:http";
 import { resolveSupabaseEnv } from "../dev/supabase-env.mjs";
 import { clearMailpit, waitForOtpCode } from "./mailpit.mjs";
 
@@ -60,3 +62,86 @@ test("real browser Account Hub & Studio cloud flow via local Supabase + Mailpit 
 
   expect(errors).toEqual([]);
 });
+
+for (const width of [375, 1280]) {
+  test(`browser approves a Streamerz device with real OTP at ${width}px`, async ({ page, request }) => {
+    expect(resolved.source, "Start local Supabase with npm run db:start first").toBe("local-supabase");
+    await page.setViewportSize({ width, height: 800 });
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    const loopback = createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("Returned to Streamerz");
+    });
+    await new Promise((resolve) => loopback.listen(0, "127.0.0.1", resolve));
+    const redirectUri = `http://127.0.0.1:${loopback.address().port}/callback`;
+    const state = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const base = "/api/v1/desktop";
+    const email = `pair-${randomBytes(10).toString("hex")}@streamerz.local`;
+    const adminUrl = resolved.env.SUPABASE_URL + "/auth/v1/admin/users";
+    const adminHeaders = { apikey: resolved.secretKey };
+    let accessToken;
+    let userId;
+    try {
+      // Fresh invited users keep this suite independent of GoTrue's resend cooldown.
+      const user = await request.post(adminUrl, {
+        headers: adminHeaders, data: { email, email_confirm: true },
+      });
+      expect(user.ok()).toBe(true);
+      userId = (await user.json()).id;
+      expect(userId).toBeTruthy();
+      const start = await request.post(base + "/pair/start", {
+        data: {
+          device_name: "Playwright Linux",
+          platform: "linux",
+          app_version: "1.11.0",
+          redirect_uri: redirectUri,
+          state,
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        },
+      });
+      expect(start.status()).toBe(201);
+      const { authorization_url, verification_phrase } = await start.json();
+      await clearMailpit(resolved.mailpitUrl);
+      await page.goto(authorization_url);
+      await page.getByLabel("Invited email").fill(email);
+      await page.getByRole("button", { name: "Send code" }).click();
+      await expect(page.getByLabel("Verification code")).toBeVisible();
+      await page.getByLabel("Verification code").fill(await waitForOtpCode(resolved.mailpitUrl, email));
+      await page.getByRole("button", { name: "Verify" }).click();
+      await expect(page.getByRole("heading", { name: "Connect Streamerz" })).toBeVisible();
+      await expect(page.locator("#desktop-approval-account")).toHaveText(email);
+      await expect(page.locator("#desktop-approval-device")).toContainText("Playwright Linux");
+      await expect(page.locator("#desktop-approval-phrase")).toHaveText(verification_phrase);
+      await page.getByRole("button", { name: "Approve device" }).click();
+      await expect(page.getByText("Returned to Streamerz")).toBeVisible();
+
+      const callback = new URL(page.url());
+      expect(callback.origin + callback.pathname).toBe(redirectUri);
+      expect(callback.searchParams.get("state")).toBe(state);
+      const token = await request.post(base + "/token", {
+        data: {
+          grant_type: "authorization_code",
+          code: callback.searchParams.get("code"),
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+        },
+      });
+      expect(token.ok()).toBe(true);
+      accessToken = (await token.json()).access_token;
+      await page.goto("/account/");
+      await page.getByRole("button", { name: "Devices" }).click();
+      await expect(page.locator("#devices-list")).toContainText("Playwright Linux");
+      expect(errors).toEqual([]);
+    } finally {
+      if (accessToken) await request.delete(base + "/session", { headers: { Authorization: "Bearer " + accessToken } });
+      if (userId) await request.delete(adminUrl + "/" + userId, { headers: adminHeaders });
+      loopback.closeAllConnections();
+      await new Promise((resolve) => loopback.close(resolve));
+    }
+  });
+}

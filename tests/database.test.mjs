@@ -9,6 +9,7 @@ async function bootDb(t) {
   await db.exec(`
     create role authenticated;
     create role anon;
+    create role service_role;
     create schema auth;
     create table auth.users (id uuid primary key, email text);
     create function auth.uid() returns uuid language sql stable
@@ -18,6 +19,7 @@ async function bootDb(t) {
   for (const file of [
     "20261127000001_backup_interest.sql",
     "20261128000002_platform_mvp.sql",
+    "20261204000003_desktop_sessions.sql",
   ]) {
     const sql = await readFile(
       new URL("../supabase/migrations/" + file, import.meta.url),
@@ -31,6 +33,48 @@ async function bootDb(t) {
 const alice = "a0000000-0000-4000-8000-000000000001";
 const bob = "b0000000-0000-4000-8000-000000000002";
 const carol = "c0000000-0000-4000-8000-000000000003";
+
+test("desktop session functions are private and consume codes and rotated refresh credentials", async (t) => {
+  const db = await bootDb(t);
+  await db.query("insert into auth.users values ($1, 'alice@example.org')", [alice]);
+  const pair = "47000000-0000-4000-8000-000000000001";
+  const device = "47000000-0000-4000-8000-000000000002";
+  const uri = "http://127.0.0.1:12345/callback";
+  const challenge = "a".repeat(43);
+  const code = "b".repeat(64);
+  const access = "c".repeat(64);
+  const refresh = "d".repeat(64);
+  const nextAccess = "e".repeat(64);
+  const nextRefresh = "f".repeat(64);
+  const query = async (sql, args) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+
+  await db.exec("set role anon");
+  await assert.rejects(query("public.desktop_pair_details($1)", [pair]), /permission denied/);
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(query("public.desktop_session_account($1)", [access]), /permission denied/);
+  await assert.rejects(db.query("update private.desktop_devices set revoked_at = null where id = $1", [device]), /permission denied/);
+
+  await db.exec("reset role; set role service_role");
+  assert.equal(await query("public.desktop_pair_start($1,'Studio Linux','linux','1.11.0',$2,$3,$4,'313712',$5)",
+    [pair, uri, "x".repeat(43), challenge, "a".repeat(64)]), true);
+  assert.equal((await query("public.desktop_pair_details($1)", [pair])).device_name, "Studio Linux");
+  assert.equal((await query("public.desktop_pair_decide($1,$2,$3)", [pair, alice, code])).redirect_uri, uri);
+  assert.equal(await query("public.desktop_pair_details($1)", [pair]), null);
+  const exchange = "public.desktop_pair_exchange($1,$2,$3,$4,$5,$6)";
+  const exchangeArgs = [code, challenge, uri, device, access, refresh];
+  assert.equal((await query(exchange, [code, "z".repeat(43), uri, device, access, refresh])).reason, "invalid_grant");
+  assert.equal((await query(exchange, exchangeArgs)).ok, true);
+  assert.equal((await query(exchange, exchangeArgs)).reason, "invalid_grant");
+  assert.deepEqual(await query("public.desktop_session_account($1)", [access]), {
+    account_id: alice, device_id: device, display_name: "alice@example.org",
+  });
+  const rotate = "public.desktop_session_refresh($1,$2,$3)";
+  assert.equal((await query(rotate, [refresh, nextAccess, nextRefresh])).ok, true);
+  assert.equal(await query("public.desktop_session_account($1)", [access]), null);
+  assert.equal((await query("public.desktop_session_account($1)", [nextAccess])).account_id, alice);
+  assert.equal((await query(rotate, [refresh, nextAccess, nextRefresh])).reason, "invalid_grant");
+  assert.equal(await query("public.desktop_session_account($1)", [nextAccess]), null);
+});
 
 test("full MVP schema enforces RLS isolation, grants, free claims, backup limits, and credential vault lock", async (t) => {
   const db = await bootDb(t);

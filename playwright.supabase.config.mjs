@@ -13,7 +13,7 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
   },
   webServer: {
-    command: `PORT=${astroPort} DEV_API_PORT=${apiPort} node dev/dev.mjs`,
+    command: `DESKTOP_ENABLED=true PORT=${astroPort} DEV_API_PORT=${apiPort} node dev/dev.mjs`,
     url: `${baseURL}/healthz`,
     reuseExistingServer: false,
     timeout: 45_000,

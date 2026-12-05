@@ -9,7 +9,10 @@ import { startApiServer } from "./api-server.mjs";
 const API_PORT = Number(process.env.DEV_API_PORT || 18787);
 const ASTRO_PORT = Number(process.env.PORT || 4321);
 
-const { server: apiServer, resolved } = await startApiServer({ port: API_PORT });
+const { server: apiServer, resolved } = await startApiServer({
+  port: API_PORT,
+  publicOrigin: `http://127.0.0.1:${ASTRO_PORT}`,
+});
 
 if (resolved.source === "local-supabase") {
   console.log(`[supabase] Connected to local Supabase CLI: ${resolved.env.SUPABASE_URL}`);

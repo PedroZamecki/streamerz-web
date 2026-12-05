@@ -1,6 +1,9 @@
 // Runs the full Cloudflare Wrangler local runtime against built dist/
 // wired to either .dev.vars (hosted Supabase), local Supabase CLI (`npm run db:start`), or static-only mode.
 import { spawn } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { resolveSupabaseEnv } from "./supabase-env.mjs";
 
 const build = spawn("npm", ["run", "build"], { stdio: "inherit" });
@@ -13,12 +16,15 @@ if (resolved.mailpitUrl) {
   console.log(`[edge] Mailpit inbox: ${resolved.mailpitUrl}`);
 }
 
-const args = ["wrangler", "dev", "--local"];
-for (const [k, v] of Object.entries(resolved.env)) {
-  if (v !== undefined && v !== null) args.push("--var", `${k}:${v}`);
-}
-
-const wrangler = spawn("npx", args, { stdio: "inherit" });
+// Worker secrets must stay out of the Wrangler command line and its binding table.
+const scratch = await mkdtemp(join(tmpdir(), "streamerz-wrangler-"));
+const envFile = join(scratch, "bindings.env");
+const bindings = Object.entries(resolved.env)
+  .filter(([, value]) => value !== undefined && value !== null)
+  .map(([name, value]) => `${name}=${JSON.stringify(value)}`)
+  .join("\n");
+await writeFile(envFile, bindings + "\n", { mode: 0o600 });
+const wrangler = spawn("npx", ["wrangler", "dev", "--local", "--env-file", envFile], { stdio: "inherit" });
 
 const cleanup = () => {
   wrangler.kill("SIGTERM");
@@ -26,6 +32,10 @@ const cleanup = () => {
 process.on("SIGINT", cleanup);
 process.on("SIGTERM", cleanup);
 
-wrangler.on("close", (code) => {
-  process.exit(code ?? 0);
+wrangler.on("error", (error) => {
+  console.error("[edge] Unable to start Wrangler.", error.message);
+});
+wrangler.on("close", async (code, signal) => {
+  await rm(scratch, { recursive: true, force: true });
+  process.exitCode = code ?? (signal === "SIGINT" || signal === "SIGTERM" ? 0 : 1);
 });
