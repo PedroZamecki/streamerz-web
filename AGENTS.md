@@ -44,6 +44,6 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 ## CI/CD and merging
 
 - **Pull requests only:** `main` takes no direct commits. Its ruleset requires a pull request whose `ci-ok` gate passed (unit, SQL RLS, static E2E and Wrangler dry-run; real Supabase pgTAP, integration and browser E2E; `npm audit --omit=dev`; conventional commits), merged with a merge commit, no force pushes.
-- **Deploy after CI:** `Deploy` runs only when CI passed on main (or by hand, or for a desktop release), and deploys exactly the commit CI tested.
+- **Deploys:** Cloudflare Workers Builds deploys production when a pull request merges into `main`; the ruleset requires branches to be up to date, so that is the exact tree `ci-ok` tested. Each pull request also gets a preview build (`Workers Builds: streamerz`), which runs with the production Worker's bindings and secrets. The `Deploy` workflow is the GitHub-side alternative: it runs only after CI passes on main and stays idle until `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. Turn off Workers Builds' production deploys before setting them, or both deploy.
 - **New CI jobs** go under `needs:` of `ci-ok`, so the ruleset covers them without renaming required checks.
 
