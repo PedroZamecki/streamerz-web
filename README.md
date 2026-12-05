@@ -80,6 +80,15 @@ and remain available through the Account Hub.
 
 Use the [protected pack pilot guide](PACKS.md) to sign and register a private creator-granted pack.
 
+### Kick OAuth token helper
+
+Kick requires the app's `client_secret` on both PKCE authorization-code exchange and token refresh. The Worker provides a stateless helper (`POST /api/v1/kick/token` and `POST /api/v1/kick/refresh`) that adds the secret, validates inputs and Kick's response, and returns the tokens without storing or logging them. It works signed out (no Streamerz account required), rejects requests with a browser `Origin` header, and enforces per-IP rate limiting via `KICK_EDGE_LIMIT`.
+
+- `KICK_ENABLED`: set to `true` to enable both routes (default `false`, returning `404`).
+- `KICK_CLIENT_ID`: public Kick OAuth application client ID.
+- `KICK_CLIENT_SECRET`: confidential Kick OAuth client secret (store in production via `npx wrangler secret put KICK_CLIENT_SECRET`).
+- `KICK_REDIRECT_URIS`: comma-separated exact redirect URI allowlist (default `http://localhost:47815/kick/callback`).
+
 ## API routes
 
 | Route | Access | Purpose |
@@ -101,6 +110,7 @@ Use the [protected pack pilot guide](PACKS.md) to sign and register a private cr
 | `GET /api/v1/desktop/account`, `DELETE /api/v1/desktop/session` | Device session | Read the paired account or sign this device out |
 | `GET / POST /api/v1/desktop/backups`, `GET /api/v1/desktop/backups/:id` | Device session | List, save and retrieve portable snapshots |
 | `GET /api/v1/desktop/packs`, `GET /api/v1/desktop/packs/:id` | Device session and grant | List and fetch reviewed, signed desktop packs when enabled |
+| `POST /api/v1/kick/token`, `POST /api/v1/kick/refresh` | Desktop app (no `Origin`) | Stateless Kick OAuth PKCE code exchange and token refresh when `KICK_ENABLED=true` |
 
 ## Desktop content
 

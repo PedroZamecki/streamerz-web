@@ -12,3 +12,9 @@ ALLOW_LOCAL_SUPABASE=false
 DESKTOP_ENABLED=false
 SUPABASE_SECRET_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
+# Opt in to the stateless Kick OAuth token helper (works signed out, stores no tokens).
+# Set KICK_CLIENT_SECRET with `wrangler secret put KICK_CLIENT_SECRET` in production.
+KICK_ENABLED=false
+KICK_CLIENT_ID=
+KICK_CLIENT_SECRET=
+KICK_REDIRECT_URIS=http://localhost:47815/kick/callback
