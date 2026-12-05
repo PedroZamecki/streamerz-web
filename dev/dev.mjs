@@ -5,12 +5,23 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { startApiServer } from "./api-server.mjs";
+import { parseDevVars, readLocalSupabaseStatus } from "./supabase-env.mjs";
 
 const API_PORT = Number(process.env.DEV_API_PORT || 18787);
 const ASTRO_PORT = Number(process.env.PORT || 4321);
 
 // Local dev accepts any email so new accounts can be tested; production keeps PILOT_OPEN_SIGNUPS opt-in.
 process.env.PILOT_OPEN_SIGNUPS ??= "true";
+
+// Show the Google button when the local Supabase has the Google provider on (README: Enable Google sign-in).
+if (process.env.PILOT_GOOGLE_ENABLED === undefined && parseDevVars().PILOT_GOOGLE_ENABLED === undefined) {
+  const local = readLocalSupabaseStatus();
+  const settings = local && await fetch(`${local.apiUrl}/auth/v1/settings`, {
+    headers: { apikey: local.publishableKey },
+    signal: AbortSignal.timeout(3000),
+  }).then((response) => response.ok ? response.json() : null).catch(() => null);
+  if (settings?.external?.google) process.env.PILOT_GOOGLE_ENABLED = "true";
+}
 
 const { server: apiServer, resolved } = await startApiServer({
   port: API_PORT,

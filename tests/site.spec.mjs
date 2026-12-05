@@ -478,6 +478,59 @@ for (const width of [375, 1280]) {
   });
 }
 
+for (const width of [375, 1280]) {
+  test("the header shows the signed-in account's Google picture or initial at " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    const picture = "https://lh3.googleusercontent.com/a/fixture=s96-c";
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+    await page.route(picture, (route) => route.fulfill({ contentType: "image/png", body: png }));
+    const session = (user) => JSON.stringify({ access_token: "fixture", refresh_token: "fixture", user });
+    await page.addInitScript(([key, value]) => {
+      if (!sessionStorage.getItem("fixture-seeded")) {
+        localStorage.setItem(key, value);
+        sessionStorage.setItem("fixture-seeded", "1");
+      }
+    }, ["streamerz-pilot-fixture", session({
+      id: "a0000000-0000-4000-8000-000000000002",
+      email: "maria@example.org",
+      identities: [{ provider: "google", identity_data: { picture } }],
+    })]);
+
+    await page.goto("/guides/");
+    const account = page.locator("header .account-link");
+    await expect(account).toHaveAccessibleName("Account");
+    await expect(account.locator(".account-badge img")).toBeVisible();
+    await expect(account.locator("> svg")).toBeHidden();
+    const gap = await page.evaluate(() => {
+      const install = document.querySelector(".header-actions > .btn-primary");
+      const link = document.querySelector(".account-link");
+      return getComputedStyle(install).display === "none" ? null
+        : install.getBoundingClientRect().left - link.getBoundingClientRect().right;
+    });
+    if (width === 1280) expect(gap).toBeGreaterThanOrEqual(10);
+
+    await page.evaluate((value) => localStorage.setItem("streamerz-pilot-fixture", value), session({
+      id: "a0000000-0000-4000-8000-000000000003",
+      email: "joao@example.org",
+      identities: [{ provider: "email", identity_data: {} }],
+    }));
+    await page.reload();
+    await expect(account.locator(".account-badge")).toHaveText("J");
+    await expect(account.locator(".account-badge img")).toBeHidden();
+
+    await page.evaluate(() => localStorage.removeItem("streamerz-pilot-fixture"));
+    await page.reload();
+    await expect(account.locator("> svg")).toBeVisible();
+    await expect(account.locator(".account-badge")).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+}
+
 test("Google sign-in starts PKCE with the configured callback", async ({ page, baseURL }) => {
   await enableFixture(page, { googleEnabled: true });
   await page.route(authOrigin + "/auth/v1/authorize**", (route) =>

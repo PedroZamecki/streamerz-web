@@ -156,6 +156,10 @@ const isCurrent = (url: string) =>
           <a class="icon-btn account-link" href="/account/" aria-label={t("Account")}
             title={t("Account")} aria-current={isCurrent("/account/") ? "page" : undefined}>
             <Icon name="user-round" size={18} />
+            <span class="account-badge" aria-hidden="true">
+              <span></span>
+              <img alt="" width="26" height="26" referrerpolicy="no-referrer" hidden />
+            </span>
           </a>
 
           <DownloadLink class="btn btn-primary desktop-only" label={t("Install")} />
@@ -216,6 +220,25 @@ const isCurrent = (url: string) =>
 
 <style>
   .account-link[aria-current="page"] { color: var(--accent); }
+  .account-badge {
+    display: none;
+    place-items: center;
+    position: relative;
+    inline-size: 1.625rem;
+    block-size: 1.625rem;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .account-badge img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .account-link[data-signed-in] > :global(svg) { display: none; }
+  .account-link[data-signed-in] .account-badge { display: grid; }
+  .account-link[aria-current="page"] .account-badge { box-shadow: 0 0 0 2px var(--accent); }
+  /* The filled Install button needs more room than the transparent icon buttons beside it. */
+  .header-actions > :global(.btn-primary) { margin-inline-start: 0.5rem; }
   .language-popover { --menu-width: 11.5rem; }
   .language-code {
     display: inline-grid;

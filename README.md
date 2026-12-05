@@ -44,7 +44,7 @@ Without Docker running, `npm run dev` still works cleanly in static-only mode (`
    - `https://streamerz.app/pilot/`
 
    Give a staging project its own URLs. Avoid wildcard redirects for Worker previews. If the previous Worker host still serves sign-in pages, keep its existing exact redirects during the migration.
-3. For invite-only access, turn off **Allow new users to sign up** in Supabase and leave `PILOT_OPEN_SIGNUPS=false` on the Worker. Supabase enforces registration policy. The Worker flag controls the email sign-in form. Install the hosted email code templates from [supabase/templates](supabase/templates/) in **Authentication → Email Templates**. The local `supabase/config.toml` is for development.
+3. To let anyone create an account, leave **Allow new users to sign up** on in Supabase and set `PILOT_OPEN_SIGNUPS=true` on the Worker. For invite-only access, turn sign-ups off in Supabase and leave `PILOT_OPEN_SIGNUPS=false`. Supabase enforces registration policy; the Worker flag only changes the sign-in form. Install the hosted email code templates from [supabase/templates](supabase/templates/) in **Authentication → Email Templates**. The local `supabase/config.toml` is for development, where `npm run dev` opens sign-ups unless `PILOT_OPEN_SIGNUPS` is set.
 4. Run the non-destructive hosted [Supabase audit](dev/supabase-check.mjs) before enabling accounts:
    ```sh
    SUPABASE_URL=https://example.supabase.co \
@@ -56,11 +56,29 @@ Without Docker running, `npm run dev` still works cleanly in static-only mode (`
 
 ### Enable Google sign-in
 
-1. In Google Cloud, configure the OAuth consent screen for Streamerz with `streamerz.app` as an authorized domain. Create an OAuth client of type **Web application**. Use the callback URL shown by Supabase as the Google client's authorized redirect URI, usually `https://<ref>.supabase.co/auth/v1/callback`.
-2. In Supabase **Authentication → Sign In / Providers → Google**, enable the provider and enter the OAuth client ID and secret. Google sign-in requests identity only. YouTube channel access has its own consent flow.
-3. Set `PILOT_GOOGLE_ENABLED=true` in the production Worker variables. Test email sign-in, Google sign-in with an invited account, and device approval. The Google button is available on the canonical website and local development origins. To test locally, configure the local provider and enable the same Worker variable. [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+1. In [Google Cloud](https://console.cloud.google.com/), create or pick a project. Open **Google Auth Platform → Branding**, fill in the app name (Streamerz), support email, logo, and links to `https://streamerz.app/privacy/` and `https://streamerz.app/terms/`, and add `streamerz.app` under **Authorized domains**.
+2. In **Audience**, choose **External**. While it is in **Testing**, only the test users listed there can sign in; select **Publish app** to open it to everyone. Sign-in asks only for `openid`, `email` and `profile`, which need no Google verification.
+3. In **Data Access**, add the `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile` scopes.
+4. In **Clients**, create an OAuth client of type **Web application**:
+   - **Authorized JavaScript origins:** `https://streamerz.app`
+   - **Authorized redirect URIs:** the callback shown in Supabase under **Authentication → Sign In / Providers → Google**, `https://<ref>.supabase.co/auth/v1/callback`
 
-Google profile pictures appear on the user's own account page when available. Streamerz uses the Google-hosted image and falls back to an initial, with zero image uploads or image-storage costs.
+   Copy the client ID and secret.
+5. In Supabase **Authentication → Sign In / Providers → Google**, turn it on and paste the client ID and secret. Leave **Skip nonce checks** off.
+6. Set `PILOT_GOOGLE_ENABLED=true` in the Worker variables and deploy. Test Google sign-in, email sign-in and device approval on `https://streamerz.app/account/`. The button only appears on the canonical site and local origins.
+
+To try it locally, add `http://127.0.0.1:54321/auth/v1/callback` to the same client's redirect URIs (or create a second client), then:
+
+```sh
+cat > supabase/.env <<'ENV'
+SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=<client id>
+SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=<client secret>
+ENV
+```
+
+Set `enabled = true` under `[auth.external.google]` in `supabase/config.toml` without committing it, run `npm run db:stop && npm run db:start`, and restart `npm run dev`. It shows the Google button when the local provider is on. `supabase/.env` is ignored by Git. [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+
+Google profile pictures appear in the header and on the account page. Streamerz shows the Google-hosted image and falls back to the email's initial, with no image uploads or storage.
 
 ### Support and sign-in email
 

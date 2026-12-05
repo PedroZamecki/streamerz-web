@@ -85,6 +85,46 @@
     });
   }
 
+  // Account button: the signed-in person's Google picture, else their initial, else the person icon.
+  // Reads the session the account page saved; signing in or out there updates it live.
+  const accountLink = document.querySelector(".account-link");
+  function storedUser() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith("streamerz-pilot-") || key.endsWith("-code-verifier")) continue;
+        const user = JSON.parse(localStorage.getItem(key) || "null")?.user;
+        if (user?.id) return user;
+      }
+    } catch {}
+    return null;
+  }
+  function showAccount(user) {
+    if (!accountLink) return;
+    const badge = accountLink.querySelector(".account-badge");
+    const photo = badge.querySelector("img");
+    const identity = user?.identities?.find(({ provider }) => provider === "google");
+    let picture = null;
+    try {
+      const url = new URL(identity?.identity_data?.picture ?? identity?.identity_data?.avatar_url ?? "");
+      if (url.origin === "https://lh3.googleusercontent.com" && !url.username && !url.password) picture = url.href;
+    } catch {}
+    accountLink.toggleAttribute("data-signed-in", Boolean(user));
+    badge.querySelector("span").textContent = Array.from(user?.email ?? "?")[0].toUpperCase();
+    photo.hidden = true;
+    photo.onload = () => { photo.hidden = false; };
+    photo.onerror = () => { photo.hidden = true; };
+    if (picture && user) photo.src = picture;
+    else photo.removeAttribute("src");
+  }
+  if (accountLink) {
+    showAccount(storedUser());
+    window.addEventListener("streamerz:account", (event) => showAccount(event.detail));
+    window.addEventListener("storage", (event) => {
+      if (event.key === null || event.key.startsWith("streamerz-pilot-")) showAccount(storedUser());
+    });
+  }
+
   const mobileNav = document.getElementById("mobile-nav");
   const mobileTrigger = document.querySelector('[popovertarget="mobile-nav"]');
   if (typeof mobileNav?.hidePopover === "function") {

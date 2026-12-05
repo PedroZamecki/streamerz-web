@@ -83,6 +83,10 @@ async function start() {
   if (emailLabel) {
     emailLabel.textContent = openSignups ? t("Email") : t("Invited email");
   }
+  if (openSignups) {
+    el("signin-title").textContent = t("Sign in or create an account");
+    el("signin-description").textContent = t("We email you a code. A new email creates your account.");
+  }
 
   let session = null;
   let generation = 0;
@@ -758,6 +762,7 @@ async function start() {
     el("identity").textContent = next?.user.email ?? "";
     el("user-id-display").textContent = next?.user.id ?? "";
     updateAvatar(next?.user);
+    window.dispatchEvent(new CustomEvent("streamerz:account", { detail: next?.user ?? null }));
     if (next) {
       notice("");
       el("code").value = "";
