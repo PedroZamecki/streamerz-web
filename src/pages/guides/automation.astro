@@ -2,7 +2,7 @@
 import Page from "../../layouts/Page.astro";
 import Icon from "../../components/Icon.astro";
 import { Content } from "../../lib/automation.md";
-import { manual, release } from "../../lib/release.js";
+import { manual, manualRelease } from "../../lib/release.js";
 ---
 
 <Page title="Build an automation" description="Triggers, steps, variables, and recipes in Streamerz.">
@@ -11,7 +11,7 @@ import { manual, release } from "../../lib/release.js";
     <Content />
     <div class="btn-row" style="margin-block-start: 1.75rem;">
       <a class="btn" href="/guides/automation.md"><Icon name="code-2" size={15} /><span>Markdown</span></a>
-      <a class="btn btn-ghost" href={manual + "docs/AUTOMATION.md"}><Icon name="external-link" size={15} /><span>Desktop manual ({release})</span></a>
+      <a class="btn btn-ghost" href={manual + "docs/AUTOMATION.md"}><Icon name="external-link" size={15} /><span>Desktop manual ({manualRelease})</span></a>
     </div>
   </article>
 </Page>

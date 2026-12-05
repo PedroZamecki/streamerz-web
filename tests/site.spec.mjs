@@ -53,7 +53,7 @@ for (const width of [375, 1280]) {
 
     // Official favicon, SEO metadata, and system theme default
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/images/streamerz.svg");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /^https:\/\/.+\/$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://streamerz.app/");
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/images\/og-card\.png$/);
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
     expect(await page.locator('script[type="application/ld+json"]').textContent()).toContain('"SoftwareApplication"');
@@ -310,7 +310,7 @@ for (const [platform, architecture, bitness, userAgent, download] of [
 }
 
 const authOrigin = "https://pilot-fixture.supabase.invalid";
-async function enableFixture(page) {
+async function enableFixture(page, options = {}) {
   await page.route("**/api/pilot", (route) =>
     route.fulfill({
       json: {
@@ -318,6 +318,7 @@ async function enableFixture(page) {
         contact: "maintainer@example.org",
         url: authOrigin,
         key: "sb_publishable_fixture",
+        ...options,
       },
     }),
   );
@@ -374,7 +375,7 @@ for (const width of [375, 1280]) {
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       const method = route.request().method();
-      if (path === "/api/pilot") return route.fallback();
+      if (path === "/api/pilot" || path === "/api/releases/latest") return route.fallback();
       expect(route.request().headers().authorization).toBe("Bearer " + token);
 
       if (path === "/api/backup-interest") {
@@ -472,7 +473,7 @@ for (const width of [375, 1280]) {
 }
 
 test("Google sign-in starts PKCE with the configured callback", async ({ page, baseURL }) => {
-  await enableFixture(page);
+  await enableFixture(page, { googleEnabled: true });
   await page.route(authOrigin + "/auth/v1/authorize**", (route) =>
     route.fulfill({ body: "Fixture consent screen" }),
   );
@@ -484,3 +485,36 @@ test("Google sign-in starts PKCE with the configured callback", async ({ page, b
   expect(location.searchParams.get("redirect_to")).toBe(baseURL + "/pilot/");
   expect(location.searchParams.get("code_challenge_method")?.toLowerCase()).toBe("s256");
 });
+
+for (const width of [375, 1280]) {
+  test(`release labels and Brazilian Portuguese routes at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.route("**/api/releases/latest", (route) => route.fulfill({ json: { tag: "v1.12.3" } }));
+
+    await page.goto("/");
+    await expect(page.locator("main [data-release-version]")).toContainText("v1.12.3");
+    await page.getByRole("link", { name: "Português (Brasil)" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Automatize suas transmissões no computador");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://streamerz.app/pt-br/");
+    await expect(page.locator('link[hreflang="en"][rel="alternate"]')).toHaveAttribute("href", "https://streamerz.app/");
+
+    await page.goto("/pt-br/guides/install/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Instalar o Streamerz v1.12.3");
+    await expect(page.getByRole("link", { name: "AppImage para Linux" })).toHaveAttribute("href", /\/releases\/latest\/download\//);
+
+    await page.goto("/pt-br/account/");
+    await expect(page.locator("#notice")).toContainText("A entrada em contas está indisponível");
+    await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("link", { name: "English" }).click();
+    await expect(page).toHaveURL(/\/account\/$/);
+    expect(errors).toEqual([]);
+  });
+}

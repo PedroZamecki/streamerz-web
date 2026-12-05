@@ -22,9 +22,12 @@
     root.dataset.theme = theme;
     root.dataset.themeMode = choice;
     if (trigger) {
-      const palette = theme === "dark" ? "Dark" : "Light";
-      const label = choice === "system" ? `System (${palette})` : palette;
-      trigger.setAttribute("aria-label", `Color theme, ${label}`);
+      const labels = Object.fromEntries(buttons.map((button) => [
+        button.dataset.themeChoice, button.dataset.themeName,
+      ]));
+      const palette = labels[theme];
+      const label = choice === "system" ? `${labels.system} (${palette})` : palette;
+      trigger.setAttribute("aria-label", `${trigger.dataset.themeLabel}, ${label}`);
     }
     for (const [i, tag] of colors.entries()) {
       tag.media = choice === "system" ? systemMedia[i] : systemMedia[i].includes(theme) ? "all" : "not all";
@@ -54,7 +57,7 @@
       }
     });
 
-    buttons = menu.querySelectorAll("[data-theme-choice]");
+    buttons = [...menu.querySelectorAll("[data-theme-choice]")];
     for (const button of buttons) {
       button.addEventListener("click", () => {
         choice = button.dataset.themeChoice;

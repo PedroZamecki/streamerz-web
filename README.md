@@ -37,26 +37,41 @@ Without Docker running, `npm run dev` still works cleanly in static-only mode (`
 
 ## Hosted Supabase setup
 
-1. Create a Supabase project (staging or production). In **Project Settings -> Data API**, keep **Exposed schemas** limited to `public` (never expose `private`).
-2. Link and push migrations and Auth email templates using the official Supabase CLI:
+1. Create or link the Supabase project and run `npm run db:push`. Keep **Exposed schemas** in the Data API limited to `public`.
+2. In **Authentication → URL Configuration**, set **Site URL** to `https://streamerz.app`. Add these exact redirect URLs:
+   - `https://streamerz.app/account/`
+   - `https://streamerz.app/pilot/`
+   - `https://streamerz.app/pt-br/account/`
+
+   Give a staging project its own URLs. Avoid wildcard redirects for Worker previews. If the previous Worker host still serves sign-in pages, keep its existing exact redirects during the migration.
+3. For invite-only access, turn off **Allow new users to sign up** in Supabase and leave `PILOT_OPEN_SIGNUPS=false` on the Worker. Supabase enforces registration policy. The Worker flag controls the email sign-in form. Install the hosted email code templates from [supabase/templates](supabase/templates/) in **Authentication → Email Templates**. The local `supabase/config.toml` is for development.
+4. Run the non-destructive hosted [Supabase audit](dev/supabase-check.mjs) before enabling accounts:
    ```sh
-   npx supabase login
-   npx supabase link --project-ref <your-project-ref>
-   npm run db:push
-   npx supabase config push
-   ```
-3. Configure Auth in Supabase Dashboard:
-   - Set **Site URL** and redirect URLs (`/account/`, `/pilot/`) to your Cloudflare Workers URL or custom domain.
-   - Configure transactional SMTP for email OTP codes (and Google OAuth provider credentials for identity sign-in).
-   - Set **Allow new users to sign up** to match `PILOT_OPEN_SIGNUPS` (`false` for invite-only beta, `true` for public accounts).
-4. Audit the live hosted project before turning it on:
-   ```sh
-   SUPABASE_URL=https://<ref>.supabase.co \
+   SUPABASE_URL=https://example.supabase.co \
    SUPABASE_PUBLISHABLE_KEY=sb_publishable_... \
-   WORKER_URL=https://streamerz.streamerz-web.workers.dev \
+   WORKER_URL=https://streamerz.app \
    npm run supabase:check
    ```
-5. Enable on Cloudflare Workers by setting `PILOT_ENABLED=true`, `PILOT_OPEN_SIGNUPS` (`false` or `true`), `PILOT_CONTACT`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`, then deploying (`npx wrangler deploy`).
+5. In the Worker settings, set `PILOT_ENABLED=true`, `PILOT_CONTACT=support@streamerz.app`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`. Deploy code through the protected `main` pull request workflow.
+
+### Enable Google sign-in
+
+1. In Google Cloud, configure the OAuth consent screen for Streamerz with `streamerz.app` as an authorized domain. Create an OAuth client of type **Web application**. Use the callback URL shown by Supabase as the Google client's authorized redirect URI, usually `https://<ref>.supabase.co/auth/v1/callback`.
+2. In Supabase **Authentication → Sign In / Providers → Google**, enable the provider and enter the OAuth client ID and secret. Google sign-in requests identity only. YouTube channel access has its own consent flow.
+3. Set `PILOT_GOOGLE_ENABLED=true` in the production Worker variables. Test email sign-in, Google sign-in with an invited account, and device approval. The Google button is available on the canonical website and local development origins. To test locally, configure the local provider and enable the same Worker variable. [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+
+Google profile pictures appear on the user's own account page when available. Streamerz uses the Google-hosted image and falls back to an initial, with zero image uploads or image-storage costs.
+
+### Support and sign-in email
+
+- **Incoming support.** In Cloudflare **Compute → Email Service → Email Routing**, verify the destination inbox and add a forwarding rule for `support@streamerz.app` if needed. Check the existing rule with `npx wrangler email routing rules list streamerz.app`. This forwards incoming mail to an existing inbox. If you also want to reply as `support@streamerz.app`, configure that sender with a mail provider or mailbox service. [Cloudflare Email Routing](https://developers.cloudflare.com/email-service/get-started/route-emails/)
+- **Outgoing sign-in codes.** Pick a transactional SMTP provider and verify your sender domain in Cloudflare DNS. In Supabase **Authentication → Emails → SMTP Settings**, enable custom SMTP, enter the host, TLS port and credentials, and set the sender name to `Streamerz` and address to `signin@streamerz.app` or another address you control. Check delivery with a test invite and one-time code. Cloudflare Email Sending is also an SMTP option once you onboard the sender domain. It uses `smtp.mx.cloudflare.net:465` with implicit TLS and an Email Sending token. [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [Cloudflare SMTP](https://developers.cloudflare.com/email-service/examples/email-sending/smtp/)
+
+### Website domain and desktop release
+
+`streamerz.app` is the canonical site. Keep the legacy Worker host serving API calls and pack files while desktop v1.11.0 is in use. Update the default cloud origin in the desktop repository before retiring the legacy host.
+
+Installer links and version labels follow GitHub's latest stable release without a web redeploy. If GitHub is unavailable, the installer links remain available. Screenshots and automation references are pinned to their documented desktop version. Brazilian Portuguese is available on the homepage, install guide and account hub.
 
 ### Streamerz desktop pilot
 
@@ -114,4 +129,4 @@ Kick requires the app's `client_secret` on both PKCE authorization-code exchange
 
 ## Desktop content
 
-Screenshots and automation docs are pinned to desktop release [v1.10.1](https://github.com/PedroZamecki/streamerz/releases/tag/v1.10.1), while direct installer downloads always point to the latest GitHub release. Notices live in [public/licenses](public/licenses/).
+Screenshots and automation docs are pinned to desktop release [v1.10.1](https://github.com/PedroZamecki/streamerz/releases/tag/v1.10.1), while installer downloads point to the latest GitHub release. Notices live in [public/licenses](public/licenses/).

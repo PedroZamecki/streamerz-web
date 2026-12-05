@@ -1,14 +1,23 @@
 ---
+import { siteOrigin } from "../lib/site.js";
+import { localeFor, localizedPath, localizedRoutes, translator } from "../lib/i18n.js";
 import "../styles/site.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import Icon from "../components/Icon.astro";
 import DownloadLink from "../components/DownloadLink.astro";
 import GlassFilter from "../components/GlassFilter.astro";
-import { downloads, repo, release } from "../lib/release.js";
+import { downloads, repo } from "../lib/release.js";
 
 const { title, description, noindex = false } = Astro.props;
 const current = Astro.url.pathname;
-const siteOrigin = Astro.site ?? new URL("https://streamerz.streamerz-web.workers.dev");
+const locale = localeFor(current);
+const t = translator(locale);
+const englishPath = locale === "pt-BR" ? current.slice("/pt-br".length) : current;
+const hasAlternate = localizedRoutes.includes(englishPath);
+const alternateLocale = locale === "en" ? "pt-BR" : "en";
+const link = (path: string) => localizedPath(path, locale);
+const languageHref = localizedPath(hasAlternate ? englishPath : "/", alternateLocale);
+const languageName = locale === "en" ? "Português (Brasil)" : "English";
 const canonical = new URL(current, siteOrigin).href;
 const ogImage = new URL("/images/og-card.png", siteOrigin).href;
 const pageTitle = title === "Streamerz" ? "Streamerz" : `${title} | Streamerz`;
@@ -27,18 +36,26 @@ const themeChoices = [
 
 const isCurrent = (url: string) =>
   url === "/account/"
-    ? current === "/account/" || current === "/pilot/"
-    : current === url || (url !== "/" && current.startsWith(url));
+    ? englishPath === "/account/" || englishPath === "/pilot/"
+    : englishPath === url || (url !== "/" && englishPath.startsWith(url));
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
+    {hasAlternate && (
+      <>
+        <link rel="alternate" hreflang="en" href={new URL(englishPath, siteOrigin).href} />
+        <link rel="alternate" hreflang="pt-BR" href={new URL(localizedPath(englishPath, "pt-BR"), siteOrigin).href} />
+        <link rel="alternate" hreflang="x-default" href={new URL(englishPath, siteOrigin).href} />
+      </>
+    )}
+    <meta property="og:locale" content={locale === "en" ? "en_US" : "pt_BR"} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Streamerz" />
     <meta property="og:title" content={pageTitle} />
@@ -47,7 +64,7 @@ const isCurrent = (url: string) =>
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Streamerz desktop stream automation, unified chat, and OBS overlays" />
+    <meta property="og:image:alt" content={t("Streamerz desktop stream automation, unified chat, and OBS overlays")} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description} />
@@ -66,21 +83,21 @@ const isCurrent = (url: string) =>
   <body>
     <GlassFilter />
 
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">{t("Skip to content")}</a>
 
     <header class="site-header liquid-bar">
       <div class="container header-shell">
-        <a class="brand" href="/">
+        <a class="brand" href={link("/")}>
           <img class="brand-logo logo-dark" src="/images/streamerz.svg" alt="" width="24" height="24" />
           <img class="brand-logo logo-light" src="/images/streamerz-light.svg" alt="" width="24" height="24" />
           <span>Streamerz</span>
         </a>
 
-        <nav class="primary-nav" aria-label="Main">
+        <nav class="primary-nav" aria-label={t("Main")}>
           {
             navLinks.map(([url, label]) => (
-              <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
-                <span>{label}</span>
+              <a href={link(url)} aria-current={isCurrent(url) ? "page" : undefined}>
+                <span>{t(label)}</span>
               </a>
             ))
           }
@@ -90,9 +107,14 @@ const isCurrent = (url: string) =>
           <a
             class="icon-btn desktop-only"
             href={repo}
-            aria-label="Source code on GitHub"
+            aria-label={t("Source code on GitHub")}
           >
-            <Icon name="folder-git" size={17} />
+            <span class="github-mark" aria-hidden="true"></span>
+          </a>
+
+          <a class="icon-btn" href={languageHref} hreflang={alternateLocale} aria-label={languageName}
+            title={languageName} data-language-link={hasAlternate && englishPath === "/account/" ? "" : undefined}>
+            <Icon name="languages" size={17} />
           </a>
 
           <button
@@ -101,46 +123,48 @@ const isCurrent = (url: string) =>
             id="theme-trigger"
             disabled
             popovertarget="theme-menu"
-            aria-label="Color theme, System"
+            aria-label={t("Color theme") + ", " + t("System")}
+            data-theme-label={t("Color theme")}
           >
             {themeChoices.map(([value, , icon]) => (
               <Icon name={icon} size={18} class={`ui-icon theme-glyph-${value}`} />
             ))}
           </button>
 
-          <div id="theme-menu" popover class="liquid-popover theme-popover" role="group" aria-label="Color theme">
+          <div id="theme-menu" popover class="liquid-popover theme-popover" role="group" aria-label={t("Color theme")}>
             {themeChoices.map(([value, label, icon]) => (
-              <button type="button" aria-pressed={value === "system" ? "true" : "false"} data-theme-choice={value}>
-                <Icon name={icon} size={15} /><span>{label}</span>
+              <button type="button" aria-pressed={value === "system" ? "true" : "false"} data-theme-choice={value} data-theme-name={t(label)}>
+                <Icon name={icon} size={15} /><span>{t(label)}</span>
               </button>
             ))}
           </div>
 
-          <DownloadLink class="btn desktop-only" label="Install" />
+          <DownloadLink class="btn desktop-only" label={t("Install")} />
 
           <button
             type="button"
             class="icon-btn mobile-menu-trigger"
             popovertarget="mobile-nav"
-            aria-label="Navigation menu"
+            aria-label={t("Navigation menu")}
           >
             <Icon name="menu" size={18} />
           </button>
 
-          <nav id="mobile-nav" popover class="liquid-popover mobile-popover" aria-label="Mobile navigation">
-            <a href="/" aria-current={current === "/" ? "page" : undefined}>
+          <nav id="mobile-nav" popover class="liquid-popover mobile-popover" aria-label={t("Mobile navigation")}>
+            <a href={link("/")} aria-current={englishPath === "/" ? "page" : undefined}>
               <Icon name="home" size={16} />
-              <span>Home</span>
+              <span>{t("Home")}</span>
             </a>
             {
               navLinks.map(([url, label, icon]) => (
-                <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
+                <a href={link(url)} aria-current={isCurrent(url) ? "page" : undefined}>
                   <Icon name={icon} size={16} />
-                  <span>{label}</span>
+                  <span>{t(label)}</span>
                 </a>
               ))
             }
-            <DownloadLink class="btn" label="Install" />
+            <a href={repo}><span class="github-mark" aria-hidden="true"></span><span>GitHub</span></a>
+            <DownloadLink class="btn" label={t("Install")} />
           </nav>
         </div>
       </div>
@@ -152,21 +176,39 @@ const isCurrent = (url: string) =>
 
     <footer class="site-footer">
       <div class="container footer-bar">
-        <a class="brand" href="/">
+        <a class="brand" href={link("/")}>
           <img class="brand-logo logo-dark" src="/images/streamerz.svg" alt="" width="24" height="24" />
           <img class="brand-logo logo-light" src="/images/streamerz-light.svg" alt="" width="24" height="24" />
           <span>Streamerz</span>
         </a>
-        <nav class="footer-links" aria-label="Footer">
-          <a href={downloads}><Icon name="download" size={14} /><span>{release}</span></a>
-          <a href="/studio/"><Icon name="palette" size={14} /><span>Studio</span></a>
-          <a href="/marketplace/"><Icon name="store" size={14} /><span>Marketplace</span></a>
-          <a href="/guides/"><Icon name="book-open" size={14} /><span>Guides</span></a>
-          <a href="/privacy/"><Icon name="shield-check" size={14} /><span>Privacy</span></a>
-          <a href="/terms/"><Icon name="file-text" size={14} /><span>Terms</span></a>
-          <a href={repo}><Icon name="folder-git" size={14} /><span>Source</span></a>
+        <nav class="footer-links" aria-label={t("Footer")}>
+          <a href={downloads}><Icon name="download" size={14} /><span data-release-version>{t("Releases")}</span></a>
+          <a href="/studio/"><Icon name="palette" size={14} /><span>{t("Studio")}</span></a>
+          <a href="/marketplace/"><Icon name="store" size={14} /><span>{t("Marketplace")}</span></a>
+          <a href="/guides/"><Icon name="book-open" size={14} /><span>{t("Guides")}</span></a>
+          <a href="/privacy/"><Icon name="shield-check" size={14} /><span>{t("Privacy")}</span></a>
+          <a href="/terms/"><Icon name="file-text" size={14} /><span>{t("Terms")}</span></a>
+          <a href={repo}><span class="github-mark" aria-hidden="true"></span><span>GitHub</span></a>
         </nav>
       </div>
     </footer>
   </body>
 </html>
+
+<style>
+  .github-mark {
+    display: inline-block;
+    inline-size: 1em;
+    block-size: 1em;
+    background-color: currentColor;
+    mask: url("/images/github.svg") center / contain no-repeat;
+  }
+
+  .header-actions .github-mark { inline-size: 17px; block-size: 17px; }
+  #mobile-nav { max-block-size: min(70dvh, 26rem); overflow-y: auto; }
+  #mobile-nav a { min-block-size: var(--control); }
+
+  @media (forced-colors: active) {
+    .github-mark { forced-color-adjust: none; background-color: LinkText; }
+  }
+</style>
