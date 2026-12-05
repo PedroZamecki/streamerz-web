@@ -1,3 +1,5 @@
+# Every pull request runs these; main's ruleset requires the ci-ok gate, so nothing reaches main
+# without them. They run on main after a merge too, and the Deploy workflow waits for that run.
 name: CI
 
 on:
@@ -15,6 +17,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,14 +33,14 @@ jobs:
           npm ci
           npm --prefix mcp ci
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
       - name: Run unit, SQL RLS, static E2E, and dry-run checks
         run: npm run check
 
   supabase-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,9 +54,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright
 
+      # dev/db-start.mjs tries again when an image pull is refused (registry rate limits).
       - name: Start real local Supabase (Postgres 17 + GoTrue + PostgREST + Mailpit)
         run: npm run db:start
 
@@ -72,3 +75,45 @@ jobs:
       - name: Stop local Supabase
         if: always()
         run: npm run db:stop
+
+  # What ships to the Worker and the browser: no known high or critical advisory.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm audit --omit=dev --audit-level=high
+
+  # Conventional one-line subjects, as in the desktop repository.
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: >
+          npx --yes --package @commitlint/cli@21 --package @commitlint/config-conventional@21
+          commitlint --extends @commitlint/config-conventional
+          --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
+
+  # The one check main's ruleset requires: every job above passed (or had nothing to do).
+  ci-ok:
+    if: always()
+    needs: [check, supabase-integration, audit, commits]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

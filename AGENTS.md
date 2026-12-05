@@ -40,3 +40,10 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 - **Static first:** Public pages, Studio `.streamerz` export, and the 24 official overlays must work with `PILOT_ENABLED=false` and zero credentials.
 - **RLS everywhere:** Every table lives in `private` with RLS enabled and `auth.uid()` ownership. `private.oauth_credentials` has zero `anon`/`authenticated` grants. Backups cap at 100 KB and block tokens, secrets, JWTs, and cookies.
 - **Real tests:** Never fake Supabase Auth or PostgREST with hand-rolled mocks. Every migration needs SQL RLS tests (`tests/database.test.mjs`) and real PostgreSQL 17 pgTAP tests (`supabase/tests/rls_and_rpc.sql`), every API route needs real Supabase + Mailpit integration coverage (`tests/supabase.integration.test.mjs`) and Worker unit validation (`tests/worker.test.mjs`), and every UI flow must pass Playwright at 375px and 1280px with zero page or console errors. Run `npm run check` before committing.
+
+## CI/CD and merging
+
+- **Pull requests only:** `main` takes no direct commits. Its ruleset requires a pull request whose `ci-ok` gate passed (unit, SQL RLS, static E2E and Wrangler dry-run; real Supabase pgTAP, integration and browser E2E; `npm audit --omit=dev`; conventional commits), merged with a merge commit, no force pushes.
+- **Deploy after CI:** `Deploy` runs only when CI passed on main (or by hand, or for a desktop release), and deploys exactly the commit CI tested.
+- **New CI jobs** go under `needs:` of `ci-ok`, so the ruleset covers them without renaming required checks.
+

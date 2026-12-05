@@ -1,7 +1,11 @@
+# Production deploys only what passed CI on main: it runs after CI finishes successfully on a push to
+# main (never on a failed run), by hand, or when a desktop release asks for it.
 name: Deploy
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
   repository_dispatch:
@@ -16,10 +20,14 @@ permissions:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
+      # After CI: exactly the commit CI tested. Otherwise main as it is (it only holds merged pull requests).
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
       - name: Check Cloudflare deploy credentials
