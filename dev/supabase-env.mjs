@@ -53,6 +53,16 @@ export function readLocalSupabaseStatus() {
   }
 }
 
+function kickEnv(merged) {
+  if (merged.KICK_ENABLED !== "true") return {};
+  return {
+    KICK_ENABLED: "true",
+    KICK_CLIENT_ID: merged.KICK_CLIENT_ID || "",
+    KICK_CLIENT_SECRET: merged.KICK_CLIENT_SECRET || "",
+    ...(merged.KICK_REDIRECT_URIS ? { KICK_REDIRECT_URIS: merged.KICK_REDIRECT_URIS } : {}),
+  };
+}
+
 export function resolveSupabaseEnv({ preferLocal = false } = {}) {
   const fileVars = parseDevVars();
   const merged = { ...fileVars, ...process.env };
@@ -73,6 +83,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
           SUPABASE_SERVICE_ROLE_KEY: merged.SUPABASE_SERVICE_ROLE_KEY || "",
           DESKTOP_BACKUP_WRITES_ENABLED: merged.DESKTOP_BACKUP_WRITES_ENABLED || "true",
         } : {}),
+        ...kickEnv(merged),
       },
       mailpitUrl: merged.MAILPIT_URL || null,
       studioUrl: null,
@@ -97,6 +108,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
           [local.secretKey?.startsWith("sb_secret_") ? "SUPABASE_SECRET_KEY" : "SUPABASE_SERVICE_ROLE_KEY"]: local.secretKey,
           DESKTOP_BACKUP_WRITES_ENABLED: merged.DESKTOP_BACKUP_WRITES_ENABLED || "true",
         } : {}),
+        ...kickEnv(merged),
       },
       mailpitUrl: local.mailpitUrl,
       studioUrl: local.studioUrl,
@@ -111,6 +123,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
       PILOT_ENABLED: "false",
       PILOT_OPEN_SIGNUPS: "false",
       PILOT_CONTACT: merged.PILOT_CONTACT || "",
+      ...kickEnv(merged),
     },
     mailpitUrl: null,
     studioUrl: null,

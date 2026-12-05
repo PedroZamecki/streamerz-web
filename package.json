@@ -13,7 +13,7 @@
     "db:status": "supabase status",
     "db:push": "supabase db push",
     "supabase:check": "node dev/supabase-check.mjs",
-    "test": "node --test tests/copy.test.mjs tests/database.test.mjs tests/desktop-backups.test.mjs tests/desktop-packs.test.mjs tests/interest.test.mjs tests/templates.test.mjs tests/worker.test.mjs",
+    "test": "node --test tests/copy.test.mjs tests/database.test.mjs tests/desktop-backups.test.mjs tests/desktop-packs.test.mjs tests/interest.test.mjs tests/kick.test.mjs tests/templates.test.mjs tests/worker.test.mjs",
     "test:db": "supabase test db",
     "test:integration": "node --test tests/supabase.integration.test.mjs",
     "test:browser": "npm run build && TMPDIR=/tmp playwright test tests/site.spec.mjs",

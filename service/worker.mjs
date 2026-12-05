@@ -1,5 +1,6 @@
 import { desktopSecret, handleDesktop } from "./desktop.mjs";
 import { handleDesktopDomain } from "./desktop-domain.mjs";
+import { handleKick } from "./kick.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE = /^[a-z0-9][a-z0-9_-]{2,29}$/;
@@ -207,6 +208,11 @@ export async function handle(request, env, upstream = fetch) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+
+  if (path.startsWith("/api/v1/kick/")) {
+    return handleKick(request, env, upstream, { json, readJsonBody });
+  }
+
   const settings = pilotSettings(env);
 
   if (path.startsWith("/api/v1/desktop/")) {
