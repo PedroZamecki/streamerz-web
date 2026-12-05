@@ -6,11 +6,11 @@ The invite pilot delivers reviewed, static format-1 overlays through **My packs*
 
 1. Apply the desktop session, backup and pack migrations to staging. Enable the account pilot and desktop API with the staging Supabase project.
 2. Create a staging R2 bucket with public access disabled. Configure the staging Worker's deployment to bind it as `DESKTOP_PACKS`. Keep this binding in the deployment configuration used for subsequent staging releases. [Cloudflare R2 binding guide](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/#create-a-binding).
-3. Generate an Ed25519 signing key in a protected directory outside the checkouts. Give the key a unique ID such as `staging-1`. Keep separate keys for each environment and for Windows executable signing.
+3. Generate an Ed25519 signing key in a protected directory outside the checkouts. The keys in use are `staging-pack-1` (staging only, never pinned in a release build) and `prod-pack-1` (pinned in the desktop's `assets/marketplace-keys.json`). Keep separate keys for each environment and for Windows executable signing.
 
    ```sh
    umask 077
-   openssl genpkey -algorithm ED25519 -out /path/to/private/staging-pack.pem
+   openssl genpkey -algorithm ED25519 -out /path/to/private/staging-pack-1.pem
    ```
 
 ## Register a release
@@ -32,7 +32,7 @@ The invite pilot delivers reviewed, static format-1 overlays through **My packs*
 3. Sign the card to a new directory. Record the printed `object_prefix` and `public_keys`. The output includes `pack.streamerz`, `signed-manifest.json`, and `release.json`.
 
    ```sh
-   node dev/sign-pilot-pack.mjs /path/to/source.json staging-1 /path/to/private/staging-pack.pem /path/to/new-output
+   node dev/sign-pilot-pack.mjs /path/to/source.json staging-pack-1 /path/to/private/staging-pack-1.pem /path/to/new-output
    ```
 
 4. Upload `pack.streamerz` and `signed-manifest.json` to the private staging bucket using their exact names under the printed prefix. A changed pack needs a new version and prefix. [Wrangler R2 upload commands](https://developers.cloudflare.com/r2/reference/wrangler-commands/#r2-object-put).
