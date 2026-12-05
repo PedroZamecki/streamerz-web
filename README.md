@@ -58,6 +58,28 @@ Without Docker running, `npm run dev` still works cleanly in static-only mode (`
    ```
 5. Enable on Cloudflare Workers by setting `PILOT_ENABLED=true`, `PILOT_OPEN_SIGNUPS` (`false` or `true`), `PILOT_CONTACT`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`, then deploying (`npx wrangler deploy`).
 
+### Streamerz desktop pilot
+
+Run `npm run db:start`, apply new local migrations with `npx supabase migration up --local`, and start
+the site with `DESKTOP_ENABLED=true npm run dev`. Test with the bundled Mailpit inbox or run
+`npm run test:integration` and `npm run test:e2e:supabase`. The tests opt in and use the local
+Supabase project. The desktop test build uses `STREAMERZ_CLOUD_ORIGIN=http://127.0.0.1:4321` at compile
+time. Use the site origin, including its account page, for browser approval.
+
+For hosted staging, apply the migrations first and store the Supabase secret in the Worker as
+`SUPABASE_SECRET_KEY`. Set `DESKTOP_ENABLED=true` for device approval and snapshots. Start with
+invite-only accounts on the same HTTPS origin as the Worker API. The desktop refresh and access
+credentials are distinct from the browser's Supabase session. Use the Account Hub's Devices tab
+to revoke an install. Set `DESKTOP_BACKUP_WRITES_ENABLED=false` to pause desktop uploads while
+keeping existing snapshots readable.
+
+The first desktop snapshot format covers theme, language and animations. A desktop POST sends
+the snapshot as UTF-8 JSON text inside `payload` with a UUID `idempotency_key`. Restore checks the
+server's SHA-256 digest against those exact bytes. Older browser snapshots are listed separately
+and remain available through the Account Hub.
+
+Use the [protected pack pilot guide](PACKS.md) to sign and register a private creator-granted pack.
+
 ## API routes
 
 | Route | Access | Purpose |
@@ -74,6 +96,11 @@ Without Docker running, `npm run dev` still works cleanly in static-only mode (`
 | `GET / POST /api/backups`, `GET / DELETE /api/backups/:id` | Signed-in | Store portable JSON backups (100 KB max, 5 slots, blocks secrets) |
 | `GET /api/connections`, `DELETE /api/connections/:provider` | Signed-in | Inspect or disconnect managed OAuth channel connections (`PUT` returns 501 until real OAuth ships) |
 | `GET /api/devices`, `POST /api/devices/pair`, `DELETE /api/devices/:id` | Signed-in | Pair (max 20 active) and individually revoke desktop Streamerz instances |
+| `POST /api/v1/desktop/pair/start`, `POST /api/v1/desktop/token` | PKCE or refresh grant | Initiate device approval and exchange or rotate device credentials |
+| `GET /api/v1/desktop/pair/:id`, `POST /api/v1/desktop/pair/:id/approve`, `POST /api/v1/desktop/pair/:id/deny` | Signed-in browser | View and decide a pending device request |
+| `GET /api/v1/desktop/account`, `DELETE /api/v1/desktop/session` | Device session | Read the paired account or sign this device out |
+| `GET / POST /api/v1/desktop/backups`, `GET /api/v1/desktop/backups/:id` | Device session | List, save and retrieve portable snapshots |
+| `GET /api/v1/desktop/packs`, `GET /api/v1/desktop/packs/:id` | Device session and grant | List and fetch reviewed, signed desktop packs when enabled |
 
 ## Desktop content
 
