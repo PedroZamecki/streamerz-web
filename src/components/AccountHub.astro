@@ -1,164 +1,167 @@
 ---
-import { release } from "../lib/release.js";
+import { localeFor, localizedPath, translator } from "../lib/i18n.js";
 import InputField from "./InputField.astro";
 import Dialog from "./Dialog.astro";
 import PageHeader from "./PageHeader.astro";
 import Icon from "./Icon.astro";
+
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
 const { heading = "Account" } = Astro.props;
 ---
 
 <section class="section-tight">
-  <div class="container stack-md">
-    <PageHeader title={heading} description="Manage backups, connected channels, devices and shared overlays.">
-      <div class="btn-row">
-        <button type="button" id="signout" class="btn btn-ghost" hidden>
-          <Icon name="log-out" size={15} /><span>Sign out</span>
-        </button>
-      </div>
-    </PageHeader>
+  <div class="container account-shell stack-md">
+    <PageHeader title={heading} description={t("Manage your Streamerz account.")} />
 
-    <nav class="btn-row" id="public-tools" aria-label="Public tools" hidden>
-      <a class="btn" href="/studio/"><Icon name="palette" size={15} /> Studio</a>
-      <a class="btn" href="/marketplace/"><Icon name="store" size={15} /> Marketplace</a>
-    </nav>
-
-    <noscript>
-      <div class="status-banner liquid-pill">Enable JavaScript to sign in.</div>
-    </noscript>
-
-    <div class="status-banner liquid-pill" id="notice-bar">
-      <p id="notice" role="status">Checking account service...</p>
-      <p id="contact" hidden class="muted">
-        <a id="mail">Support &amp; deletion</a>
-      </p>
+    <div class="account-status stack-sm">
+      <noscript><p>{t("Enable JavaScript to sign in.")}</p></noscript>
+      <p class="account-notice" id="notice" role="status"></p>
+      <nav class="btn-row" id="public-tools" aria-label={t("Public tools")} hidden>
+        <a class="btn" href="/studio/"><Icon name="palette" size={15} /> {t("Studio")}</a>
+        <a class="btn" href="/marketplace/"><Icon name="store" size={15} /> {t("Marketplace")}</a>
+      </nav>
     </div>
 
     <section id="desktop-approval" class="liquid-card stack-md" hidden>
-      <div class="section-title-row"><Icon name="laptop" size={18} /><h2>Connect Streamerz</h2></div>
+      <div class="section-title-row"><Icon name="laptop" size={18} /><h2>{t("Connect Streamerz")}</h2></div>
       <p id="desktop-approval-account"></p>
       <p id="desktop-approval-device"></p>
-      <p>Verify this number matches the one in the Streamerz app.</p>
+      <p>{t("Verify this number matches the one in the Streamerz app.")}</p>
       <p><strong id="desktop-approval-phrase"></strong></p>
       <div class="btn-row">
         <button type="button" class="btn btn-primary" id="desktop-approve">
-          <Icon name="check" size={15} /><span>Approve device</span>
+          <Icon name="check" size={15} /><span>{t("Approve device")}</span>
         </button>
-        <button type="button" class="btn btn-ghost" id="desktop-deny">Deny</button>
+        <button type="button" class="btn btn-ghost" id="desktop-deny">{t("Deny")}</button>
       </div>
     </section>
 
-    <!-- Signed-out -->
-    <div id="signin" class="card-grid-2" hidden>
-      <div class="liquid-card stack-md">
-        <div class="section-title-row"><Icon name="mail" size={18} /><h2>Email code</h2></div>
-        <form id="email-form" class="field-grid">
-          <InputField id="email" label="Invited email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
-          <div class="btn-row">
-            <button type="submit" class="btn btn-primary">
-              <Icon name="mail" size={15} /><span>Send code</span>
-            </button>
-          </div>
-        </form>
-
-        <form id="code-form" class="field-grid" hidden>
-          <InputField id="code" label="Verification code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]+" required placeholder="123456" />
-          <div class="btn-row">
-            <button type="submit" class="btn btn-primary">
-              <Icon name="check" size={15} /><span>Verify</span>
-            </button>
-          </div>
-        </form>
+    <section id="signin" class="liquid-panel account-signin stack-md" aria-labelledby="signin-title" hidden>
+      <div class="stack-sm">
+        <div class="section-title-row"><Icon name="lock" size={18} /><h2 id="signin-title">{t("Sign in")}</h2></div>
+        <p id="signin-description" class="muted">{t("Use a one-time code sent to your email.")}</p>
       </div>
 
-      <div class="liquid-card stack-md" id="google-signin-card">
-        <div class="section-title-row"><Icon name="key-round" size={18} /><h2>Google sign-in</h2></div>
-        <p class="muted">Identity only. YouTube live scopes are separate.</p>
+      <form id="email-form" class="field-grid">
+        <InputField id="email" label={t("Invited email")} name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
+        <button type="submit" class="btn btn-primary">
+          <Icon name="mail" size={15} /><span>{t("Send code")}</span>
+        </button>
+      </form>
+
+      <form id="code-form" class="field-grid" hidden>
+        <p id="code-recipient" class="muted"></p>
+        <InputField id="code" label={t("Verification code")} inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]+" required placeholder="123456" />
+        <button type="submit" class="btn btn-primary">
+          <Icon name="check" size={15} /><span>{t("Verify")}</span>
+        </button>
         <div class="btn-row">
-          <button type="button" id="google" class="btn">
-            <Icon name="globe" size={16} /><span>Continue with Google</span>
+          <button type="button" id="resend-code" class="btn btn-ghost">{t("Resend code")}</button>
+          <button type="button" id="change-email" class="btn btn-ghost">{t("Change email")}</button>
+        </div>
+      </form>
+
+      <div id="google-signin-card" class="google-signin" hidden>
+        <button type="button" id="google" class="btn">
+          <img src="/images/google.png" alt="" width="18" height="18" /><span>{t("Continue with Google")}</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="account" class="stack-md" hidden>
+      <header class="liquid-panel account-identity">
+        <div class="account-person">
+          <div class="account-avatar" aria-hidden="true">
+            <span id="avatar-initial"></span>
+            <img id="avatar-image" alt="" width="48" height="48" referrerpolicy="no-referrer" hidden />
+          </div>
+          <div class="account-person-details">
+            <strong id="identity"></strong>
+            <span id="handle-pill" class="muted" hidden></span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <a href={localizedPath("/account/", locale)} id="pair-back" class="btn btn-ghost" hidden>{t("Back to account")}</a>
+          <button type="button" id="signout" class="btn btn-ghost">
+            <Icon name="log-out" size={15} /><span>{t("Sign out")}</span>
           </button>
         </div>
-      </div>
-    </div>
+      </header>
 
-    <!-- Signed-in Hub -->
-    <section id="account" class="stack-md" hidden>
-      <div class="liquid-pill status-banner">
-        <div class="section-title-row">
-          <Icon name="user-check" size={17} />
-          <strong id="identity"></strong>
-          <span id="handle-pill" class="badge badge-accent" hidden></span>
-        </div>
-      </div>
-
-      <div class="showcase-tabs" role="group" aria-label="Account sections" id="hub-tabs">
+      <div class="showcase-tabs account-tabs" role="group" aria-label={t("Account sections")} id="hub-tabs">
         <button type="button" class="tab-chip" data-tab="backups" aria-pressed="true">
-          <Icon name="cloud-upload" size={14} /><span>Backups</span>
+          <Icon name="cloud-upload" size={14} /><span>{t("Backups")}</span>
+        </button>
+        <button type="button" class="tab-chip" data-tab="profile" aria-pressed="false">
+          <Icon name="user" size={14} /><span>{t("Profile")}</span>
         </button>
         <button type="button" class="tab-chip" data-tab="connections" aria-pressed="false">
-          <Icon name="plug" size={14} /><span>Channels</span>
+          <Icon name="plug" size={14} /><span>{t("Channels")}</span>
         </button>
         <button type="button" class="tab-chip" data-tab="devices" aria-pressed="false">
-          <Icon name="laptop" size={14} /><span>Devices</span>
+          <Icon name="laptop" size={14} /><span>{t("Devices")}</span>
         </button>
         <button type="button" class="tab-chip" data-tab="library" aria-pressed="false">
-          <Icon name="layers" size={14} /><span>Overlays</span>
+          <Icon name="layers" size={14} /><span>{t("Overlays")}</span>
         </button>
         <button type="button" class="tab-chip" data-tab="marketplace" aria-pressed="false">
-          <Icon name="store" size={14} /><span>Listings</span>
+          <Icon name="store" size={14} /><span>{t("Listings")}</span>
         </button>
       </div>
 
-      <!-- TAB 1: Profile & Backups -->
-      <div class="card-grid-2" data-panel="backups">
+      <div class="account-settings" data-panel="profile" hidden>
         <div class="liquid-card stack-md">
-          <div class="section-title-row"><Icon name="user" size={17} /><h2>Profile</h2></div>
+          <div class="section-title-row"><Icon name="user" size={17} /><h2>{t("Profile")}</h2></div>
           <form id="profile-form" class="field-grid">
             <div class="field-row">
-              <InputField id="pf-handle" label="@handle" type="text" required pattern="[a-z0-9][a-z0-9_\-]{2,29}" placeholder="your_handle" />
-              <InputField id="pf-name" label="Name" type="text" required maxlength="60" placeholder="Display name" />
+              <InputField id="pf-handle" label={t("@handle")} type="text" required pattern="[a-z0-9][a-z0-9_\-]{2,29}" placeholder={t("your_handle")} />
+              <InputField id="pf-name" label={t("Name")} type="text" required maxlength="60" placeholder={t("Display name")} />
             </div>
             <div class="field">
-              <label for="pf-bio">Bio</label>
-              <textarea id="pf-bio" maxlength="240" placeholder="Optional creator bio."></textarea>
+              <label for="pf-bio">{t("Bio")}</label>
+              <textarea id="pf-bio" maxlength="240" placeholder={t("Optional creator bio.")}></textarea>
             </div>
-            <label class="check-field"><input id="pf-creator" type="checkbox" /> Creator storefront</label>
+            <label class="check-field"><input id="pf-creator" type="checkbox" /> {t("Creator storefront")}</label>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary" id="pf-save">
-                <Icon name="save" size={15} /><span>Save</span>
+                <Icon name="save" size={15} /><span>{t("Save")}</span>
               </button>
             </div>
           </form>
           <details class="accordion">
-            <summary>Account ID</summary>
-            <div class="btn-row">
+            <summary>{t("Account ID")}</summary>
+            <div class="btn-row details-body">
               <code id="user-id-display"></code>
-              <button type="button" id="copy-id-btn" class="icon-btn" aria-label="Copy account ID" title="Copy account ID">
+              <button type="button" id="copy-id-btn" class="icon-btn" aria-label={t("Copy account ID")} title={t("Copy account ID")}>
                 <Icon name="copy" size={15} />
               </button>
             </div>
           </details>
         </div>
 
+      </div>
+
+      <div class="account-settings" data-panel="backups">
         <div class="liquid-card stack-md">
           <div class="showcase-chrome">
-            <span class="section-title-row"><Icon name="cloud-upload" size={17} /><h2>Cloud backups</h2></span>
+            <div class="section-title-row"><Icon name="cloud-upload" size={17} /><h2>{t("Cloud backups")}</h2></div>
             <span class="badge tabular" id="backup-quota-label">0 / 5</span>
           </div>
-          <progress id="backup-quota-fill" class="backup-progress" aria-hidden="true" value="0" max="5"></progress>
-          <p class="field-hint">Max 100 KB each. Tokens, cookies &amp; passwords blocked automatically.</p>
+          <progress id="backup-quota-fill" class="backup-progress" aria-label={t("Backup storage quota")} value="0" max="5"></progress>
+          <p class="field-hint">{t("Max 100 KB each. Tokens, cookies & passwords blocked automatically.")}</p>
 
           <form id="backup-form" class="field-grid">
             <div class="field-grid">
-              <InputField id="bk-label" label="Label" type="text" required maxlength="80" placeholder="Pre-stream snapshot" />
-              <InputField id="bk-file" label="JSON file" type="file" accept="application/json,.json" required />
+              <InputField id="bk-label" label={t("Label")} type="text" required maxlength="80" placeholder={t("Pre-stream snapshot")} />
+              <InputField id="bk-file" label={t("JSON file")} type="file" accept="application/json,.json" required />
             </div>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary" id="bk-submit">
-                <Icon name="upload" size={15} /><span>Save</span>
+                <Icon name="upload" size={15} /><span>{t("Save")}</span>
               </button>
               <button type="button" class="btn btn-ghost" id="bk-sample">
-                <Icon name="sparkles" size={15} /><span>Sample</span>
+                <Icon name="sparkles" size={15} /><span>{t("Sample")}</span>
               </button>
             </div>
           </form>
@@ -168,15 +171,15 @@ const { heading = "Account" } = Astro.props;
         </div>
       </div>
 
-      <div class="btn-row" data-panel="backups">
-        <span class="field-hint">Pilot feedback</span>
-        <button type="button" id="interest" class="btn btn-ghost" disabled>Loading...</button>
+      <div class="btn-row" id="pilot-feedback" data-panel="backups">
+        <span class="field-hint">{t("Pilot feedback")}</span>
+        <button type="button" id="interest" class="btn btn-ghost" disabled>{t("Loading...")}</button>
       </div>
 
       <!-- TAB 2: Connected Channels -->
       <div class="stack-md" data-panel="connections" hidden>
         <div class="status-banner liquid-pill">
-          <span class="section-title-row"><Icon name="shield-check" size={16} /><span id="connections-banner-text">Managed channel OAuth is rolling out next. Desktop app logins work directly today.</span></span>
+          <span class="section-title-row"><Icon name="shield-check" size={16} /><span id="connections-banner-text">{t("Managed channel OAuth is rolling out next. Desktop app logins work directly today.")}</span></span>
         </div>
         <div class="card-grid" id="connections-grid"></div>
       </div>
@@ -184,30 +187,30 @@ const { heading = "Account" } = Astro.props;
       <!-- TAB 3: Desktop Devices -->
       <div class="card-grid-2" data-panel="devices" hidden>
         <div class="liquid-card stack-md">
-          <div class="section-title-row"><Icon name="laptop" size={17} /><h2>Pair desktop</h2></div>
-          <p id="desktop-pair-instructions" hidden>Open Streamerz and select Sign in from Accounts.</p>
+          <div class="section-title-row"><Icon name="laptop" size={17} /><h2>{t("Pair desktop")}</h2></div>
+          <p id="desktop-pair-instructions" hidden>{t("Open Streamerz and select Sign in from Accounts.")}</p>
           <form id="device-form" class="field-grid">
-            <InputField id="dv-name" label="Computer name" type="text" required maxlength="60" placeholder="Streaming PC" />
+            <InputField id="dv-name" label={t("Computer name")} type="text" required maxlength="60" placeholder={t("Streaming PC")} />
             <div class="field-row">
               <div class="field">
-                <label for="dv-platform">OS</label>
+                <label for="dv-platform">{t("OS")}</label>
                 <select id="dv-platform">
                   <option value="linux">Linux</option>
                   <option value="windows">Windows</option>
                 </select>
               </div>
-              <InputField id="dv-version" label="Version" type="text" value={release} pattern="v?[0-9]+\.[0-9]+\.[0-9]+" required />
+              <InputField id="dv-version" label={t("Version")} type="text" value="v1.11.0" pattern="v?[0-9]+\.[0-9]+\.[0-9]+" required />
             </div>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary" id="dv-submit">
-                <Icon name="link-2" size={15} /><span>Pair device</span>
+                <Icon name="link-2" size={15} /><span>{t("Pair device")}</span>
               </button>
             </div>
           </form>
         </div>
 
         <div class="liquid-card stack-md">
-          <div class="section-title-row"><Icon name="monitor" size={17} /><h2>Paired devices</h2></div>
+          <div class="section-title-row"><Icon name="monitor" size={17} /><h2>{t("Paired devices")}</h2></div>
           <div id="devices-list" class="item-list"></div>
         </div>
       </div>
@@ -215,9 +218,9 @@ const { heading = "Account" } = Astro.props;
       <!-- TAB 4: Overlays & Grants -->
       <div class="stack-md" data-panel="library" hidden>
         <div class="showcase-chrome">
-          <span class="section-title-row"><Icon name="layers" size={17} /><h2>Overlays &amp; private grants</h2></span>
+          <div class="section-title-row"><Icon name="layers" size={17} /><h2>{t("Overlays & private grants")}</h2></div>
           <a class="btn btn-primary" href="/studio/">
-            <Icon name="plus" size={15} /><span>New in Studio</span>
+            <Icon name="plus" size={15} /><span>{t("New in Studio")}</span>
           </a>
         </div>
         <div id="library-list" class="item-list"></div>
@@ -227,25 +230,27 @@ const { heading = "Account" } = Astro.props;
       <div class="card-grid-2" data-panel="marketplace" hidden>
         <div class="liquid-card stack-md">
           <div class="showcase-chrome">
-            <span class="section-title-row"><Icon name="store" size={17} /><h2>Published</h2></span>
-            <a class="btn btn-ghost" href="/studio/"><Icon name="upload" size={14} /><span>Publish</span></a>
+            <div class="section-title-row"><Icon name="store" size={17} /><h2>{t("Published")}</h2></div>
+            <a class="btn btn-ghost" href="/studio/"><Icon name="upload" size={14} /><span>{t("Publish")}</span></a>
           </div>
           <div id="published-list" class="item-list"></div>
         </div>
 
         <div class="liquid-card stack-md">
           <div class="showcase-chrome">
-            <span class="section-title-row"><Icon name="unlock" size={17} /><h2>Unlocked</h2></span>
-            <a class="btn btn-ghost" href="/marketplace/"><Icon name="search" size={14} /><span>Browse</span></a>
+            <div class="section-title-row"><Icon name="unlock" size={17} /><h2>{t("Unlocked")}</h2></div>
+            <a class="btn btn-ghost" href="/marketplace/"><Icon name="search" size={14} /><span>{t("Browse")}</span></a>
           </div>
           <div id="unlocked-list" class="item-list"></div>
         </div>
       </div>
     </section>
+
+    <p id="contact" class="account-support muted" hidden><a id="mail">{t("Support & deletion")}</a></p>
   </div>
 </section>
 
-<Dialog id="hub-dialog" titleId="hub-dialog-title" title="Details">
+<Dialog id="hub-dialog" titleId="hub-dialog-title" title={t("Details")}>
   <div class="modal-body" id="hub-dialog-body"></div>
   <div class="modal-actions" id="hub-dialog-actions"></div>
 </Dialog>
@@ -255,5 +260,53 @@ const { heading = "Account" } = Astro.props;
 </script>
 
 <style>
+  #account[data-pairing] > :not(.account-identity) { display: none; }
+  .account-shell { max-inline-size: 58rem; }
+  .account-shell:has(#account[hidden]) { max-inline-size: 32rem; }
+  .account-status:has(#notice:empty):has(#public-tools[hidden]):not(:has(noscript p)) { display: none; }
+  .account-notice { overflow-wrap: anywhere; }
+  .account-notice:empty { display: none; }
+  .account-signin, .account-identity { padding: clamp(1rem, 4vw, 1.75rem); }
+  .account-signin form { gap: 0.85rem; }
+  .google-signin { border-block-start: 1px solid var(--rule); padding-block-start: 1rem; }
+  .google-signin .btn { inline-size: 100%; background: white; color: #1f1f1f; }
+  .google-signin .btn:hover:not(:disabled) { background: #f0f4f9; color: #1f1f1f; }
+  .account-identity, .account-person { display: flex; align-items: center; gap: 0.8rem; }
+  .account-identity { justify-content: space-between; flex-wrap: wrap; }
+  .account-person { min-inline-size: 0; }
+  .account-person-details { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+  .account-avatar {
+    display: grid;
+    place-items: center;
+    position: relative;
+    flex: 0 0 3rem;
+    block-size: 3rem;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--surface-2);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .account-avatar img { position: absolute; inset: 0; object-fit: cover; }
+  .account-tabs { padding-block-end: 0.65rem; border-block-end: 1px solid var(--rule); }
+  .account-tabs .tab-chip { min-block-size: 2.75rem; }
+  .account-settings { max-inline-size: 42rem; }
+  .account-support { font-size: 0.875rem; }
+  #desktop-approval-phrase {
+    font: 700 1.65rem var(--font-mono);
+    letter-spacing: 0.15em;
+  }
+  .account-shell { --account-control-border: light-dark(#767e86, #79838e); }
+  .account-shell :is(input:not([type="checkbox"]), textarea, select, .btn:not(.btn-primary)) {
+    border-color: var(--account-control-border);
+  }
+  @media (max-width: 32rem) {
+    .account-shell .field-row { grid-template-columns: 1fr; }
+  }
+  @media (forced-colors: active) {
+    .account-shell :is(input, textarea, select, .btn) { border-color: ButtonText; }
+    .google-signin .btn { background: ButtonFace; color: ButtonText; }
+  }
+  #user-id-display { overflow-wrap: anywhere; }
   .backup-progress { inline-size: 100%; block-size: 0.4rem; }
 </style>

@@ -108,16 +108,23 @@ for (const width of [375, 1280]) {
       const { authorization_url, verification_phrase } = await start.json();
       await clearMailpit(resolved.mailpitUrl);
       await page.goto(authorization_url);
-      await page.getByLabel("Invited email").fill(email);
-      await page.getByRole("button", { name: "Send code" }).click();
-      await expect(page.getByLabel("Verification code")).toBeVisible();
-      await page.getByLabel("Verification code").fill(await waitForOtpCode(resolved.mailpitUrl, email));
-      await page.getByRole("button", { name: "Verify" }).click();
-      await expect(page.getByRole("heading", { name: "Connect Streamerz" })).toBeVisible();
+      const portuguese = width === 375;
+      if (portuguese) {
+        await page.getByRole("link", { name: "Português (Brasil)" }).click();
+        await expect(page).toHaveURL(/\/pt-br\/account\/\?pair=/);
+      }
+      const codeLabel = portuguese ? "Código de verificação" : "Verification code";
+      await page.getByLabel(portuguese ? "E-mail do convite" : "Invited email").fill(email);
+      await page.getByRole("button", { name: portuguese ? "Enviar código" : "Send code" }).click();
+      await expect(page.getByLabel(codeLabel)).toBeVisible();
+      await page.getByLabel(codeLabel).fill(await waitForOtpCode(resolved.mailpitUrl, email));
+      await page.getByRole("button", { name: portuguese ? "Verificar" : "Verify" }).click();
+      await expect(page.getByRole("heading", { name: portuguese ? "Conectar o Streamerz" : "Connect Streamerz" })).toBeVisible();
       await expect(page.locator("#desktop-approval-account")).toHaveText(email);
       await expect(page.locator("#desktop-approval-device")).toContainText("Playwright Linux");
       await expect(page.locator("#desktop-approval-phrase")).toHaveText(verification_phrase);
-      await page.getByRole("button", { name: "Approve device" }).click();
+      await expect(page.getByRole("button", { name: portuguese ? "Sair" : "Sign out" })).toBeVisible();
+      await page.getByRole("button", { name: portuguese ? "Aprovar dispositivo" : "Approve device" }).click();
       await expect(page.getByText("Returned to Streamerz")).toBeVisible();
 
       const callback = new URL(page.url());

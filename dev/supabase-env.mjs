@@ -73,6 +73,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
       env: {
         PILOT_ENABLED: "true",
         PILOT_OPEN_SIGNUPS: merged.PILOT_OPEN_SIGNUPS === "true" ? "true" : "false",
+        PILOT_GOOGLE_ENABLED: merged.PILOT_GOOGLE_ENABLED === "true" ? "true" : "false",
         PILOT_CONTACT: merged.PILOT_CONTACT || "support@streamerz.app",
         SUPABASE_URL: merged.SUPABASE_URL,
         SUPABASE_PUBLISHABLE_KEY: merged.SUPABASE_PUBLISHABLE_KEY,
@@ -99,6 +100,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
       env: {
         PILOT_ENABLED: "true",
         PILOT_OPEN_SIGNUPS: merged.PILOT_OPEN_SIGNUPS === "true" ? "true" : "false",
+        PILOT_GOOGLE_ENABLED: merged.PILOT_GOOGLE_ENABLED === "true" ? "true" : "false",
         PILOT_CONTACT: merged.PILOT_CONTACT || "dev@streamerz.local",
         SUPABASE_URL: local.apiUrl,
         SUPABASE_PUBLISHABLE_KEY: local.publishableKey,

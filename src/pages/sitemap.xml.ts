@@ -1,3 +1,5 @@
+import { siteOrigin } from "../lib/site.js";
+import { localizedPath, localizedRoutes } from "../lib/i18n.js";
 import type { APIRoute } from "astro";
 
 const ROUTES = [
@@ -11,10 +13,11 @@ const ROUTES = [
   "/account/",
   "/privacy/",
   "/terms/",
+  ...localizedRoutes.map((route) => localizedPath(route, "pt-BR")),
 ];
 
 export const GET: APIRoute = ({ site }) => {
-  const origin = site ?? new URL("https://streamerz.streamerz-web.workers.dev");
+  const origin = site ?? new URL(siteOrigin);
   const urls = ROUTES.map(
     (path) => `  <url><loc>${new URL(path, origin).href}</loc></url>`,
   ).join("\n");

@@ -2,7 +2,7 @@
 import Page from "../../layouts/Page.astro";
 import LinkRow from "../../components/LinkRow.astro";
 import PageHeader from "../../components/PageHeader.astro";
-import { manual, release } from "../../lib/release.js";
+import { manual, manualRelease } from "../../lib/release.js";
 
 const guides = [
   { href: "/guides/install/", icon: "download", title: "Install", description: "Get Streamerz running on Windows or Linux." },
@@ -23,7 +23,7 @@ const refs = [
 <Page title="Guides" description="Install Streamerz, add OBS overlays, and build automations.">
   <section class="section-tight">
     <div class="container stack-lg">
-      <PageHeader title="Guides" description={`Instructions for Streamerz ${release}.`} />
+      <PageHeader title="Guides" description={`Instructions for Streamerz ${manualRelease}.`} />
       <div class="home-columns">
         <div>
           <h2>Get started</h2>

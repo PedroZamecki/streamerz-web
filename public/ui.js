@@ -1,4 +1,23 @@
 (() => {
+  const versionLabels = document.querySelectorAll("[data-release-version]");
+  const versionInput = document.getElementById("dv-version");
+  if (versionLabels.length || versionInput) {
+    fetch("/api/releases/latest")
+      .then((response) => response.ok ? response.json() : null)
+      .then((release) => {
+        if (!release?.tag) return;
+        for (const label of versionLabels) {
+          label.textContent = (label.dataset.prefix || "") + release.tag;
+          label.hidden = false;
+        }
+        if (versionInput && versionInput.value === versionInput.defaultValue) {
+          versionInput.defaultValue = release.tag;
+          versionInput.value = release.tag;
+        }
+      })
+      .catch(() => {});
+  }
+
   async function recommendDownload() {
     const link = document.querySelector("[data-download]");
     if (!link && !document.querySelector("[data-install-platform]")) return;
@@ -18,7 +37,7 @@
     const name = os === "windows" ? "Windows" : "Linux";
     if (link) {
       link.href = link.dataset[os];
-      link.querySelector("span").textContent = "Download for " + name;
+      link.querySelector("span").textContent = (link.dataset.downloadPrefix || "Download for ") + name;
       document.querySelector("[data-download-options]")?.removeAttribute("hidden");
     }
     document.querySelector(`[data-install-platform="${os}"]`)?.classList.add("btn-primary");
@@ -36,7 +55,7 @@
       btn.addEventListener("click", () => {
         const id = btn.dataset.shotId;
         const label = btn.textContent.trim();
-        const alt = `Streamerz ${label} view`;
+        const alt = btn.dataset.alt || `Streamerz ${label} view`;
         const src = `/images/${id}.webp`;
         img.src = src;
         img.alt = alt;
@@ -60,9 +79,28 @@
       try {
         await navigator.clipboard.writeText(target.textContent || "");
         const status = document.getElementById("copy-status");
-        status.textContent = "Copied";
+        status.textContent = btn.dataset.copied || "Copied";
         setTimeout(() => { status.textContent = ""; }, 1600);
       } catch {}
+    });
+  }
+
+  const pair = new URLSearchParams(location.search).get("pair");
+  if (pair && /^[a-f0-9-]{36}$/i.test(pair)) {
+    for (const link of document.querySelectorAll("[data-language-link]")) {
+      const target = new URL(link.href);
+      target.searchParams.set("pair", pair);
+      link.href = target.href;
+    }
+  }
+
+  const mobileNav = document.getElementById("mobile-nav");
+  const mobileTrigger = document.querySelector('[popovertarget="mobile-nav"]');
+  if (typeof mobileNav?.hidePopover === "function") {
+    document.addEventListener("focusin", ({ target }) => {
+      if (target !== mobileTrigger && !mobileNav.contains(target) && mobileNav.matches(":popover-open")) {
+        mobileNav.hidePopover();
+      }
     });
   }
 

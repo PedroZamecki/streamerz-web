@@ -1,7 +1,10 @@
 import { desktopSecret, handleDesktop } from "./desktop.mjs";
 import { handleDesktopDomain } from "./desktop-domain.mjs";
 import { handleKick } from "./kick.mjs";
+import { downloads, repo } from "../src/lib/release.js";
+import { siteOrigin } from "../src/lib/site.js";
 
+const RELEASE_TAG_PREFIX = repo + "/releases/tag/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE = /^[a-z0-9][a-z0-9_-]{2,29}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -209,6 +212,29 @@ export async function handle(request, env, upstream = fetch) {
   const path = url.pathname;
   const method = request.method;
 
+  if (path === "/api/releases/latest") {
+    if (method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+    let tag = null;
+    try {
+      // Read GitHub's latest stable release redirect without the REST API quota.
+      const response = await upstream(downloads, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(3000),
+        cf: { cacheEverything: true, cacheTtlByStatus: { "301-308": 900, "400-599": 60 } },
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const target = URL.parse(response.headers.get("Location") ?? "", downloads);
+        if (target?.href.startsWith(RELEASE_TAG_PREFIX)) {
+          const version = target.href.slice(RELEASE_TAG_PREFIX.length);
+          if (/^v?[0-9]+\.[0-9]+\.[0-9]+$/.test(version)) tag = version;
+        }
+      }
+    } catch {
+      // Keep the GitHub latest download links usable during upstream outages.
+    }
+    return json({ tag }, 200, { "Cache-Control": tag ? "public, max-age=300" : "public, max-age=60" });
+  }
+
   if (path.startsWith("/api/v1/kick/")) {
     return handleKick(request, env, upstream, { json, readJsonBody });
   }
@@ -238,6 +264,7 @@ export async function handle(request, env, upstream = fetch) {
     if (settings.enabled) {
       out.url = settings.url;
       out.key = settings.key;
+      if (env.PILOT_GOOGLE_ENABLED === "true") out.googleEnabled = true;
       if (desktopSecret(env)) out.desktopEnabled = true;
     }
     return json(out);
@@ -687,6 +714,21 @@ export async function handle(request, env, upstream = fetch) {
 
 export default {
   fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/account/" || url.pathname === "/account") {
+      const pair = url.searchParams.get("pair");
+      // Existing desktop releases validate the old host before opening the browser.
+      if (request.method === "GET" && url.hostname === "streamerz.streamerz-web.workers.dev" &&
+          url.searchParams.size === 1 && UUID.test(pair ?? "")) {
+        const target = new URL("/account/", siteOrigin);
+        target.searchParams.set("pair", pair);
+        return new Response(null, {
+          status: 302,
+          headers: { Location: target.href, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+        });
+      }
+      return env.ASSETS.fetch(request);
+    }
     return handle(request, env);
   },
 };

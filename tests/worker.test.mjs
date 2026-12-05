@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handle, findSecretField } from "../service/worker.mjs";
+import worker, { handle, findSecretField } from "../service/worker.mjs";
 
 const config = {
   PILOT_ENABLED: "true",
@@ -316,4 +316,63 @@ test("upstream errors do not disclose request details or imply success", async (
     assert.equal(response.status, expected);
     assert.doesNotMatch(await response.text(), /private/);
   }
+});
+
+test("latest release reports only a stable tag and keeps the response usable when GitHub is unavailable", async () => {
+  const path = "/api/releases/latest";
+  const repo = "https://github.com/PedroZamecki/streamerz";
+  const latestTag = "/releases/tag/v1.11.0";
+  const latest = await handle(request(path), {}, async (url, options) => {
+    assert.equal(url, repo + "/releases/latest");
+    assert.equal(options.redirect, "manual");
+    return Response.redirect(repo + latestTag, 302);
+  });
+  assert.deepEqual(await latest.json(), { tag: "v1.11.0" });
+  assert.match(latest.headers.get("Cache-Control"), /^public/);
+  for (const response of [
+    Response.redirect(repo + latestTag + "-rc.1", 302),
+    Response.redirect("https://github.com/a-different/repo" + latestTag, 302),
+    Response.redirect("https://example.org/PedroZamecki/streamerz" + latestTag, 302),
+    new Response("unexpected body"),
+    new Response(null, { status: 302 }),
+    new Response(null, { status: 429 }),
+  ]) {
+    assert.deepEqual(await (await handle(request(path), {}, async () => response)).json(), { tag: null });
+  }
+  assert.deepEqual(await (await handle(request(path), {}, async () => { throw new Error("unavailable"); })).json(), { tag: null });
+  assert.equal((await handle(request(path, "POST"), {})).status, 405);
+});
+
+test("Google sign-in requires both account service and explicit provider configuration", async () => {
+  const google = { PILOT_GOOGLE_ENABLED: "true" };
+  const disabled = await handle(request("/api/pilot"), google);
+  assert.equal((await disabled.json()).googleEnabled, undefined);
+  const enabled = await handle(request("/api/pilot"), { ...config, ...google });
+  assert.equal((await enabled.json()).googleEnabled, true);
+});
+
+test("legacy desktop pairing keeps its expected API origin and redirects only the browser", async () => {
+  const req = new Request("https://streamerz.streamerz-web.workers.dev/api/v1/desktop/pair/start", {
+    method: "POST",
+    body: JSON.stringify({
+      device_name: "Test PC", platform: "linux", app_version: "1.11.0",
+      state: "s".repeat(43), code_challenge: "a".repeat(43), redirect_uri: "http://127.0.0.1:3000/callback",
+    }),
+  });
+  const response = await handle(req, {
+    ...config, DESKTOP_ENABLED: "true", SUPABASE_SECRET_KEY: "sb_secret_fixture",
+  }, async () => Response.json(true));
+  assert.equal(response.status, 201);
+  const authorizationUrl = new URL((await response.json()).authorization_url);
+  assert.equal(authorizationUrl.origin + authorizationUrl.pathname, "https://streamerz.streamerz-web.workers.dev/account/");
+  assert.match(authorizationUrl.searchParams.get("pair"), /^[a-f0-9-]{36}$/);
+  const redirect = await worker.fetch(new Request(authorizationUrl), {});
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get("Location"), "https://streamerz.app/account/" + authorizationUrl.search);
+
+  authorizationUrl.searchParams.set("code", "existing-pkce-callback");
+  const served = await worker.fetch(new Request(authorizationUrl), {
+    ASSETS: { fetch: () => new Response("account page") },
+  });
+  assert.equal(await served.text(), "account page");
 });

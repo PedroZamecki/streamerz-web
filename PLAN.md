@@ -15,12 +15,12 @@
 - [x] Published `PedroZamecki/streamerz-web` as a public GitHub repository (keeping `PedroZamecki/streamerz` GitHub Pages dedicated to signed Linux `apt`/`rpm`/`arch`/`flatpak` package repos).
 - [x] Deployed live on Cloudflare Workers at `https://streamerz.streamerz-web.workers.dev/` with `PILOT_ENABLED=false` (zero credentials, zero cost).
 - [x] The hosted `/api/pilot` reports accounts enabled and open signups disabled as of 2026-12-04.
-- [x] Linked both GitHub repository homepages to `https://streamerz.streamerz-web.workers.dev/`.
+- [x] Set both GitHub repository homepages to `https://streamerz.app/`.
 - [ ] Optional: add `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in GitHub secrets (or finish connecting Cloudflare Workers Builds on the `streamerz` Worker with `npm run build` + `npx wrangler deploy`) for auto-deploy on push to `main`.
 
 ## Stage 2: Custom domain and hosted Supabase accounts
 
-- [ ] Buy and attach a custom domain (for example `streamerz.app`) in Cloudflare DNS with HTTPS, MFA, and recovery codes, then update `SITE_URL` in GitHub Actions.
+- [x] Attach `streamerz.app` to Cloudflare Workers with HTTPS.
 - [ ] Create staging and production Supabase projects, link via `npx supabase link`, and push migrations via `npm run db:push` (keeping `private` outside exposed Data API schemas).
 - [ ] Configure transactional SMTP for email OTP codes, set `PILOT_OPEN_SIGNUPS` (`false` for invite-only beta or `true` for open sign-ups), and configure Google identity OAuth callbacks (`/account/` and `/pilot/`).
 - [ ] Audit the live hosted project with `npm run supabase:check`, then set Cloudflare Worker vars (`PILOT_ENABLED=true`, `PILOT_OPEN_SIGNUPS`, `PILOT_CONTACT`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) and add Cloudflare Rate Limiting rules on `/api/*`.
@@ -36,7 +36,7 @@
 ## Stage 4: Desktop app integration (`streamerz` Rust repo)
 
 - [ ] Implement and test the [1.11.0 integration plan](#streamerz-1110-desktop-integration) with the desktop version PR.
-- [ ] Wire `streamerz`'s release workflow to trigger `repository_dispatch` (`desktop-release`) on `streamerz-web` when new desktop versions ship.
+- [x] Resolve the latest stable desktop release at runtime, independent of website deployments.
 
 ## Stage 5: Paid Marketplace checkout and creator payouts
 
