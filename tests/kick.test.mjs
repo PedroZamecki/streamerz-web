@@ -309,7 +309,8 @@ test("kick refresh sends exact fixed upstream request and filters response field
       return Response.json({
         access_token: "kick_access_new",
         refresh_token: "kick_refresh_new",
-        expires_in: 3600,
+        // Kick may send the lifetime as a string.
+        expires_in: "3600",
         scope: "",
         token_type: "Bearer",
         unexpected_field: "drop_me",
@@ -365,7 +366,7 @@ test("kick upstream errors, redirects and malformed responses map cleanly withou
     [() => Response.json({ access_token: upstreamSecret, refresh_token: "r", expires_in: 0, scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
     [() => Response.json({ access_token: upstreamSecret, refresh_token: "r", expires_in: -10, scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
     [() => Response.json({ access_token: upstreamSecret, refresh_token: "r", expires_in: 12.5, scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
-    [() => Response.json({ access_token: upstreamSecret, refresh_token: "r", expires_in: "7200", scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
+    [() => Response.json({ access_token: upstreamSecret, refresh_token: "r", expires_in: "7200s", scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
     [() => Response.json({ access_token: "", refresh_token: "r", expires_in: 7200, scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
     [() => Response.json({ access_token: "a", refresh_token: "", expires_in: 7200, scope: "", token_type: "Bearer" }), 502, "kick_upstream"],
     [() => Response.json({ access_token: "a", refresh_token: "r", expires_in: 7200, scope: null, token_type: "Bearer" }), 502, "kick_upstream"],

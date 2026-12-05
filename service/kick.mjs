@@ -28,7 +28,12 @@ function allowedRedirectUris(env) {
 
 function filterTokenResponse(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-  const { access_token, refresh_token, expires_in, scope, token_type } = data;
+  const { access_token, refresh_token, scope, token_type } = data;
+  // Kick's examples leave the lifetime blank, so a numeric string is accepted as well as a number.
+  const expires_in =
+    typeof data.expires_in === "string" && /^[1-9][0-9]{0,9}$/.test(data.expires_in)
+      ? Number(data.expires_in)
+      : data.expires_in;
   if (
     typeof access_token !== "string" ||
     access_token.length === 0 ||
