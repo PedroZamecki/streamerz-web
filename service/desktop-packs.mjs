@@ -43,7 +43,7 @@ async function readObject(bucket, key, maximum, expectedSize = null) {
   return bytes;
 }
 
-async function verifyDescriptor(bytes, pack, keys) {
+export async function verifyDescriptor(bytes, pack, keys) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const descriptor = JSON.parse(decoder.decode(bytes));
   const { key_id, signature, manifest } = descriptor ?? {};

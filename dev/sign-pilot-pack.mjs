@@ -20,7 +20,7 @@ function escapeHtml(value) {
 export async function createSignedPilotPack(source, keyId, privateKey) {
   const {
     listing_id, version, min_desktop_version, name, title, subtitle = "",
-    text_color = "#ffffff", background_color = "#27272a",
+    text_color = "#ffffff", background_color = "#27272a", description = "Streamerz Marketplace pilot pack.",
   } = source;
   if (typeof listing_id !== "string" || !PACK_UUID.test(listing_id)
     || typeof version !== "string" || !PACK_VERSION.test(version)
@@ -28,6 +28,7 @@ export async function createSignedPilotPack(source, keyId, privateKey) {
     || !text(name, 70) || !name.trim() || !text(title, 100) || !title.trim() || !text(subtitle, 160)
     || typeof text_color !== "string" || !COLOR.test(text_color)
     || typeof background_color !== "string" || !COLOR.test(background_color)
+    || !text(description, 200) || !description.trim()
     || typeof keyId !== "string" || !PACK_KEY_ID.test(keyId) || privateKey.asymmetricKeyType !== "ed25519") {
     throw new Error("Invalid declarative pack metadata or signing key");
   }
@@ -36,7 +37,7 @@ export async function createSignedPilotPack(source, keyId, privateKey) {
     format: 1,
     name: name.trim(),
     meta: {
-      description: "Streamerz Marketplace pilot pack.",
+      description: description.trim(),
       permissions: [],
       files: [{ name: "index.html" }],
       template: {

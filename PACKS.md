@@ -46,3 +46,16 @@ Test that the creator and grantee can download, an unrelated paired account rece
 The download endpoint checks the active device and entitlement before reading storage. It verifies the stored manifest signature and archive SHA-256, caps archives at 4 MiB, and returns a private response with no caching. Each account can request up to 30 pack downloads per ten-minute window.
 
 To withdraw one release, set its `withdrawn_at` timestamp. To revoke one recipient, remove the grant in the Account Hub. To stop all new downloads, disable `DESKTOP_PACKS_ENABLED`. Existing installed overlays continue rendering locally. The pilot uses creator grants, and paid checkout, buyer entitlements, private creator code and per-device content encryption require subsequent release work.
+
+## Free packs (no account, no API)
+
+Free and official packs are signed static files in `public/packs`, served by Cloudflare's static assets without running the Worker. Streamerz lists them in **Overlays > Free packs** for everyone, signed in or not, and checks each one against the pack keys pinned in the app before installing.
+
+1. Write the reviewed source JSON as above, with a new random `listing_id` (`node -e 'console.log(crypto.randomUUID())'`) and an optional plain-text `description`.
+2. Sign it with the **production** pack key on your machine. This writes `public/packs/<id>/<version>/`, updates `public/packs/index.json` and records the public key in `public/packs/keys.json`:
+
+   ```sh
+   node dev/publish-static-pack.mjs /path/to/source.json prod-pack-1 ~/.config/streamerz-keys/prod-pack-1.pem
+   ```
+
+3. Run `npm test` (it verifies every listed pack from the committed files), commit, and deploy. A published version never changes: publish a new version to update a pack. To withdraw one, remove its entry from `index.json`.
