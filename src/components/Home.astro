@@ -1,5 +1,5 @@
 ---
-import { localeFor, localizedPath, translator } from "../lib/i18n.js";
+import { localeFor, translator } from "../lib/i18n.js";
 import { siteOrigin } from "../lib/site.js";
 import Page from "../layouts/Page.astro";
 import "../styles/home.css";
@@ -11,9 +11,8 @@ import { downloads, manual, repo, manualRelease } from "../lib/release.js";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
-const link = (path: string) => localizedPath(path, locale);
 
-const siteUrl = new URL(link("/"), siteOrigin).href;
+const siteUrl = new URL("/", siteOrigin).href;
 const softwareSchema = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
@@ -45,7 +44,7 @@ const desktop = [
 const web = [
   { icon: "palette", title: t("Overlay Studio"), description: t("Design an overlay and export it to Streamerz for OBS."), href: "/studio/" },
   { icon: "store", title: t("Marketplace"), description: t("Browse 24 built-in overlays and packs from creators."), href: "/marketplace/" },
-  { icon: "user", title: t("Account"), description: t("Manage backups, connected channels and devices."), href: link("/account/") },
+  { icon: "user", title: t("Account"), description: t("Manage backups, connected channels and devices."), href: "/account/" },
 ];
 ---
 
@@ -61,7 +60,7 @@ const web = [
         <div class="stack-sm">
           <div class="btn-row">
             <DownloadLink recommend label={t("Download options")} />
-            <a class="btn btn-ghost" data-download-options href={link("/guides/install/")} hidden>{t("Other options")}</a>
+            <a class="btn btn-ghost" data-download-options href="/guides/install/" hidden>{t("Other options")}</a>
           </div>
           <small class="muted">{t("Windows and Linux (x86-64)")}<span data-release-version data-prefix=" · " hidden></span></small>
         </div>

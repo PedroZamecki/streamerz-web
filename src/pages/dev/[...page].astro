@@ -1,0 +1,39 @@
+---
+import Page from "../../layouts/Page.astro";
+import AccountHub from "../../components/AccountHub.astro";
+import Icon from "../../components/Icon.astro";
+
+export function getStaticPaths() {
+  return import.meta.env.DEV ? [{ params: { page: undefined } }] : [];
+}
+
+const accounts = ["alice@streamerz.local", "bob@streamerz.local", "studio@streamerz.local"];
+---
+
+<Page title="Developer accounts" description="Test Streamerz accounts with local Supabase and Mailpit." noindex>
+  <section class="section-tight">
+    <div class="container stack-sm">
+      <h2>Local test accounts</h2>
+      <p>Start local Supabase with <code>npm run db:start</code>. Pick a seeded account or type any email, send a code, and read it in Mailpit.</p>
+      <div class="btn-row">
+        {accounts.map((email) => <button type="button" class="btn" data-dev-email={email}>{email}</button>)}
+        <a class="btn" href="http://127.0.0.1:54324/" target="_blank" rel="noopener">
+          <Icon name="mail" size={16} /><span>Open Mailpit</span>
+        </a>
+      </div>
+    </div>
+  </section>
+  <AccountHub heading="Developer accounts" localOnly />
+</Page>
+
+<script>
+  const email = document.querySelector<HTMLInputElement>("#email");
+  const emailForm = document.getElementById("email-form");
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-dev-email]")) {
+    button.addEventListener("click", () => {
+      if (!email || !emailForm || emailForm.hidden) return;
+      email.value = button.dataset.devEmail ?? "";
+      email.focus();
+    });
+  }
+</script>

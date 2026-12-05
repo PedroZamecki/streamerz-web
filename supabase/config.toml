@@ -48,10 +48,9 @@ site_url = "http://127.0.0.1:4321"
 additional_redirect_urls = [
   "http://127.0.0.1:4321/account/",
   "http://127.0.0.1:4321/pilot/",
-  "http://127.0.0.1:4321/pt-br/account/",
+  "http://127.0.0.1:4321/dev/",
   "http://127.0.0.1:8787/account/",
   "http://127.0.0.1:8787/pilot/",
-  "http://127.0.0.1:8787/pt-br/account/",
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true

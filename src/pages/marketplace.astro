@@ -1,23 +1,27 @@
 ---
+import { localeFor, translator } from "../lib/i18n.js";
 import Page from "../layouts/Page.astro";
 import "../styles/marketplace.css";
 import Dialog from "../components/Dialog.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
 import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+
 
 ---
 
 <Page
-  title="Marketplace"
-  description="Browse all 24 official Streamerz OBS overlays and creator packs with private unlocks."
+  title={t("Marketplace")}
+  description={t("Browse all 24 official Streamerz OBS overlays and creator packs with private unlocks.")}
 >
   <section class="section-tight">
     <div class="container stack-md">
-      <PageHeader title="Marketplace" description="Find overlays for your OBS scenes.">
+      <PageHeader title={t("Marketplace")} description={t("Find overlays for your OBS scenes.")}>
         <div class="btn-row">
           <a class="btn btn-primary" href="/studio/">
-            <Icon name="palette" size={15} /><span>Build in Studio</span>
+            <Icon name="palette" size={15} /><span>{t("Build in Studio")}</span>
           </a>
 
         </div>
@@ -26,41 +30,41 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       <div class="filter-bar">
         <div class="search-wrap">
           <Icon name="search" size={16} />
-          <input id="mk-search" type="search" placeholder="Search overlays..." aria-label="Search overlays" />
+          <input id="mk-search" type="search" placeholder={t("Search overlays...")} aria-label={t("Search overlays")} />
         </div>
-        <select id="mk-category" aria-label="Filter by category">
-          {CATEGORIES.map((c) => <option value={c.id}>{c.label}</option>)}
+        <select id="mk-category" aria-label={t("Filter by category")}>
+          {CATEGORIES.map((c) => <option value={c.id}>{t(c.label)}</option>)}
         </select>
-        <select id="mk-source" hidden aria-label="Filter by source">
-          <option value="all">All packs</option>
-          <option value="community">Creator packs</option>
-          <option value="official">Built-in overlays</option>
+        <select id="mk-source" hidden aria-label={t("Filter by source")}>
+          <option value="all">{t("All packs")}</option>
+          <option value="community">{t("Creator packs")}</option>
+          <option value="official">{t("Built-in overlays")}</option>
         </select>
       </div>
 
       <div class="btn-row">
-        <p role="status" id="mk-status" class="field-hint">{BUILTIN_OVERLAYS.length} overlays</p>
-        <button type="button" id="mk-clear" class="btn btn-ghost" hidden>Clear filters</button>
+        <p role="status" id="mk-status" class="field-hint">{t("{count} overlays", { count: BUILTIN_OVERLAYS.length })}</p>
+        <button type="button" id="mk-clear" class="btn btn-ghost" hidden>{t("Clear filters")}</button>
       </div>
 
       <section class="stack-md" id="official-section">
-        <h2>Built into Streamerz</h2>
+        <h2>{t("Built into Streamerz")}</h2>
         <div class="card-grid" id="official-grid">
           {BUILTIN_OVERLAYS.map((item) => (
             <article class="liquid-card stack-sm" data-official-card data-category={item.category}
-              data-search={`${item.name} ${item.summary}`}>
-              <h3>{item.name}</h3>
-              <p>{item.summary}</p>
+              data-search={`${t(item.name)} ${t(item.summary)} ${item.name} ${item.summary}`}>
+              <h3>{t(item.name)}</h3>
+              <p>{t(item.summary)}</p>
               <div class="card-footer">
                 <span>{item.platforms.join(" / ")}</span>
                 <div class="btn-row">
                   {item.studioKind && (
                     <a class="btn btn-ghost" href={`/studio/?template=${item.studioKind}`}>
-                      <Icon name="wand" size={15} /> Customize
+                      <Icon name="wand" size={15} /> {t("Customize")}
                     </a>
                   )}
-                  <button type="button" class="btn" data-inspect-official={item.slug} aria-label={`Details for ${item.name}`}>
-                    Details
+                  <button type="button" class="btn" data-inspect-official={item.slug} aria-label={t("Details for {name}", { name: t(item.name) })}>
+                    {t("Details")}
                   </button>
                 </div>
               </div>
@@ -70,8 +74,8 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       </section>
 
       <section class="stack-md" id="community-section" hidden>
-        <h2>Creator packs</h2>
-        <p class="muted" id="community-empty" hidden>No matching creator packs.</p>
+        <h2>{t("Creator packs")}</h2>
+        <p class="muted" id="community-empty" hidden>{t("No matching creator packs.")}</p>
         <div class="card-grid" id="community-grid"></div>
         <template id="community-card">
           <article class="liquid-card stack-sm">
@@ -79,7 +83,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
             <p></p>
             <div class="card-footer">
               <span></span>
-              <button type="button" class="btn">Details</button>
+              <button type="button" class="btn">{t("Details")}</button>
             </div>
           </article>
         </template>
@@ -87,17 +91,20 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
     </div>
   </section>
 
-  <Dialog id="pack-dialog" titleId="pack-dialog-title" title="Overlay">
+  <Dialog id="pack-dialog" titleId="pack-dialog-title" title={t("Overlay")}>
     <div class="modal-body" id="pack-dialog-body"></div>
     <div class="modal-actions" id="pack-dialog-actions"></div>
   </Dialog>
 </Page>
 
 <script>
+  import { translator } from "../lib/i18n.js";
   import { BUILTIN_OVERLAYS } from "../lib/catalog.js";
   import { apiJson, downloadOverlayZip, formatMoney, getCurrentSession } from "../lib/client-api.js";
   import { iconEl } from "../lib/icons.js";
 
+  const locale = document.documentElement.lang;
+  const t = translator(locale);
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const searchInput = el<HTMLInputElement>("mk-search");
   const catSelect = el<HTMLSelectElement>("mk-category");
@@ -114,12 +121,12 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
     btn.className = "btn btn-ghost";
     btn.setAttribute("command", "close");
     btn.setAttribute("commandfor", "pack-dialog");
-    btn.textContent = "Close";
+    btn.textContent = t("Close");
     return btn;
   }
 
   function openOfficialModal(item: (typeof BUILTIN_OVERLAYS)[number]) {
-    el("pack-dialog-title").textContent = item.name;
+    el("pack-dialog-title").textContent = t(item.name);
     const body = el("pack-dialog-body");
     body.replaceChildren();
 
@@ -134,10 +141,10 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       meta.appendChild(b);
     }
     const p = document.createElement("p");
-    p.textContent = item.summary;
+    p.textContent = t(item.summary);
     const how = document.createElement("p");
     how.className = "field-hint";
-    how.textContent = `Desktop: Overlays > Examples > ${item.name} > Add`;
+    how.textContent = t("Desktop: Overlays > Examples > {name} > Add", { name: item.name });
     body.append(meta, p, how);
 
     const actions = el("pack-dialog-actions");
@@ -146,7 +153,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       const link = document.createElement("a");
       link.className = "btn btn-primary";
       link.href = `/studio/?template=${item.studioKind}`;
-      link.append(iconEl("wand", 16), document.createTextNode("Studio"));
+      link.append(iconEl("wand", 16), document.createTextNode(t("Studio")));
       actions.appendChild(link);
     }
     actions.appendChild(makeCloseBtn());
@@ -162,7 +169,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
     tags.className = "btn-row";
     const price = document.createElement("span");
     price.className = item.price_cents > 0 ? "badge badge-warn" : "badge badge-ok";
-    price.textContent = formatMoney(item.price_cents, item.currency);
+    price.textContent = formatMoney(item.price_cents, item.currency, locale);
     const author = document.createElement("span");
     author.className = "badge";
     author.textContent = `@${item.creator_handle} | v${item.version}`;
@@ -177,7 +184,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       const split = document.createElement("p");
       split.className = "field-hint";
       const pct = (100 - (item.platform_fee_bps || 1000) / 100).toFixed(0);
-      split.textContent = `${pct}% goes to @${item.creator_handle}. Creators can grant private unlocks today; checkout opens after payout onboarding.`;
+      split.textContent = t("{pct}% goes to @{name}. Creators can grant private unlocks today; checkout opens after payout onboarding.", { pct, name: item.creator_handle });
       body.appendChild(split);
     }
 
@@ -197,11 +204,11 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
         author: "@" + item.creator_handle,
         config: item.config || {},
       });
-      modalStatus.textContent = "Downloaded .streamerz.";
+      modalStatus.textContent = t("Downloaded .streamerz.");
     };
 
     if (item.template_kind === "pack" && (item.unlocked || item.owned)) {
-      modalStatus.textContent = "Open My packs in Streamerz to install.";
+      modalStatus.textContent = t("Open My packs in Streamerz to install.");
     } else if (item.unlocked || item.owned) {
       const dl = document.createElement("button");
       dl.type = "button";
@@ -213,7 +220,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-primary";
-      btn.append(iconEl("download", 16), document.createTextNode(activeSession ? "Claim & download" : "Download free"));
+      btn.append(iconEl("download", 16), document.createTextNode(activeSession ? t("Claim & download") : t("Download free")));
       btn.onclick = async () => {
         if (!activeSession) return doDownload();
         btn.disabled = true;
@@ -226,7 +233,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
           doDownload();
           renderCommunity();
         } catch {
-          modalStatus.textContent = "Claim failed.";
+          modalStatus.textContent = t("Claim failed.");
         } finally {
           btn.disabled = false;
         }
@@ -236,8 +243,8 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       const link = document.createElement("a");
       link.className = "btn btn-primary";
       link.href = "/account/";
-      link.append(iconEl("user", 16), document.createTextNode("Open account"));
-      modalStatus.textContent = `For access, share your Streamerz handle with @${item.creator_handle}.`;
+      link.append(iconEl("user", 16), document.createTextNode(t("Open account")));
+      modalStatus.textContent = t("For access, share your Streamerz handle with @{name}.", { name: item.creator_handle });
       actions.appendChild(link);
     }
     actions.appendChild(makeCloseBtn());
@@ -262,11 +269,11 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       const card = template.content.cloneNode(true) as DocumentFragment;
       card.querySelector("h3")!.textContent = item.title;
       card.querySelector("p")!.textContent = item.summary;
-      card.querySelector(".badge")!.textContent = formatMoney(item.price_cents, item.currency);
-      const state = item.owned ? " · Yours" : item.unlocked ? " · Unlocked" : "";
+      card.querySelector(".badge")!.textContent = formatMoney(item.price_cents, item.currency, locale);
+      const state = item.owned ? " · " + t("Yours") : item.unlocked ? " · " + t("Unlocked") : "";
       card.querySelector(".card-footer span")!.textContent = `@${item.creator_handle} · v${item.version}${state}`;
       const details = card.querySelector("button")!;
-      details.setAttribute("aria-label", `Details for ${item.title}`);
+      details.setAttribute("aria-label", t("Details for {name}", { name: item.title }));
       details.onclick = () => openCommunityModal(item);
       return card;
     }));
@@ -281,7 +288,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
     el("official-section").hidden = source === "community" || officialVisible === 0;
     const total = (source === "official" ? 0 : rows.length) + (source === "community" ? 0 : officialVisible);
     el("mk-clear").hidden = total > 0 || !(q || cat || source !== "all");
-    el("mk-status").textContent = total ? `${total} ${total === 1 ? "overlay" : "overlays"}` : "No matching overlays.";
+    el("mk-status").textContent = total ? t(total === 1 ? "{count} overlay" : "{count} overlays", { count: total }) : t("No matching overlays.");
   }
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-inspect-official]")) {

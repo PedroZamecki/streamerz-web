@@ -1,6 +1,6 @@
 import { iconButton, listRow } from "./dom.js";
 import { OAUTH_PROVIDERS } from "./catalog.js";
-import { apiJson, downloadOverlayZip, formatMoney, getAuthClient } from "./client-api.js";
+import { apiJson, downloadOverlayZip, formatMoney, getAuthClient, getPilotConfig } from "./client-api.js";
 import { iconEl } from "./icons.js";
 import { siteOrigin } from "./site.js";
 import { translator } from "./i18n.js";
@@ -55,6 +55,14 @@ async function start() {
       }
     } catch {
       // The browser can disable session storage.
+    }
+  }
+  if (document.querySelector("[data-local-account]")) {
+    const config = await getPilotConfig();
+    const authHost = URL.parse(config.url ?? "")?.hostname;
+    if (!config.enabled || !["localhost", "127.0.0.1", "[::1]"].includes(authHost)) {
+      notice("Start the local Supabase stack to test these accounts.");
+      return;
     }
   }
   const { config, auth } = await getAuthClient();
@@ -768,10 +776,12 @@ async function start() {
     if (button) button.disabled = true;
     try {
       const res = await operation();
-      if (res?.error) throw new Error();
+      if (res?.error) throw res.error;
       return true;
-    } catch {
-      notice(failure);
+    } catch (error) {
+      notice(["otp_disabled", "signup_disabled"].includes(error?.code)
+        ? t("No Streamerz account uses this email yet.")
+        : failure);
       return false;
     } finally {
       if (button) button.disabled = false;

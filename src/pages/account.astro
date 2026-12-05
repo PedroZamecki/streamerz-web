@@ -1,11 +1,15 @@
 ---
+import { localeFor, translator } from "../lib/i18n.js";
 import Page from "../layouts/Page.astro";
 import AccountHub from "../components/AccountHub.astro";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+
 ---
 
 <Page
-  title="Account"
-  description="Manage your Streamerz profile, portable cloud backups, OAuth connections, paired desktop devices, and private overlay grants."
+  title={t("Account")}
+  description={t("Manage your Streamerz profile, portable cloud backups, OAuth connections, paired desktop devices, and private overlay grants.")}
 >
-  <AccountHub heading="Account" />
+  <AccountHub heading={t("Account")} />
 </Page>

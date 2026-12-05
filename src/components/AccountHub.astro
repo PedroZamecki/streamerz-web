@@ -1,5 +1,5 @@
 ---
-import { localeFor, localizedPath, translator } from "../lib/i18n.js";
+import { localeFor, translator } from "../lib/i18n.js";
 import InputField from "./InputField.astro";
 import Dialog from "./Dialog.astro";
 import PageHeader from "./PageHeader.astro";
@@ -7,10 +7,10 @@ import Icon from "./Icon.astro";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
-const { heading = "Account" } = Astro.props;
+const { heading = "Account", localOnly = false } = Astro.props;
 ---
 
-<section class="section-tight">
+<section class="section-tight" data-local-account={localOnly ? "" : undefined}>
   <div class="container account-shell stack-md">
     <PageHeader title={heading} description={t("Manage your Streamerz account.")} />
 
@@ -82,7 +82,7 @@ const { heading = "Account" } = Astro.props;
           </div>
         </div>
         <div class="btn-row">
-          <a href={localizedPath("/account/", locale)} id="pair-back" class="btn btn-ghost" hidden>{t("Back to account")}</a>
+          <a href="/account/" id="pair-back" class="btn btn-ghost" hidden>{t("Back to account")}</a>
           <button type="button" id="signout" class="btn btn-ghost">
             <Icon name="log-out" size={15} /><span>{t("Sign out")}</span>
           </button>

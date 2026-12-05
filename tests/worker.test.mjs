@@ -376,3 +376,53 @@ test("legacy desktop pairing keeps its expected API origin and redirects only th
   });
   assert.equal(await served.text(), "account page");
 });
+
+test("pages are served in the visitor's language at the same URL", async () => {
+  const { browserLocale, negotiateLocale } = await import("../src/lib/locale.js");
+  assert.equal(browserLocale("pt-BR,pt;q=0.9,en;q=0.8"), "pt-BR");
+  assert.equal(browserLocale("en-US,pt;q=0.5"), "en");
+  assert.equal(browserLocale("fr-FR,pt-PT;q=0.7"), "pt-BR");
+  assert.equal(browserLocale("de, en;q=0, pt;q=0"), "en");
+  assert.equal(negotiateLocale("a=1; streamerz-language=en", "pt-BR"), "en");
+  assert.equal(negotiateLocale("streamerz-language=xx", "pt-BR"), "pt-BR");
+
+  const built = new Set(["/", "/pt-br/", "/guides/chat/", "/pt-br/guides/chat/", "/dev/"]);
+  const seen = [];
+  const env = {
+    ASSETS: {
+      fetch(req) {
+        const { pathname } = new URL(req.url);
+        seen.push(pathname);
+        return built.has(pathname)
+          ? new Response(pathname, { headers: { "Content-Type": "text/html; charset=utf-8" } })
+          : new Response("not found", { status: 404, headers: { "Content-Type": "text/html" } });
+      },
+    },
+  };
+  const page = (path, headers = {}) => worker.fetch(new Request("https://streamerz.app" + path, { headers }), env);
+
+  let res = await page("/guides/chat/", { "Accept-Language": "pt-BR,en;q=0.5" });
+  assert.equal(await res.text(), "/pt-br/guides/chat/");
+  assert.equal(res.headers.get("Content-Language"), "pt-BR");
+  assert.match(res.headers.get("Vary"), /Accept-Language, Cookie/);
+
+  res = await page("/guides/chat/", { "Accept-Language": "pt-BR", Cookie: "streamerz-language=en" });
+  assert.equal(await res.text(), "/guides/chat/");
+  assert.equal(res.headers.get("Content-Language"), "en");
+
+  // Pages without a translated build fall back to English.
+  res = await page("/dev/", { Cookie: "streamerz-language=pt-BR" });
+  assert.equal(await res.text(), "/dev/");
+  assert.equal(res.headers.get("Content-Language"), "en");
+
+  res = await page("/pt-br/guides/chat/?x=1");
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get("Location"), "/guides/chat/?x=1");
+  assert.match(res.headers.get("Set-Cookie"), /^streamerz-language=pt-BR; Path=\/;.*Secure/);
+
+  // API routes never reach the asset fetch.
+  seen.length = 0;
+  res = await worker.fetch(new Request("https://streamerz.app/api/nope"), { ...env });
+  assert.equal(res.status, 404);
+  assert.deepEqual(seen, []);
+});

@@ -3,6 +3,7 @@ import { handleDesktopDomain } from "./desktop-domain.mjs";
 import { handleKick } from "./kick.mjs";
 import { downloads, repo } from "../src/lib/release.js";
 import { siteOrigin } from "../src/lib/site.js";
+import { LANGUAGE_COOKIE, LOCALE_PREFIX, negotiateLocale, splitLocalePath } from "../src/lib/locale.js";
 
 const RELEASE_TAG_PREFIX = repo + "/releases/tag/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -727,8 +728,46 @@ export default {
           headers: { Location: target.href, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
         });
       }
-      return env.ASSETS.fetch(request);
     }
-    return handle(request, env);
+    if (url.pathname === "/healthz" || url.pathname.startsWith("/api/")) return handle(request, env);
+    return servePage(request, env);
   },
 };
+
+/** Serves a built page in the visitor's language at its plain URL. */
+export async function servePage(request, env) {
+  const url = new URL(request.url);
+  const built = splitLocalePath(url.pathname);
+  if (built.locale !== "en") {
+    // An old or shared /pt-br/ link picks that language and drops the prefix from the URL.
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: built.path + url.search,
+        "Set-Cookie": `${LANGUAGE_COOKIE}=${built.locale}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const locale = negotiateLocale(request.headers.get("Cookie"), request.headers.get("Accept-Language"));
+  let response = null;
+  let served = "en";
+  if (locale !== "en" && (request.method === "GET" || request.method === "HEAD")) {
+    const translated = new URL(url);
+    translated.pathname = LOCALE_PREFIX[locale] + url.pathname;
+    const candidate = await env.ASSETS.fetch(new Request(translated, request));
+    // Untranslated pages and asset redirects fall back to the English build.
+    if (candidate.status === 200) {
+      response = candidate;
+      served = locale;
+    }
+  }
+  response ??= await env.ASSETS.fetch(request);
+  if (!(response.headers.get("Content-Type") ?? "").startsWith("text/html")) return response;
+
+  const page = new Response(response.body, response);
+  page.headers.append("Vary", "Accept-Language, Cookie");
+  page.headers.set("Content-Language", served);
+  return page;
+}

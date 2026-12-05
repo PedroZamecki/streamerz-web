@@ -1,39 +1,65 @@
 ---
+import { localeFor, translator } from "../../lib/i18n.js";
 import Page from "../../layouts/Page.astro";
 import LinkRow from "../../components/LinkRow.astro";
 import PageHeader from "../../components/PageHeader.astro";
-import { manual, manualRelease } from "../../lib/release.js";
+import { GUIDE_DOCS, blobUrl, guideRoute } from "../../lib/guides.js";
+import { renderDoc } from "../../lib/markdown.js";
+import { loadDocs, readDoc } from "../../lib/guide-source.js";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+const source = await loadDocs();
 
-const guides = [
-  { href: "/guides/install/", icon: "download", title: "Install", description: "Get Streamerz running on Windows or Linux." },
-  { href: "/guides/overlays/", icon: "layers", title: "OBS Overlays", description: "Add your first overlay to an OBS scene." },
-  { href: "/guides/automation/", icon: "zap", title: "Automations", description: "Create a trigger and see what it does in a test." },
+const firstSteps = [
+  { href: "/guides/install/", icon: "download", title: t("Install"), description: t("Get Streamerz running on Windows or Linux.") },
+  { href: "/guides/overlays/", icon: "layers", title: t("OBS Overlays"), description: t("Add your first overlay to an OBS scene.") },
+];
+
+const sections = [
+  ["start", t("Use Streamerz")],
+  ["connect", t("Connect")],
+  ["build", t("Build and extend")],
+  ["reference", t("Reference")],
 ] as const;
 
-const refs = [
-  ["Chat", "docs/CHAT.md", "message-square"],
-  ["Commands", "docs/COMMANDS.md", "terminal"],
-  ["Integrations", "docs/INTEGRATIONS.md", "plug"],
-  ["Overlays API", "docs/OVERLAYS.md", "layers"],
-  ["Triggers & Actions", "docs/reference/README.md", "zap"],
-  ["WASM Plugins", "PLUGINS.md", "puzzle"],
-] as const;
+// Titles and summaries come from each doc, in the visitor's language when it is translated.
+const entries = GUIDE_DOCS.map((doc) => {
+  const page = source.tag ? readDoc(source, doc.path, locale) : null;
+  if (!page) return { ...doc, href: blobUrl("main", doc.path), title: doc.slug, description: undefined };
+  const { title, description } = renderDoc(page.markdown, { path: doc.path, tag: source.tag });
+  return { ...doc, href: guideRoute(doc.path)!, title, description: page.lang === locale ? description : undefined };
+});
 ---
 
-<Page title="Guides" description="Install Streamerz, add OBS overlays, and build automations.">
+<Page title={t("Guides")} description={t("Install Streamerz, add OBS overlays, and build automations.")}>
   <section class="section-tight">
     <div class="container stack-lg">
-      <PageHeader title="Guides" description={`Instructions for Streamerz ${manualRelease}.`} />
-      <div class="home-columns">
+      <PageHeader
+        title={t("Guides")}
+        description={source.tag ? t("Instructions for Streamerz {version}.", { version: source.tag }) : undefined}
+      />
+      <div class="guides-grid">
         <div>
-          <h2>Get started</h2>
-          {guides.map((guide) => <LinkRow {...guide} />)}
+          <h2>{t("Get started")}</h2>
+          {firstSteps.map((guide) => <LinkRow {...guide} />)}
         </div>
-        <div>
-          <h2>Reference</h2>
-          {refs.map(([title, path, icon]) => <LinkRow href={manual + path} {title} {icon} />)}
-        </div>
+        {sections.map(([section, heading]) => (
+          <div>
+            <h2>{heading}</h2>
+            {entries.filter((entry) => entry.section === section).map((entry) =>
+              <LinkRow href={entry.href} icon={entry.icon} title={entry.title} description={entry.description} />)}
+          </div>
+        ))}
       </div>
     </div>
   </section>
 </Page>
+
+<style>
+  .guides-grid {
+    display: grid;
+    gap: 1.5rem 2rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  }
+  .guides-grid h2 { margin-block-end: 0.5rem; }
+</style>

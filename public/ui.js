@@ -85,15 +85,6 @@
     });
   }
 
-  const pair = new URLSearchParams(location.search).get("pair");
-  if (pair && /^[a-f0-9-]{36}$/i.test(pair)) {
-    for (const link of document.querySelectorAll("[data-language-link]")) {
-      const target = new URL(link.href);
-      target.searchParams.set("pair", pair);
-      link.href = target.href;
-    }
-  }
-
   const mobileNav = document.getElementById("mobile-nav");
   const mobileTrigger = document.querySelector('[popovertarget="mobile-nav"]');
   if (typeof mobileNav?.hidePopover === "function") {
@@ -144,7 +135,7 @@
         const rect = trigger.getBoundingClientRect();
         popover.style.position = "fixed";
         popover.style.top = Math.round(rect.bottom) + "px";
-        if (popover.id === "theme-menu") {
+        if (popover.classList.contains("theme-popover")) {
           popover.style.setProperty("--theme-anchor", (rect.left + rect.width / 2) + "px");
           return;
         }

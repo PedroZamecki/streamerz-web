@@ -1,0 +1,82 @@
+---
+// One guide rendered from the Streamerz repository's Markdown, refreshed in the browser when a newer
+// release is out (src/lib/guide-live.js).
+import Page from "../layouts/Page.astro";
+import Icon from "./Icon.astro";
+import { localeFor, translator } from "../lib/i18n.js";
+import { blobUrl, guideRoute, isReferencePage, rawUrl } from "../lib/guides.js";
+import { renderDoc } from "../lib/markdown.js";
+import { loadDocs, readDoc } from "../lib/guide-source.js";
+
+interface Props {
+  path: string;
+}
+
+const { path } = Astro.props;
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+const source = await loadDocs();
+const doc = readDoc(source, path, locale)!;
+const { html, title, description } = renderDoc(doc.markdown, { path, tag: source.tag });
+const github = doc.bundled ? blobUrl(source.tag, path) : blobUrl(source.tag, doc.file);
+const raw = doc.bundled ? null : rawUrl(source.tag, doc.file);
+const untranslated = locale !== "en" && doc.lang === "en";
+
+// The reference index lists every trigger and sub-action page of the release.
+const reference = path === "docs/reference/README.md"
+  ? (["triggers", "subactions"] as const).map((kind) => ({
+    kind,
+    pages: [...source.files.keys()]
+      .filter((file) => isReferencePage(file) && file.startsWith(`docs/reference/${kind}/`))
+      .sort()
+      .map((file) => {
+        const page = readDoc(source, file, locale)!;
+        const name = renderDoc(page.markdown, { path: file, tag: source.tag }).title.replace(/\s*\((?:triggers|sub-actions)\)\s*$/i, "");
+        return { href: guideRoute(file), name };
+      }),
+  }))
+  : [];
+---
+
+<Page title={title || t("Guides")} description={description || t("Guides")}>
+  <article
+    class="prose guide"
+    data-guide
+    data-guide-path={path}
+    data-guide-tag={source.tag}
+    data-guide-lang={doc.lang}
+    data-guide-bundled={doc.bundled ? "" : undefined}
+  >
+    <a class="back-link" href={path.startsWith("docs/reference/") && path !== "docs/reference/README.md" ? "/guides/reference/" : "/guides/"}>
+      <Icon name="book-open" size={14} /> {path.startsWith("docs/reference/") && path !== "docs/reference/README.md" ? t("Reference") : t("Guides")}
+    </a>
+    {untranslated && (
+      <p class="guide-note" lang={locale}>
+        <Icon name="languages" size={15} />
+        <span>{t("This guide is not translated yet.")} <a href="/guides/translate/">{t("Help translate it")}</a></span>
+      </p>
+    )}
+    <div data-guide-body lang={doc.lang} set:html={html} />
+
+    {reference.map(({ kind, pages }) => (
+      <section class="guide-index">
+        <h2>{kind === "triggers" ? t("Triggers") : t("Sub-actions")}</h2>
+        <ul>
+          {pages.map((page) => <li><a href={page.href}>{page.name}</a></li>)}
+        </ul>
+      </section>
+    ))}
+
+    <footer class="guide-footer">
+      <span class="muted" data-guide-version>{t("From Streamerz {version}", { version: source.tag })}</span>
+      <div class="btn-row">
+        <a class="btn btn-ghost" href={github} data-guide-github><Icon name="github" size={15} /><span>{t("Edit on GitHub")}</span></a>
+        {raw && <a class="btn btn-ghost" href={raw} data-guide-raw><Icon name="code-2" size={15} /><span>Markdown</span></a>}
+      </div>
+    </footer>
+  </article>
+</Page>
+
+<script>
+  import "../lib/guide-live.js";
+</script>

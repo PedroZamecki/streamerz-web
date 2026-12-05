@@ -9,6 +9,9 @@ import { startApiServer } from "./api-server.mjs";
 const API_PORT = Number(process.env.DEV_API_PORT || 18787);
 const ASTRO_PORT = Number(process.env.PORT || 4321);
 
+// Local dev accepts any email so new accounts can be tested; production keeps PILOT_OPEN_SIGNUPS opt-in.
+process.env.PILOT_OPEN_SIGNUPS ??= "true";
+
 const { server: apiServer, resolved } = await startApiServer({
   port: API_PORT,
   publicOrigin: `http://127.0.0.1:${ASTRO_PORT}`,
@@ -16,6 +19,7 @@ const { server: apiServer, resolved } = await startApiServer({
 
 if (resolved.source === "local-supabase") {
   console.log(`[supabase] Connected to local Supabase CLI: ${resolved.env.SUPABASE_URL}`);
+  console.log(`[supabase] Test accounts: http://127.0.0.1:${ASTRO_PORT}/dev/`);
   if (resolved.studioUrl) console.log(`[supabase] Studio UI:  ${resolved.studioUrl}`);
   if (resolved.mailpitUrl) console.log(`[supabase] Mailpit UI: ${resolved.mailpitUrl} (read OTP codes here)`);
 } else if (resolved.source === "env") {

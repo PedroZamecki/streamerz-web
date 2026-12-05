@@ -19,9 +19,11 @@ test("real browser Account Hub & Studio cloud flow via local Supabase + Mailpit 
   });
 
   await clearMailpit(mailpitUrl);
-  await page.goto("/account/");
-
-  await page.getByLabel("Invited email").fill("alice@streamerz.local");
+  await page.goto("/dev/");
+  await expect(page.getByRole("link", { name: "Open Mailpit" })).toBeVisible();
+  await expect(page.getByLabel("Invited email")).toBeVisible();
+  await page.getByRole("button", { name: "alice@streamerz.local" }).click();
+  await expect(page.getByLabel("Invited email")).toHaveValue("alice@streamerz.local");
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByLabel("Verification code")).toBeVisible();
 
@@ -110,8 +112,10 @@ for (const width of [375, 1280]) {
       await page.goto(authorization_url);
       const portuguese = width === 375;
       if (portuguese) {
-        await page.getByRole("link", { name: "Português (Brasil)" }).click();
-        await expect(page).toHaveURL(/\/pt-br\/account\/\?pair=/);
+        await page.getByRole("button", { name: "Language" }).click();
+        await page.getByRole("button", { name: "Português (Brasil)" }).click();
+        await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+        await expect(page).toHaveURL(/\/account\/\?pair=/);
       }
       const codeLabel = portuguese ? "Código de verificação" : "Verification code";
       await page.getByLabel(portuguese ? "E-mail do convite" : "Invited email").fill(email);
@@ -141,7 +145,7 @@ for (const width of [375, 1280]) {
       expect(token.ok()).toBe(true);
       accessToken = (await token.json()).access_token;
       await page.goto("/account/");
-      await page.getByRole("button", { name: "Devices" }).click();
+      await page.getByRole("button", { name: portuguese ? "Dispositivos" : "Devices" }).click();
       await expect(page.locator("#devices-list")).toContainText("Playwright Linux");
       expect(errors).toEqual([]);
     } finally {

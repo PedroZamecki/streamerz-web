@@ -1,19 +1,23 @@
 ---
+import { localeFor, translator } from "../lib/i18n.js";
 import Page from "../layouts/Page.astro";
 import "../styles/studio.css";
 import InputField from "../components/InputField.astro";
 import Dialog from "../components/Dialog.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+
 ---
 
 <Page
-  title="Overlay Studio"
-  description="Design Clock, Goal Bar, Now Playing, and Starting Soon overlays and export .streamerz packages for OBS."
+  title={t("Overlay Studio")}
+  description={t("Design Clock, Goal Bar, Now Playing, and Starting Soon overlays and export .streamerz packages for OBS.")}
 >
   <section class="section-tight">
     <div class="container stack-md">
-      <PageHeader title="Overlay Studio" description="Design an overlay and export it for Streamerz.">
+      <PageHeader title={t("Overlay Studio")} description={t("Design an overlay and export it for Streamerz.")}>
         <div class="btn-row">
           <button
             type="button"
@@ -21,50 +25,50 @@ import Icon from "../components/Icon.astro";
             command="show-modal"
             commandfor="manifest-dialog"
             id="open-manifest"
-            title="Inspect template.json"
+            title={t("Inspect template.json")}
           >
-            <Icon name="code-2" size={17} /> View JSON
+            <Icon name="code-2" size={17} /> {t("View JSON")}
           </button>
 
         </div>
       </PageHeader>
 
-      <div class="showcase-tabs" role="group" aria-label="Overlay templates" id="template-tabs">
+      <div class="showcase-tabs" role="group" aria-label={t("Overlay templates")} id="template-tabs">
         <button type="button" class="tab-chip" data-kind="clock" aria-pressed="true">
-          <Icon name="clock" size={15} /><span>Clock</span>
+          <Icon name="clock" size={15} /><span>{t("Clock")}</span>
         </button>
         <button type="button" class="tab-chip" data-kind="goal" aria-pressed="false">
-          <Icon name="target" size={15} /><span>Goal</span>
+          <Icon name="target" size={15} /><span>{t("Goal")}</span>
         </button>
         <button type="button" class="tab-chip" data-kind="now-playing" aria-pressed="false">
-          <Icon name="music" size={15} /><span>Music</span>
+          <Icon name="music" size={15} /><span>{t("Music")}</span>
         </button>
         <button type="button" class="tab-chip" data-kind="starting-soon" aria-pressed="false">
-          <Icon name="tv" size={15} /><span>Starting</span>
+          <Icon name="tv" size={15} /><span>{t("Starting")}</span>
         </button>
       </div>
 
       <div class="studio-grid">
         <div class="liquid-panel stack-md studio-preview">
           <div class="showcase-chrome">
-            <span class="section-title-row"><Icon name="tv" size={16} /><strong>OBS preview</strong></span>
-            <div class="showcase-tabs" id="backdrop-picker" role="group" aria-label="Scene backdrop">
-              <button type="button" class="tab-chip" data-bg="checker" aria-pressed="true">Alpha</button>
-              <button type="button" class="tab-chip" data-bg="game-dark" aria-pressed="false">Dark</button>
-              <button type="button" class="tab-chip" data-bg="game-bright" aria-pressed="false">Bright</button>
-              <button type="button" class="tab-chip" data-bg="violet" aria-pressed="false">Violet</button>
+            <span class="section-title-row"><Icon name="tv" size={16} /><strong>{t("OBS preview")}</strong></span>
+            <div class="showcase-tabs" id="backdrop-picker" role="group" aria-label={t("Scene backdrop")}>
+              <button type="button" class="tab-chip" data-bg="checker" aria-pressed="true">{t("Alpha")}</button>
+              <button type="button" class="tab-chip" data-bg="game-dark" aria-pressed="false">{t("Dark")}</button>
+              <button type="button" class="tab-chip" data-bg="game-bright" aria-pressed="false">{t("Bright")}</button>
+              <button type="button" class="tab-chip" data-bg="violet" aria-pressed="false">{t("Violet")}</button>
             </div>
           </div>
 
           <div class="obs-stage" id="obs-stage" data-backdrop="checker">
             <div id="pv-clock" class="pv-clock" data-preset="glass">
-              <span class="pv-clock-label" id="pv-clock-label">LOCAL TIME</span>
+              <span class="pv-clock-label" id="pv-clock-label">{t("LOCAL TIME")}</span>
               <span class="pv-clock-time" id="pv-clock-time">21:48</span>
             </div>
 
             <div id="pv-goal" class="pv-goal" data-preset="glass" hidden>
               <div class="pv-goal-top">
-                <span id="pv-goal-title">Monthly Sub Goal</span>
+                <span id="pv-goal-title">{t("Monthly Sub Goal")}</span>
                 <span id="pv-goal-count" class="tabular">68 / 100 subs (68%)</span>
               </div>
               <div class="pv-goal-track">
@@ -82,83 +86,83 @@ import Icon from "../components/Icon.astro";
             </div>
 
             <div id="pv-starting" class="pv-starting" hidden>
-              <h3 id="pv-ss-headline">Stream starts shortly</h3>
-              <p id="pv-ss-subtext">Checking audio &amp; scenes</p>
+              <h3 id="pv-ss-headline">{t("Stream starts shortly")}</h3>
+              <p id="pv-ss-subtext">{t("Checking audio & scenes")}</p>
               <div class="pv-starting-timer" id="pv-ss-timer">05:00</div>
             </div>
           </div>
 
           <p class="field-hint">
-            Import the file in Streamerz under <strong>Overlays</strong>. Enable HTTP (7474) and choose <strong>Add to OBS</strong>.
+            Import the file in Streamerz under <strong>{t("Overlays")}</strong>. Enable HTTP (7474) and choose <strong>Add to OBS</strong>.
           </p>
         </div>
 
         <form id="studio-form" class="liquid-card stack-md">
-          <InputField id="st-title" label="Name" type="text" maxlength="60" required value="Liquid Glass Clock" />
+          <InputField id="st-title" label={t("Name")} type="text" maxlength="60" required value="Liquid Glass Clock" />
 
           <div class="field" data-for="clock goal">
-            <label for="st-preset">Style</label>
+            <label for="st-preset">{t("Style")}</label>
             <select id="st-preset">
-              <option value="glass">Liquid glass</option>
-              <option id="neon-style" value="neon">Neon rim</option>
-              <option value="broadcast">Broadcast</option>
-              <option value="minimal">Minimal</option>
+              <option value="glass">{t("Liquid glass")}</option>
+              <option id="neon-style" value="neon">{t("Neon rim")}</option>
+              <option value="broadcast">{t("Broadcast")}</option>
+              <option value="minimal">{t("Minimal")}</option>
             </select>
           </div>
 
           <div class="field-grid" data-for="clock">
-            <InputField id="st-label" label="Label" type="text" maxlength="60" value="LOCAL TIME" />
+            <InputField id="st-label" label={t("Label")} type="text" maxlength="60" value="LOCAL TIME" />
             <div class="field-row">
-              <InputField id="st-color" label="Text" type="color" value="#f8fafc" />
-              <InputField id="st-accent" label="Accent" type="color" value="#22d3ee" />
+              <InputField id="st-color" label={t("Text")} type="color" value="#f8fafc" />
+              <InputField id="st-accent" label={t("Accent")} type="color" value="#22d3ee" />
             </div>
             <div class="field">
-              <label for="st-size">Size (<span id="st-size-val" class="tabular">64</span>px)</label>
+              <label for="st-size">{t("Size")} (<span id="st-size-val" class="tabular">64</span>px)</label>
               <input id="st-size" type="range" min="28" max="128" step="2" value="64" />
             </div>
             <div class="btn-row">
               <label class="check-field"><input id="st-hours12" type="checkbox" /> 12h</label>
-              <label class="check-field"><input id="st-seconds" type="checkbox" /> Seconds</label>
+              <label class="check-field"><input id="st-seconds" type="checkbox" /> {t("Seconds")}</label>
             </div>
           </div>
 
           <div class="field-grid" data-for="goal" hidden>
-            <InputField id="st-goal-label" label="Title" type="text" maxlength="60" value="Monthly Sub Goal" />
+            <InputField id="st-goal-label" label={t("Title")} type="text" maxlength="60" value="Monthly Sub Goal" />
             <div class="field-row">
-              <InputField id="st-current" label="Current" type="number" min="0" max="1000000" value="68" />
-              <InputField id="st-target" label="Target" type="number" min="1" max="1000000" value="100" />
+              <InputField id="st-current" label={t("Current")} type="number" min="0" max="1000000" value="68" />
+              <InputField id="st-target" label={t("Target")} type="number" min="1" max="1000000" value="100" />
             </div>
-            <InputField id="st-unit" label="Unit" type="text" maxlength="24" value="subs" />
+            <InputField id="st-unit" label={t("Unit")} type="text" maxlength="24" value="subs" />
             <div class="field-row">
-              <InputField id="st-goal-accent" label="Start" type="color" value="#a855f7" />
-              <InputField id="st-goal-secondary" label="End" type="color" value="#22d3ee" />
+              <InputField id="st-goal-accent" label={t("Start")} type="color" value="#a855f7" />
+              <InputField id="st-goal-secondary" label={t("End")} type="color" value="#22d3ee" />
             </div>
-            <label class="check-field"><input id="st-show-pct" type="checkbox" checked /> Show %</label>
+            <label class="check-field"><input id="st-show-pct" type="checkbox" checked /> {t("Show %")}</label>
           </div>
 
           <div class="field-grid" data-for="now-playing" hidden>
-            <InputField id="st-track" label="Track" type="text" maxlength="60" value="Midnight Signal" />
-            <InputField id="st-artist" label="Artist" type="text" maxlength="60" value="Kairo Wave" />
-            <InputField id="st-song-accent" label="Accent" type="color" value="#22d3ee" />
-            <label class="check-field"><input id="st-show-prog" type="checkbox" checked /> Progress bar</label>
+            <InputField id="st-track" label={t("Track")} type="text" maxlength="60" value="Midnight Signal" />
+            <InputField id="st-artist" label={t("Artist")} type="text" maxlength="60" value="Kairo Wave" />
+            <InputField id="st-song-accent" label={t("Accent")} type="color" value="#22d3ee" />
+            <label class="check-field"><input id="st-show-prog" type="checkbox" checked /> {t("Progress bar")}</label>
           </div>
 
           <div class="field-grid" data-for="starting-soon" hidden>
-            <InputField id="st-headline" label="Headline" type="text" maxlength="60" value="Stream starts shortly" />
-            <InputField id="st-subtext" label="Subtext" type="text" maxlength="100" value="Checking audio & scenes" />
-            <InputField id="st-minutes" label="Minutes" type="number" min="1" max="120" value="5" />
+            <InputField id="st-headline" label={t("Headline")} type="text" maxlength="60" value="Stream starts shortly" />
+            <InputField id="st-subtext" label={t("Subtext")} type="text" maxlength="100" value="Checking audio & scenes" />
+            <InputField id="st-minutes" label={t("Minutes")} type="number" min="1" max="120" value="5" />
             <div class="field-row">
-              <InputField id="st-ss-accent" label="Glow" type="color" value="#6366f1" />
-              <InputField id="st-ss-secondary" label="Timer" type="color" value="#22d3ee" />
+              <InputField id="st-ss-accent" label={t("Glow")} type="color" value="#6366f1" />
+              <InputField id="st-ss-secondary" label={t("Timer")} type="color" value="#22d3ee" />
             </div>
           </div>
 
           <div class="btn-row">
             <button type="submit" class="btn btn-primary" id="st-export">
-              <Icon name="download" size={16} /><span>Export .streamerz</span>
+              <Icon name="download" size={16} /><span>{t("Export .streamerz")}</span>
             </button>
             <button type="button" class="btn" id="st-save-cloud" hidden>
-              <Icon name="save" size={16} /><span>Save</span>
+              <Icon name="save" size={16} /><span>{t("Save")}</span>
             </button>
             <button
               type="button"
@@ -168,27 +172,27 @@ import Icon from "../components/Icon.astro";
               command="show-modal"
               commandfor="publish-dialog"
             >
-              <Icon name="upload" size={16} /><span>Publish</span>
+              <Icon name="upload" size={16} /><span>{t("Publish")}</span>
             </button>
-            <button type="button" class="icon-btn" id="st-reset" aria-label="Reset template" title="Reset">
+            <button type="button" class="icon-btn" id="st-reset" aria-label={t("Reset template")} title={t("Reset")}>
               <Icon name="rotate-ccw" size={16} />
             </button>
           </div>
-          <p role="status" id="studio-status" class="field-hint">Saved locally.</p>
+          <p role="status" id="studio-status" class="field-hint">{t("Saved locally.")}</p>
         </form>
 
         <div class="stack-md studio-library">
           <div class="liquid-card stack-md" id="cloud-library-card" hidden>
             <div class="showcase-chrome">
-              <span class="section-title-row"><Icon name="cloud" size={16} /><strong>Cloud library</strong></span>
-              <span class="badge badge-ok" id="cloud-user-badge">Signed in</span>
+              <span class="section-title-row"><Icon name="cloud" size={16} /><strong>{t("Cloud library")}</strong></span>
+              <span class="badge badge-ok" id="cloud-user-badge">{t("Signed in")}</span>
             </div>
             <div id="cloud-designs-list" class="item-list"></div>
           </div>
 
           <div class="status-banner liquid-pill" id="studio-signin-callout" hidden>
-            <span class="section-title-row"><Icon name="share-2" size={16} /><span>Sign in to save, share privately, or publish.</span></span>
-            <a class="btn btn-primary" href="/account/">Account</a>
+            <span class="section-title-row"><Icon name="share-2" size={16} /><span>{t("Sign in to save, share privately, or publish.")}</span></span>
+            <a class="btn btn-primary" href="/account/">{t("Account")}</a>
           </div>
         </div>
       </div>
@@ -201,48 +205,49 @@ import Icon from "../components/Icon.astro";
     </div>
   </Dialog>
 
-  <Dialog id="publish-dialog" titleId="publish-title" title="Publish to Marketplace">
+  <Dialog id="publish-dialog" titleId="publish-title" title={t("Publish to Marketplace")}>
     <form id="publish-form">
       <div class="modal-body">
         <div class="field-row">
-          <InputField id="pub-slug" label="Slug" type="text" required pattern="[a-z0-9][a-z0-9\-]{2,63}" placeholder="my-glass-clock" />
+          <InputField id="pub-slug" label={t("Slug")} type="text" required pattern="[a-z0-9][a-z0-9\-]{2,63}" placeholder="my-glass-clock" />
           <div class="field">
-            <label for="pub-category">Category</label>
+            <label for="pub-category">{t("Category")}</label>
             <select id="pub-category">
-              <option value="clocks">Clocks</option>
-              <option value="goals">Goals</option>
-              <option value="music">Music</option>
-              <option value="screens">Screens</option>
-              <option value="alerts">Alerts</option>
+              <option value="clocks">{t("Clocks")}</option>
+              <option value="goals">{t("Goals")}</option>
+              <option value="music">{t("Music")}</option>
+              <option value="screens">{t("Screens")}</option>
+              <option value="alerts">{t("Alerts")}</option>
             </select>
           </div>
         </div>
         <div class="field">
-          <label for="pub-summary">Summary</label>
-          <textarea id="pub-summary" required minlength="10" maxlength="240" placeholder="Short description of this overlay."></textarea>
+          <label for="pub-summary">{t("Summary")}</label>
+          <textarea id="pub-summary" required minlength="10" maxlength="240" placeholder={t("Short description of this overlay.")}></textarea>
         </div>
         <div class="field-row">
-          <InputField id="pub-price" label="Price (0 = Free)" type="number" min="0" max="2500" step="1" value="0" />
+          <InputField id="pub-price" label={t("Price (0 = Free)")} type="number" min="0" max="2500" step="1" value="0" />
           <div class="field">
-            <label for="pub-currency">Currency</label>
+            <label for="pub-currency">{t("Currency")}</label>
             <select id="pub-currency">
               <option value="USD">USD</option>
               <option value="BRL">BRL</option>
             </select>
           </div>
         </div>
-        <p class="field-hint" id="pub-fee-note">Free pack: instant claim and download.</p>
+        <p class="field-hint" id="pub-fee-note">{t("Free pack: instant claim and download.")}</p>
         <p role="status" id="pub-status" class="field-hint"></p>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" command="close" commandfor="publish-dialog">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="pub-submit">Publish</button>
+        <button type="button" class="btn btn-ghost" command="close" commandfor="publish-dialog">{t("Cancel")}</button>
+        <button type="submit" class="btn btn-primary" id="pub-submit">{t("Publish")}</button>
       </div>
     </form>
   </Dialog>
 </Page>
 
 <script>
+  import { translator } from "../lib/i18n.js";
   import {
     TEMPLATE_DEFAULTS,
     buildManifest,
@@ -254,6 +259,8 @@ import Icon from "../components/Icon.astro";
   import { apiJson, downloadOverlayZip, getCurrentSession } from "../lib/client-api.js";
   import { iconButton, listRow } from "../lib/dom.js";
 
+  const locale = document.documentElement.lang;
+  const t = translator(locale);
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const input = (id: string) => document.getElementById(id) as HTMLInputElement;
   const select = (id: string) => document.getElementById(id) as HTMLSelectElement;
@@ -346,20 +353,20 @@ import Icon from "../components/Icon.astro";
       const cur = Math.max(0, Number(c.current) || 0);
       const target = Math.max(1, Number(c.target) || 100);
       const pct = Math.min(100, Math.round((cur / target) * 100));
-      el("pv-goal-title").textContent = c.label || "Stream goal";
+      el("pv-goal-title").textContent = c.label || t("Stream goal");
       el("pv-goal-count").textContent =
         `${cur} / ${target}${c.unit ? " " + c.unit : ""}${c.showPercent ? ` (${pct}%)` : ""}`;
       el("pv-goal-fill").style.inlineSize = pct + "%";
     } else if (draft.template_kind === "now-playing") {
       el("pv-song").style.setProperty("--pv-accent", c.accent);
-      el("pv-song-track").textContent = c.sampleTrack || "Nothing playing";
-      el("pv-song-artist").textContent = c.sampleArtist || "Local Spotify";
+      el("pv-song-track").textContent = c.sampleTrack || t("Nothing playing");
+      el("pv-song-artist").textContent = c.sampleArtist || t("Local Spotify");
       el("pv-song-bar").hidden = !c.showProgress;
     } else if (draft.template_kind === "starting-soon") {
       const box = el("pv-starting");
       box.style.setProperty("--pv-accent", c.accent);
       box.style.setProperty("--pv-secondary", c.secondary);
-      el("pv-ss-headline").textContent = c.headline || "Stream starts shortly";
+      el("pv-ss-headline").textContent = c.headline || t("Stream starts shortly");
       el("pv-ss-subtext").textContent = c.subtext || "";
       const mins = Math.max(1, Math.min(120, Number(c.minutes) || 5));
       el("pv-ss-timer").textContent = String(mins).padStart(2, "0") + ":00";
@@ -418,7 +425,7 @@ import Icon from "../components/Icon.astro";
       if (nextKind === draft.template_kind) return;
       draft = readStudioDraft(nextKind) ?? createDraft(nextKind);
       populateForm();
-      status.textContent = "Loaded " + tab.textContent?.trim() + ".";
+      status.textContent = t("Loaded {name}.", { name: tab.textContent?.trim() });
     });
   }
 
@@ -438,16 +445,16 @@ import Icon from "../components/Icon.astro";
     e.preventDefault();
     try {
       downloadOverlayZip(draft);
-      status.textContent = "Exported .streamerz.";
+      status.textContent = t("Exported .streamerz.");
     } catch {
-      status.textContent = "Export failed.";
+      status.textContent = t("Export failed.");
     }
   });
 
   el("st-reset").addEventListener("click", () => {
     draft = createDraft(draft.template_kind);
     populateForm();
-    status.textContent = "Reset to defaults.";
+    status.textContent = t("Reset to defaults.");
   });
 
   setInterval(() => {
@@ -463,12 +470,12 @@ import Icon from "../components/Icon.astro";
       if (!designs.length) {
         const empty = document.createElement("p");
         empty.className = "muted";
-        empty.textContent = "No saved overlays yet.";
+        empty.textContent = t("No saved overlays yet.");
         list.appendChild(empty);
         return;
       }
       for (const item of designs) {
-        const loadBtn = iconButton("wand", "Load " + item.title, "Load");
+        const loadBtn = iconButton("wand", t("Load {name}", { name: item.title }), t("Load"));
         loadBtn.onclick = () => {
           draft = {
             id: item.owned ? item.id : crypto.randomUUID(),
@@ -477,9 +484,9 @@ import Icon from "../components/Icon.astro";
             config: normalizeConfig(item.template_kind, item.config),
           };
           populateForm();
-          status.textContent = `Loaded "${item.title}".`;
+          status.textContent = t('Loaded "{name}".', { name: item.title });
         };
-        const dlBtn = iconButton("download", "Download " + item.title, "Download");
+        const dlBtn = iconButton("download", t("Download {name}", { name: item.title }), t("Download"));
         dlBtn.onclick = () => downloadOverlayZip(item);
 
         list.append(listRow(item.title, `${item.template_kind} | ${item.owned ? "Owned" : "Shared"}`, loadBtn, dlBtn));
@@ -497,10 +504,10 @@ import Icon from "../components/Icon.astro";
         token: activeSession.access_token,
         body: { template_kind: draft.template_kind, title: draft.title, config: draft.config },
       });
-      status.textContent = "Saved to account.";
+      status.textContent = t("Saved to account.");
       await loadCloudLibrary();
     } catch {
-      status.textContent = "Save failed.";
+      status.textContent = t("Save failed.");
     } finally {
       btn.disabled = false;
     }
@@ -511,8 +518,8 @@ import Icon from "../components/Icon.astro";
     const sym = select("pub-currency").value === "BRL" ? "R$" : "$";
     el("pub-fee-note").textContent =
       dollars <= 0
-        ? "Free pack: instant claim and download."
-        : `90/10 split: ${sym}${(dollars * 0.9).toFixed(2)} creator, ${sym}${(dollars * 0.1).toFixed(2)} platform fee.`;
+        ? t("Free pack: instant claim and download.")
+        : t("90/10 split: {creator} creator, {fee} platform fee.", { creator: sym + (dollars * 0.9).toFixed(2), fee: sym + (dollars * 0.1).toFixed(2) });
   };
   input("pub-price").addEventListener("input", updateFeeNote);
   select("pub-currency").addEventListener("change", updateFeeNote);
@@ -549,10 +556,10 @@ import Icon from "../components/Icon.astro";
           version: "1.0.0",
         },
       });
-      pubStatus.textContent = "Published to Marketplace.";
+      pubStatus.textContent = t("Published to Marketplace.");
       setTimeout(() => (el("publish-dialog") as HTMLDialogElement).close(), 700);
     } catch {
-      pubStatus.textContent = "Could not publish (check slug or summary).";
+      pubStatus.textContent = t("Could not publish (check slug or summary).");
     } finally {
       btn.disabled = false;
     }
@@ -567,7 +574,7 @@ import Icon from "../components/Icon.astro";
     el("st-save-cloud").hidden = false;
     el("st-publish-open").hidden = false;
     el("cloud-library-card").hidden = false;
-    el("cloud-user-badge").textContent = session.user?.email || "Signed in";
+    el("cloud-user-badge").textContent = session.user?.email || t("Signed in");
     loadCloudLibrary();
   });
 </script>

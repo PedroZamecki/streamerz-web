@@ -1,0 +1,61 @@
+// Language menu. The site follows the browser's languages until a visitor picks one; the pick is a
+// cookie so the Worker (or `npm run dev`) serves that language at the same URL.
+(() => {
+  const name = "streamerz-language";
+  const supported = ["en", "pt-BR"];
+  const root = document.documentElement;
+
+  function savedChoice() {
+    const value = new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(document.cookie)?.[1];
+    return supported.includes(value) ? value : "browser";
+  }
+
+  function browserLocale() {
+    for (const language of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+      const base = String(language).toLowerCase().split("-")[0];
+      if (base === "pt") return "pt-BR";
+      if (base === "en") return "en";
+    }
+    return "en";
+  }
+
+  const localeFor = (choice) => choice === "browser" ? browserLocale() : choice;
+
+  function store(choice) {
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = choice === "browser"
+      ? `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure}`
+      : `${name}=${choice}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+  }
+
+  // A page restored from the back/forward cache may be in a language chosen since.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && localeFor(savedChoice()) !== root.lang) location.reload();
+  });
+
+  const trigger = document.getElementById("language-trigger");
+  const menu = document.getElementById("language-menu");
+  if (!trigger || typeof menu?.hidePopover !== "function") return;
+
+  const buttons = [...menu.querySelectorAll("[data-language-choice]")];
+  function mark(choice) {
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button.dataset.languageChoice === choice));
+    }
+  }
+
+  mark(savedChoice());
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const choice = button.dataset.languageChoice;
+      store(choice);
+      mark(savedChoice());
+      menu.hidePopover();
+      if (localeFor(choice) !== root.lang) location.reload();
+    });
+  }
+  document.addEventListener("focusin", ({ target }) => {
+    if (target !== trigger && !menu.contains(target) && menu.matches(":popover-open")) menu.hidePopover();
+  });
+  trigger.disabled = false;
+})();

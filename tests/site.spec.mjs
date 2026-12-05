@@ -123,9 +123,7 @@ for (const width of [375, 1280]) {
     await expect(system).toHaveCSS("color", selectedStyle.color);
     await expect(system).toHaveCSS("background-color", selectedStyle.backgroundColor);
 
-    const neighbor = width === 375
-      ? page.getByRole("button", { name: "Navigation menu" })
-      : page.getByRole("link", { name: "Install", exact: true });
+    const neighbor = page.getByRole("link", { name: "Account", exact: true });
     const ring = await trigger.evaluate((button) => {
       const { outlineWidth, outlineOffset } = getComputedStyle(button);
       return parseFloat(outlineWidth) + parseFloat(outlineOffset);
@@ -246,8 +244,17 @@ for (const width of [375, 1280]) {
     );
     await page.getByRole("link", { name: "Try a clock overlay" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add a clock overlay");
-    await page.goto("/guides/automation/");
+    await page.goto("/guides/");
+    await page.getByRole("link", { name: /^Build an automation/ }).click();
+    await expect(page).toHaveURL(/\/guides\/automation\/$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Build an automation");
+    await expect(page.getByRole("link", { name: "Edit on GitHub" })).toHaveAttribute(
+      "href", /^https:\/\/github\.com\/PedroZamecki\/streamerz\/blob\/v\d+\.\d+\.\d+\/docs\/AUTOMATION\.md$/);
+    await page.goto("/guides/reference/");
+    await page.getByRole("link", { name: "Twitch / Chat" }).first().click();
+    await expect(page).toHaveURL(/\/guides\/reference\/(triggers|subactions)\/twitch-chat\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Twitch / Chat");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     // Closed account page hides sign-in controls cleanly
     await page.goto("/pilot/");
@@ -255,6 +262,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole("button", { name: "Send code" })).toBeHidden();
 
     // Legal & discovery endpoints
+    expect((await request.get("/dev/")).status()).toBe(404);
     await page.goto("/terms/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms of use");
     const sitemap = await request.get("/sitemap.xml");
@@ -265,9 +273,7 @@ for (const width of [375, 1280]) {
     expect(await robots.text()).toContain("Sitemap:");
 
     expect((await request.get("/healthz")).status()).toBe(200);
-    const markdown = await request.get("/guides/automation.md");
-    expect(markdown.headers()["content-type"]).toContain("text/markdown");
-    expect(await markdown.text()).toContain("# Build an automation");
+    expect(await sitemap.text()).toContain("/guides/reference/");
     const missing = await request.get("/missing-page");
     expect(missing.status()).toBe(404);
     expect(await missing.text()).toContain("Page not found");
@@ -487,34 +493,109 @@ test("Google sign-in starts PKCE with the configured callback", async ({ page, b
 });
 
 for (const width of [375, 1280]) {
-  test(`release labels and Brazilian Portuguese routes at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
+  test(`release labels and Brazilian Portuguese at the same URLs at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({
+      locale: "pt-BR",
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      viewport: { width, height: 900 },
+    });
+    const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
     await page.route("**/api/releases/latest", (route) => route.fulfill({ json: { tag: "v1.12.3" } }));
+    // Newer English docs exist upstream; the Portuguese page keeps its untranslated note.
+    await page.route("https://raw.githubusercontent.com/**", (route) => route.fulfill({ body: "# Live\n" }));
+    const path = () => new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash;
 
+    // The browser's language picks Portuguese with no prefix in the URL.
     await page.goto("/");
+    expect(path()).toBe("/");
     await expect(page.locator("main [data-release-version]")).toContainText("v1.12.3");
-    await page.getByRole("link", { name: "Português (Brasil)" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Automatize suas transmissões no computador");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://streamerz.app/pt-br/");
-    await expect(page.locator('link[hreflang="en"][rel="alternate"]')).toHaveAttribute("href", "https://streamerz.app/");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://streamerz.app/");
+    await expect(page.locator("link[hreflang]")).toHaveCount(0);
 
-    await page.goto("/pt-br/guides/install/");
+    await expect(page.locator("#theme-trigger .theme-glyph-system")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const account = page.getByRole("link", { name: "Conta", exact: true });
+    await expect(account).toHaveAttribute("href", "/account/");
+    expect((await account.boundingBox()).x).toBeGreaterThan((await page.getByRole("button", { name: "Idioma" }).boundingBox()).x);
+    if (width === 1280) {
+      const install = page.locator("header").getByRole("link", { name: "Instalar" });
+      await expect(install).toHaveClass(/btn-primary/);
+      expect((await install.boundingBox()).x).toBeGreaterThan((await account.boundingBox()).x);
+    }
+
+    await page.locator("footer").getByRole("link", { name: "Marketplace" }).click();
+    expect(path()).toBe("/marketplace/");
+    await expect(page.getByRole("heading", { name: "Caixa de alertas" })).toBeVisible();
+    await page.getByRole("link", { name: "Criar no Estúdio" }).first().click();
+    expect(new URL(page.url()).pathname).toBe("/studio/");
+    await expect(page.getByRole("button", { name: "Exportar .streamerz" })).toBeVisible();
+
+    await page.goto("/guides/install/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Instalar o Streamerz v1.12.3");
     await expect(page.getByRole("link", { name: "AppImage para Linux" })).toHaveAttribute("href", /\/releases\/latest\/download\//);
+    await page.goto("/guides/automation/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Criar uma automação");
+    await page.goto("/guides/chat/");
+    await expect(page.getByText("Este guia ainda não foi traduzido.")).toBeVisible();
 
-    await page.goto("/pt-br/account/");
+    await page.goto("/account/");
     await expect(page.locator("#notice")).toContainText("A entrada em contas está indisponível");
     await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole("link", { name: "English" }).click();
-    await expect(page).toHaveURL(/\/account\/$/);
+
+    // The language menu overrides the browser and keeps the URL.
+    await page.getByRole("button", { name: "Idioma" }).click();
+    await expect(page.getByRole("button", { name: "Navegador" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "English" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(path()).toBe("/account/");
+    await page.goto("/guides/install/?from=account#flatpak-cmd");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.getByRole("button", { name: "Language" }).click();
+    await expect(page.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Browser" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+    expect(path()).toBe("/guides/install/?from=account#flatpak-cmd");
+
+    // Old /pt-br/ links choose Portuguese and drop the prefix.
+    await page.goto("/pt-br/terms/");
+    expect(path()).toBe("/terms/");
+    await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+    expect((await context.cookies()).find((cookie) => cookie.name === "streamerz-language")?.value).toBe("pt-BR");
     expect(errors).toEqual([]);
+    await context.close();
   });
 }
+
+test("a guide refreshes from GitHub when a newer release is out", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/releases/latest", (route) => route.fulfill({ json: { tag: "v9.9.9" } }));
+  await page.route("https://raw.githubusercontent.com/**", (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/v9.9.9/docs/AUTOMATION.md")) {
+      return route.fulfill({
+        contentType: "text/plain",
+        body: "# Live automation\n\nSee [chat](CHAT.md) and [the code](../src/main.rs).\n\n<script>alert(1)</script>\n",
+      });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("/guides/automation/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Live automation");
+  await expect(page.locator("[data-guide-version]")).toContainText("v9.9.9");
+  await expect(page.getByRole("link", { name: "chat", exact: true })).toHaveAttribute("href", "/guides/chat/");
+  await expect(page.getByRole("link", { name: "the code" })).toHaveAttribute(
+    "href", "https://github.com/PedroZamecki/streamerz/blob/v9.9.9/src/main.rs");
+  await expect(page.locator("[data-guide-body] script")).toHaveCount(0);
+  await expect(page.locator("[data-guide-body]")).toContainText("<script>alert(1)</script>");
+  expect(errors).toEqual([]);
+});

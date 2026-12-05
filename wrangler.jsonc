@@ -21,7 +21,18 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/healthz", "/api/*", "/account", "/account/"],
+    "run_worker_first": [
+      "/*",
+      "!/_astro/*",
+      "!/images/*",
+      "!/licenses/*",
+      "!/packs/*",
+      "!/ui.js",
+      "!/theme.js",
+      "!/language.js",
+      "!/robots.txt",
+      "!/sitemap.xml"
+    ],
     "not_found_handling": "404-page"
   }
 }

@@ -23,6 +23,8 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 - `src/components/GlassFilter.astro`: GPU SVG optical displacement filters (`#liquid-glass-lens`, `#liquid-glass-pill`) with automatic frosted/solid CSS fallbacks.
 - `src/styles/site.css`: Shared layered CSS. Home, Studio, and Marketplace import their own route styles.
 - `src/pages/`: `index.astro`, `studio.astro`, `marketplace.astro`, `account.astro`, `pilot.astro`, `guides/`, `privacy.astro`, `terms.astro`, `sitemap.xml.ts`, `robots.txt.ts`, `404.astro`.
+- `src/lib/locale.js`: language negotiation shared by `servePage()` in the Worker and `dev/language-plugin.mjs`. URLs never carry the language; translated builds live under `src/pages/pt-br/`.
+- `src/lib/guides.js`, `guide-source.js`, `markdown.js`, `guide-live.js`: guides rendered from the desktop repository's Markdown at build time and refreshed in the browser on a newer release. Translations kept here go in `src/guides/` (`docs/NAME.pt-BR.md`).
 - `service/worker.mjs`: Pure, edge-compatible Cloudflare Worker API (`redirect: "manual"` + 3xx rejection). Zero mock auth or local dev backdoors.
 - `supabase/`: Official Supabase CLI config (`config.toml`), timestamped migrations (`migrations/`), local dev seed (`seed.sql`), and real PostgreSQL 17 pgTAP tests (`tests/rls_and_rpc.sql`).
 - `dev/`: `dev.mjs`, `api-server.mjs`, `start-local.mjs`, `supabase-env.mjs`, `supabase-check.mjs`, `check.mjs`.

@@ -1,29 +1,45 @@
 ---
+import { localeFor, translator } from "../lib/i18n.js";
 import Page from "../layouts/Page.astro";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+
 ---
 
-<Page title="Privacy" description="How Streamerz Web handles data, backups, and accounts.">
+<Page title={t("Privacy")} description={t("How Streamerz Web handles data, backups, and accounts.")}>
   <article class="prose">
-    <h1>Privacy</h1>
-    <h2>Public site &amp; Studio</h2>
+    <h1>{t("Privacy")}</h1>
+    <h2>{t("Public site & Studio")}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        Os guias, o catálogo de 24 pacotes e a exportação de overlays funcionam sem conta e sem cookies de rastreamento. Rascunhos criados sem login ficam apenas no seu navegador.
+      </> : <>
       Guides, the 24-pack catalog, and Overlay Studio exports require no account and set zero
       tracking cookies. Signed-out Studio drafts stay in your browser only.
+      </>}
     </p>
-    <h2>Optional accounts</h2>
+    <h2>{t("Optional accounts")}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        Quando o acesso está aberto, você pode entrar com um código por e-mail ou com o Google. A conta armazena perfil, overlays salvos, anúncios, permissões, backups de até 100 KB, estado dos canais e dispositivos vinculados. Quando disponível, a página da conta carrega a foto de perfil diretamente do Google.
+      </> : <>
       When account sign-in is open, you can sign in with an email code or Google. Your account
       stores your profile, saved overlays, listings, access grants, backups up to 100 KB, channel
       status, and paired devices. If available, your account page loads your Google profile picture
       from Google.
+      </>}
     </p>
-    <h2>Secrets, rights &amp; deletion</h2>
+    <h2>{t("Secrets, rights & deletion")}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        Backups na nuvem rejeitam tokens OAuth, tokens de atualização, senhas, JWTs e cookies. A LGPD e o GDPR permitem solicitar acesso, exportação ou exclusão dos dados da conta. A exclusão da conta inclui todos os registros de sua propriedade. Quando o cadastro estiver aberto, consulte o contato na página da <a href="/account/">{t("Account")}</a> e leia os <a href="/terms/">{t("Terms")}</a>.
+      </> : <>
       Cloud backup uploads reject OAuth tokens, refresh tokens, passwords, JWTs, and cookies.
       Under LGPD and GDPR, you may request access, export, or deletion of your account data at any
       time; deleting your account cascades every record you own. Check the{" "}
-      <a href="/account/">Account</a> page for the operator contact when enrollment is active, and
-      review our <a href="/terms/">Terms</a>.
+      <a href="/account/">{t("Account")}</a> page for the operator contact when enrollment is active, and
+      review our <a href="/terms/">{t("Terms")}</a>.
+      </>}
     </p>
   </article>
 </Page>

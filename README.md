@@ -18,6 +18,7 @@ npm run dev        # Worker API (:18787) + Astro HMR (:4321) wired to local Supa
 
 When local Supabase is running:
 - **App:** `http://127.0.0.1:4321`
+- **Developer accounts:** `http://127.0.0.1:4321/dev/` lets you pick a seeded local account and sign in with a Mailpit code.
 - **Mailpit inbox (real OTP codes):** `http://127.0.0.1:54324` (seeded emails: `alice@streamerz.local`, `bob@streamerz.local`, `studio@streamerz.local`)
 - **Supabase Studio:** `http://127.0.0.1:54323`
 
@@ -41,7 +42,6 @@ Without Docker running, `npm run dev` still works cleanly in static-only mode (`
 2. In **Authentication → URL Configuration**, set **Site URL** to `https://streamerz.app`. Add these exact redirect URLs:
    - `https://streamerz.app/account/`
    - `https://streamerz.app/pilot/`
-   - `https://streamerz.app/pt-br/account/`
 
    Give a staging project its own URLs. Avoid wildcard redirects for Worker previews. If the previous Worker host still serves sign-in pages, keep its existing exact redirects during the migration.
 3. For invite-only access, turn off **Allow new users to sign up** in Supabase and leave `PILOT_OPEN_SIGNUPS=false` on the Worker. Supabase enforces registration policy. The Worker flag controls the email sign-in form. Install the hosted email code templates from [supabase/templates](supabase/templates/) in **Authentication → Email Templates**. The local `supabase/config.toml` is for development.
@@ -71,7 +71,9 @@ Google profile pictures appear on the user's own account page when available. St
 
 `streamerz.app` is the canonical site. Keep the legacy Worker host serving API calls and pack files while desktop v1.11.0 is in use. Update the default cloud origin in the desktop repository before retiring the legacy host.
 
-Installer links and version labels follow GitHub's latest stable release without a web redeploy. If GitHub is unavailable, the installer links remain available. Screenshots and automation references are pinned to their documented desktop version. Brazilian Portuguese is available on the homepage, install guide and account hub.
+Installer links and version labels follow GitHub's latest stable release without a web redeploy. If GitHub is unavailable, the installer links remain available. Screenshots and automation references are pinned to their documented desktop version. Every page has one URL in every language. The Worker serves the visitor's language from the `streamerz-language` cookie (set by the header's language menu) or else the browser's `Accept-Language`; `npm run dev` does the same through `dev/language-plugin.mjs`. Translated pages are built under `/pt-br/`, and an old `/pt-br/` link picks Portuguese and redirects to the plain URL. The theme follows the browser color scheme until the theme menu overrides it.
+
+Guides come from the desktop repository's Markdown (`src/lib/guides.js` lists them). The build downloads the latest release's docs once (cached in `node_modules/.cache/streamerz-docs`; set `STREAMERZ_DOCS_DIR=../streamerz` to use a local checkout), publishes every listed doc and each trigger and sub-action reference page under `/guides/`, and uses `NAME.pt-BR.md` when the release has it (or a translation kept in `src/guides/`). In the browser, a guide fetches the same file from GitHub when a newer release is out.
 
 ### Streamerz desktop pilot
 

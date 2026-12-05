@@ -1,6 +1,7 @@
 ---
 import { siteOrigin } from "../lib/site.js";
-import { localeFor, localizedPath, localizedRoutes, translator } from "../lib/i18n.js";
+import { localeFor, translator } from "../lib/i18n.js";
+import { splitLocalePath } from "../lib/locale.js";
 import "../styles/site.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import Icon from "../components/Icon.astro";
@@ -12,26 +13,27 @@ const { title, description, noindex = false } = Astro.props;
 const current = Astro.url.pathname;
 const locale = localeFor(current);
 const t = translator(locale);
-const englishPath = locale === "pt-BR" ? current.slice("/pt-br".length) : current;
-const hasAlternate = localizedRoutes.includes(englishPath);
-const alternateLocale = locale === "en" ? "pt-BR" : "en";
-const link = (path: string) => localizedPath(path, locale);
-const languageHref = localizedPath(hasAlternate ? englishPath : "/", alternateLocale);
-const languageName = locale === "en" ? "Português (Brasil)" : "English";
-const canonical = new URL(current, siteOrigin).href;
+// Every language is served at the same URL, so links and the canonical never carry /pt-br/.
+const englishPath = splitLocalePath(current).path;
+const canonical = new URL(englishPath, siteOrigin).href;
 const ogImage = new URL("/images/og-card.png", siteOrigin).href;
 const pageTitle = title === "Streamerz" ? "Streamerz" : `${title} | Streamerz`;
 const navLinks = [
   ["/studio/", "Studio", "palette"],
   ["/marketplace/", "Marketplace", "store"],
   ["/guides/", "Guides", "book-open"],
-  ["/account/", "Account", "user"],
 ] as const;
 
 const themeChoices = [
-  ["system", "System", "monitor"],
+  ["system", "System", "sun-moon"],
   ["light", "Light", "sun"],
   ["dark", "Dark", "moon"],
+] as const;
+
+const languageChoices = [
+  ["browser", t("Browser"), undefined],
+  ["en", "English", "en"],
+  ["pt-BR", "Português (Brasil)", "pt-BR"],
 ] as const;
 
 const isCurrent = (url: string) =>
@@ -48,13 +50,6 @@ const isCurrent = (url: string) =>
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
-    {hasAlternate && (
-      <>
-        <link rel="alternate" hreflang="en" href={new URL(englishPath, siteOrigin).href} />
-        <link rel="alternate" hreflang="pt-BR" href={new URL(localizedPath(englishPath, "pt-BR"), siteOrigin).href} />
-        <link rel="alternate" hreflang="x-default" href={new URL(englishPath, siteOrigin).href} />
-      </>
-    )}
     <meta property="og:locale" content={locale === "en" ? "en_US" : "pt_BR"} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Streamerz" />
@@ -76,6 +71,7 @@ const isCurrent = (url: string) =>
     <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
     <link rel="expect" href="#main" blocking="render" />
     <script is:inline src="/theme.js" blocking="render"></script>
+    <script defer src="/language.js"></script>
     <script defer src="/ui.js"></script>
     <title>{pageTitle}</title>
     <slot name="head" />
@@ -87,7 +83,7 @@ const isCurrent = (url: string) =>
 
     <header class="site-header liquid-bar">
       <div class="container header-shell">
-        <a class="brand" href={link("/")}>
+        <a class="brand" href="/" aria-label="Streamerz">
           <img class="brand-logo logo-dark" src="/images/streamerz.svg" alt="" width="24" height="24" />
           <img class="brand-logo logo-light" src="/images/streamerz-light.svg" alt="" width="24" height="24" />
           <span>Streamerz</span>
@@ -96,7 +92,7 @@ const isCurrent = (url: string) =>
         <nav class="primary-nav" aria-label={t("Main")}>
           {
             navLinks.map(([url, label]) => (
-              <a href={link(url)} aria-current={isCurrent(url) ? "page" : undefined}>
+              <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
                 <span>{t(label)}</span>
               </a>
             ))
@@ -109,13 +105,31 @@ const isCurrent = (url: string) =>
             href={repo}
             aria-label={t("Source code on GitHub")}
           >
-            <span class="github-mark" aria-hidden="true"></span>
+            <Icon name="github" size={16} />
           </a>
 
-          <a class="icon-btn" href={languageHref} hreflang={alternateLocale} aria-label={languageName}
-            title={languageName} data-language-link={hasAlternate && englishPath === "/account/" ? "" : undefined}>
-            <Icon name="languages" size={17} />
-          </a>
+          <button
+            type="button"
+            class="icon-btn"
+            id="language-trigger"
+            disabled
+            popovertarget="language-menu"
+            aria-label={t("Language")}
+            title={t("Language")}
+          >
+            <Icon name="languages" size={18} />
+          </button>
+
+          <div id="language-menu" popover class="liquid-popover theme-popover language-popover" role="group" aria-label={t("Language")}>
+            {languageChoices.map(([value, label, lang]) => (
+              <button type="button" lang={lang} aria-pressed={value === "browser" ? "true" : "false"} data-language-choice={value}>
+                {value === "browser"
+                  ? <Icon name="globe" size={15} />
+                  : <span class="language-code" aria-hidden="true">{value.slice(0, 2).toUpperCase()}</span>}
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
 
           <button
             type="button"
@@ -139,7 +153,12 @@ const isCurrent = (url: string) =>
             ))}
           </div>
 
-          <DownloadLink class="btn desktop-only" label={t("Install")} />
+          <a class="icon-btn account-link" href="/account/" aria-label={t("Account")}
+            title={t("Account")} aria-current={isCurrent("/account/") ? "page" : undefined}>
+            <Icon name="user-round" size={18} />
+          </a>
+
+          <DownloadLink class="btn btn-primary desktop-only" label={t("Install")} />
 
           <button
             type="button"
@@ -151,20 +170,20 @@ const isCurrent = (url: string) =>
           </button>
 
           <nav id="mobile-nav" popover class="liquid-popover mobile-popover" aria-label={t("Mobile navigation")}>
-            <a href={link("/")} aria-current={englishPath === "/" ? "page" : undefined}>
+            <a href="/" aria-current={englishPath === "/" ? "page" : undefined}>
               <Icon name="home" size={16} />
               <span>{t("Home")}</span>
             </a>
             {
               navLinks.map(([url, label, icon]) => (
-                <a href={link(url)} aria-current={isCurrent(url) ? "page" : undefined}>
+                <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
                   <Icon name={icon} size={16} />
                   <span>{t(label)}</span>
                 </a>
               ))
             }
-            <a href={repo}><span class="github-mark" aria-hidden="true"></span><span>GitHub</span></a>
-            <DownloadLink class="btn" label={t("Install")} />
+            <a href={repo}><Icon name="github" size={16} /><span>GitHub</span></a>
+            <DownloadLink class="btn btn-primary" label={t("Install")} />
           </nav>
         </div>
       </div>
@@ -176,7 +195,7 @@ const isCurrent = (url: string) =>
 
     <footer class="site-footer">
       <div class="container footer-bar">
-        <a class="brand" href={link("/")}>
+        <a class="brand" href="/">
           <img class="brand-logo logo-dark" src="/images/streamerz.svg" alt="" width="24" height="24" />
           <img class="brand-logo logo-light" src="/images/streamerz-light.svg" alt="" width="24" height="24" />
           <span>Streamerz</span>
@@ -188,7 +207,7 @@ const isCurrent = (url: string) =>
           <a href="/guides/"><Icon name="book-open" size={14} /><span>{t("Guides")}</span></a>
           <a href="/privacy/"><Icon name="shield-check" size={14} /><span>{t("Privacy")}</span></a>
           <a href="/terms/"><Icon name="file-text" size={14} /><span>{t("Terms")}</span></a>
-          <a href={repo}><span class="github-mark" aria-hidden="true"></span><span>GitHub</span></a>
+          <a href={repo}><Icon name="github" size={16} /><span>GitHub</span></a>
         </nav>
       </div>
     </footer>
@@ -196,19 +215,20 @@ const isCurrent = (url: string) =>
 </html>
 
 <style>
-  .github-mark {
-    display: inline-block;
-    inline-size: 1em;
-    block-size: 1em;
-    background-color: currentColor;
-    mask: url("/images/github.svg") center / contain no-repeat;
+  .account-link[aria-current="page"] { color: var(--accent); }
+  .language-popover { --menu-width: 11.5rem; }
+  .language-code {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 15px;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
   }
-
-  .header-actions .github-mark { inline-size: 17px; block-size: 17px; }
   #mobile-nav { max-block-size: min(70dvh, 26rem); overflow-y: auto; }
   #mobile-nav a { min-block-size: var(--control); }
 
-  @media (forced-colors: active) {
-    .github-mark { forced-color-adjust: none; background-color: LinkText; }
+  @media (max-width: 400px) {
+    .header-shell .brand span { display: none; }
   }
 </style>
