@@ -33,6 +33,20 @@ const { heading = "Account" } = Astro.props;
       </p>
     </div>
 
+    <section id="desktop-approval" class="liquid-card stack-md" hidden>
+      <div class="section-title-row"><Icon name="laptop" size={18} /><h2>Connect Streamerz</h2></div>
+      <p id="desktop-approval-account"></p>
+      <p id="desktop-approval-device"></p>
+      <p>Verify this number matches the one in the Streamerz app.</p>
+      <p><strong id="desktop-approval-phrase"></strong></p>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="desktop-approve">
+          <Icon name="check" size={15} /><span>Approve device</span>
+        </button>
+        <button type="button" class="btn btn-ghost" id="desktop-deny">Deny</button>
+      </div>
+    </section>
+
     <!-- Signed-out -->
     <div id="signin" class="card-grid-2" hidden>
       <div class="liquid-card stack-md">
@@ -56,7 +70,7 @@ const { heading = "Account" } = Astro.props;
         </form>
       </div>
 
-      <div class="liquid-card stack-md">
+      <div class="liquid-card stack-md" id="google-signin-card">
         <div class="section-title-row"><Icon name="key-round" size={18} /><h2>Google sign-in</h2></div>
         <p class="muted">Identity only. YouTube live scopes are separate.</p>
         <div class="btn-row">
@@ -171,6 +185,7 @@ const { heading = "Account" } = Astro.props;
       <div class="card-grid-2" data-panel="devices" hidden>
         <div class="liquid-card stack-md">
           <div class="section-title-row"><Icon name="laptop" size={17} /><h2>Pair desktop</h2></div>
+          <p id="desktop-pair-instructions" hidden>Open Streamerz and select Sign in from Accounts.</p>
           <form id="device-form" class="field-grid">
             <InputField id="dv-name" label="Computer name" type="text" required maxlength="60" placeholder="Streaming PC" />
             <div class="field-row">

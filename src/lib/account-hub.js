@@ -18,6 +18,8 @@ const PROVIDER_ICON = {
   spotify: "music",
 };
 
+const ACCOUNT_PAIR_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
 async function start() {
   const { config, auth } = await getAuthClient();
   if (config.contact) {
@@ -31,6 +33,7 @@ async function start() {
   }
 
   const openSignups = Boolean(config.openSignups);
+  el("device-form").hidden = config.desktopEnabled === true;
   const emailLabel = document.querySelector('label[for="email"]');
   if (emailLabel) {
     emailLabel.textContent = openSignups ? "Email" : "Invited email";
@@ -40,6 +43,67 @@ async function start() {
   let generation = 0;
   let interested;
   let codeEmail = "";
+
+  const pairId = new URLSearchParams(location.search).get("pair");
+  const pairing = pairId !== null;
+  const pairPath = config.desktopEnabled && ACCOUNT_PAIR_ID.test(pairId ?? "")
+    ? "/api/v1/desktop/pair/" + pairId
+    : null;
+  const approval = el("desktop-approval");
+  const approveButton = el("desktop-approve");
+  const denyButton = el("desktop-deny");
+  el("google-signin-card").hidden = pairing;
+  el("device-form").hidden = Boolean(config.desktopEnabled);
+  el("desktop-pair-instructions").hidden = !config.desktopEnabled;
+
+  async function showPairing(browserSession) {
+    if (!pairPath) {
+      notice("This device request is unavailable. Start again in Streamerz.");
+      return;
+    }
+    try {
+      const device = await apiJson(pairPath, { token: browserSession.access_token });
+      if (session?.user.id !== browserSession.user.id) return;
+      el("desktop-approval-account").textContent = browserSession.user.email ?? "";
+      el("desktop-approval-device").textContent = `${device.device_name} (${device.platform}, ${device.app_version})`;
+      el("desktop-approval-phrase").textContent = device.verification_phrase;
+      approveButton.disabled = false;
+      denyButton.disabled = false;
+      approval.hidden = false;
+      notice("Connect your Streamerz device.");
+    } catch {
+      if (session?.user.id === browserSession.user.id) {
+        notice("This device request expired or has been used. Start again in Streamerz.");
+      }
+    }
+  }
+
+  async function decidePairing(decision) {
+    if (!pairPath || !session) return;
+    approveButton.disabled = true;
+    denyButton.disabled = true;
+    try {
+      const { callback_url } = await apiJson(pairPath + "/" + decision, {
+        method: "POST",
+        token: session.access_token,
+        body: {},
+      });
+      const loopback = new URL(callback_url);
+      if (loopback.protocol !== "http:" || loopback.hostname !== "127.0.0.1" ||
+          loopback.pathname !== "/callback" || loopback.username || loopback.password) {
+        throw new Error("invalid_callback");
+      }
+      approval.hidden = true;
+      notice(decision === "approve" ? "Returning to Streamerz..." : "Device request denied.");
+      location.replace(loopback.href);
+    } catch {
+      notice("Could not complete the device request. Start again in Streamerz.");
+      approval.hidden = true;
+    }
+  }
+
+  approveButton.onclick = () => decidePairing("approve");
+  denyButton.onclick = () => decidePairing("deny");
 
   const interestBtn = el("interest");
   const hubDialog = el("hub-dialog");
@@ -363,7 +427,9 @@ async function start() {
       if (!devices.length) {
         const p = document.createElement("p");
         p.className = "muted";
-        p.textContent = "No paired devices.";
+        p.textContent = config.desktopEnabled
+          ? "Sign in from the Streamerz desktop app to pair a device."
+          : "No paired devices.";
         list.appendChild(p);
         return;
       }
@@ -564,15 +630,20 @@ async function start() {
         unlList.appendChild(p);
       } else {
         for (const item of unlocked) {
+          const access = item.grant_type === "creator_grant" ? "Creator grant" : "Free claim";
+          if (item.template_kind === "pack") {
+            unlList.append(listRow(item.title, `v${item.version} | ${access} | Open My packs in Streamerz.`));
+            continue;
+          }
           const dl = iconButton("download", "Download " + item.title, "Download .streamerz");
           dl.onclick = () =>
             downloadOverlayZip({
               id: item.id,
-              template_kind: item.template_kind === "pack" ? "clock" : item.template_kind,
+              template_kind: item.template_kind,
               title: item.title,
               config: item.config || {},
             });
-          unlList.append(listRow(item.title, `v${item.version} | ${item.grant_type === "creator_grant" ? "Creator grant" : "Free claim"}`, dl));
+          unlList.append(listRow(item.title, `v${item.version} | ${access}`, dl));
         }
       }
     } catch {}
@@ -603,9 +674,10 @@ async function start() {
     const sameAccount = session && session.user.id === next?.user.id;
     session = next;
     el("signin").hidden = Boolean(next);
-    el("account").hidden = !next;
+    el("account").hidden = !next || pairing;
     el("signout").hidden = !next;
     if (sameAccount) return;
+    approval.hidden = true;
     generation++;
     el("identity").textContent = next?.user.email ?? "";
     el("user-id-display").textContent = next?.user.id ?? "";
@@ -614,9 +686,10 @@ async function start() {
       el("code").value = "";
       el("code-form").hidden = true;
       interested = undefined;
-      refreshAll();
+      if (pairing) showPairing(next);
+      else refreshAll();
     } else {
-      notice("Sign in with email or Google.");
+      notice(pairing ? "Sign in with an email code to connect Streamerz." : "Sign in with email or Google.");
     }
   });
 
@@ -654,7 +727,7 @@ async function start() {
       codeEmail = email;
       el("code-form").hidden = false;
       el("code").focus();
-      notice("Check your email for a sign-in link or verification code.");
+      notice(pairing ? "Enter the verification code from your email here." : "Check your email for a sign-in link or verification code.");
     }
   };
 

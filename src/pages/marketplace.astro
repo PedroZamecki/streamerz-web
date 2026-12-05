@@ -192,7 +192,7 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
     const doDownload = () => {
       downloadOverlayZip({
         id: item.id,
-        template_kind: item.template_kind === "pack" ? "clock" : item.template_kind,
+        template_kind: item.template_kind,
         title: item.title,
         author: "@" + item.creator_handle,
         config: item.config || {},
@@ -200,14 +200,16 @@ import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
       modalStatus.textContent = "Downloaded .streamerz.";
     };
 
-    if (item.unlocked || item.owned) {
+    if (item.template_kind === "pack" && (item.unlocked || item.owned)) {
+      modalStatus.textContent = "Open My packs in Streamerz to install.";
+    } else if (item.unlocked || item.owned) {
       const dl = document.createElement("button");
       dl.type = "button";
       dl.className = "btn btn-primary";
       dl.append(iconEl("download", 16), document.createTextNode(".streamerz"));
       dl.onclick = doDownload;
       actions.appendChild(dl);
-    } else if (item.price_cents === 0) {
+    } else if (item.price_cents === 0 && item.template_kind !== "pack") {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-primary";

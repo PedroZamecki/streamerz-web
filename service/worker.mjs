@@ -1,3 +1,6 @@
+import { desktopSecret, handleDesktop } from "./desktop.mjs";
+import { handleDesktopDomain } from "./desktop-domain.mjs";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE = /^[a-z0-9][a-z0-9_-]{2,29}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -84,12 +87,27 @@ function pilotSettings(env) {
 }
 
 async function readJsonBody(request, maxBytes = 120_000) {
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+  if (Number(request.headers.get("Content-Length")) > maxBytes) {
     return { error: "payload_too_large", status: 413 };
   }
-  if (!text) return { data: {} };
+  if (!request.body) return { data: {} };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   try {
+    let byteCount = 0;
+    let text = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      byteCount += value.byteLength;
+      if (byteCount > maxBytes) {
+        await reader.cancel();
+        return { error: "payload_too_large", status: 413 };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    if (!text) return { data: {} };
     const data = JSON.parse(text);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       return { error: "invalid_input", status: 400 };
@@ -100,14 +118,15 @@ async function readJsonBody(request, maxBytes = 120_000) {
   }
 }
 
-export function findSecretField(value, path = "") {
+export function findSecretField(value, path = "", depth = 0) {
+  if (depth > 64) return path || "value";
   if (typeof value === "string") {
     if (FORBIDDEN_SECRET_VALUE.test(value.trim())) return path || "value";
     return null;
   }
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
-      const hit = findSecretField(value[i], `${path}[${i}]`);
+      const hit = findSecretField(value[i], `${path}[${i}]`, depth + 1);
       if (hit) return hit;
     }
     return null;
@@ -118,7 +137,7 @@ export function findSecretField(value, path = "") {
       if (FORBIDDEN_SECRET_KEY.test(key) && nested !== "" && nested !== null) {
         return nextPath;
       }
-      const hit = findSecretField(nested, nextPath);
+      const hit = findSecretField(nested, nextPath, depth + 1);
       if (hit) return hit;
     }
   }
@@ -190,6 +209,12 @@ export async function handle(request, env, upstream = fetch) {
   const method = request.method;
   const settings = pilotSettings(env);
 
+  if (path.startsWith("/api/v1/desktop/")) {
+    return handleDesktop(request, env, upstream, handleDesktopDomain, {
+      settings, json, readJsonBody, callRpc,
+    });
+  }
+
   if (path === "/healthz") {
     if (method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
     if (!settings) return json({ error: "pilot_configuration_incomplete" }, 503);
@@ -207,6 +232,7 @@ export async function handle(request, env, upstream = fetch) {
     if (settings.enabled) {
       out.url = settings.url;
       out.key = settings.key;
+      if (desktopSecret(env)) out.desktopEnabled = true;
     }
     return json(out);
   }
@@ -550,9 +576,16 @@ export async function handle(request, env, upstream = fetch) {
     );
     if (res.error) return json({ error: res.error }, res.status);
     if (!res.data?.ok) {
-      return json({ error: res.data?.reason ?? "backup_rejected" }, 409);
+      const reason = res.data?.reason ?? "backup_rejected";
+      const status = reason === "backup_too_large" ? 413 : reason === "secret_field_blocked" ? 400 : 409;
+      return json({ error: reason }, status);
     }
-    return json({ id, checksum_sha256: checksum, size_bytes: sizeBytes, summary }, 201);
+    return json({
+      id,
+      checksum_sha256: res.data.checksum_sha256 ?? checksum,
+      size_bytes: res.data.size_bytes ?? sizeBytes,
+      summary: res.data.summary ?? summary,
+    }, 201);
   }
 
   if (backupItemMatch) {

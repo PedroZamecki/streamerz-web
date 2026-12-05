@@ -7,3 +7,8 @@ SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
 # Set to true only when pointing SUPABASE_URL at local Supabase CLI (http://127.0.0.1:54321).
 ALLOW_LOCAL_SUPABASE=false
+# Opt in to first-party desktop pairing and portable snapshots in a trusted dev environment.
+# npm run dev uses the running local project's secret automatically when pointing at the CLI stack.
+DESKTOP_ENABLED=false
+SUPABASE_SECRET_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
