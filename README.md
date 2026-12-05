@@ -87,7 +87,7 @@ Kick requires the app's `client_secret` on both PKCE authorization-code exchange
 - `KICK_ENABLED`: set to `true` to enable both routes (default `false`, returning `404`).
 - `KICK_CLIENT_ID`: public Kick OAuth application client ID.
 - `KICK_CLIENT_SECRET`: confidential Kick OAuth client secret (store in production via `npx wrangler secret put KICK_CLIENT_SECRET`).
-- `KICK_REDIRECT_URIS`: comma-separated exact redirect URI allowlist (default `http://localhost:47815/kick/callback`).
+- `KICK_REDIRECT_URIS`: comma-separated exact redirect URI allowlist (default `http://127.0.0.1:45563/callback`).
 
 ## API routes
 

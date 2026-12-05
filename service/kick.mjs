@@ -1,5 +1,5 @@
 const KICK_TOKEN_URL = "https://id.kick.com/oauth/token";
-const DEFAULT_REDIRECT_URI = "http://localhost:47815/kick/callback";
+const DEFAULT_REDIRECT_URI = "http://127.0.0.1:45563/callback";
 const MAX_BODY_BYTES = 4096;
 const KICK_TIMEOUT_MS = 10_000;
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { handle } from "../service/worker.mjs";
 
 const KICK_URL = "https://id.kick.com/oauth/token";
-const DEFAULT_REDIRECT = "http://localhost:47815/kick/callback";
+const DEFAULT_REDIRECT = "http://127.0.0.1:45563/callback";
 const VALID_CODE = "kc_code.123_~-ABC";
 const VALID_VERIFIER = "v".repeat(43);
 const VALID_REFRESH = "kr_refresh.123_~+/=-XYZ";
@@ -187,10 +187,10 @@ test("kick routes strictly validate content type, body size, JSON and all fields
     { ...baseToken, code_verifier: "v".repeat(42) + " " },
     { ...baseToken, redirect_uri: undefined },
     { ...baseToken, redirect_uri: 123 },
-    { ...baseToken, redirect_uri: "http://localhost:47815/kick/callback/" },
-    { ...baseToken, redirect_uri: "http://localhost:47815/kick/callback?x=1" },
-    { ...baseToken, redirect_uri: " http://localhost:47815/kick/callback" },
-    { ...baseToken, redirect_uri: "http://127.0.0.1:47815/kick/callback" },
+    { ...baseToken, redirect_uri: "http://127.0.0.1:45563/callback/" },
+    { ...baseToken, redirect_uri: "http://127.0.0.1:45563/callback?x=1" },
+    { ...baseToken, redirect_uri: " http://127.0.0.1:45563/callback" },
+    { ...baseToken, redirect_uri: "http://localhost:45563/callback" },
     { ...baseToken, redirect_uri: "https://evil.invalid/kick/callback" },
   ];
   for (const body of badTokenPayloads) {
