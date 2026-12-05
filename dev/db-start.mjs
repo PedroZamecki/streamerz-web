@@ -7,7 +7,17 @@ import { resolve } from "node:path";
 const bin = resolve("node_modules/.bin/supabase");
 const cmd = existsSync(bin) ? bin : "supabase";
 
-const start = spawnSync(cmd, ["start"], { stdio: "inherit" });
+// Image pulls fail now and then on shared CI runners ("error from registry: Rate exceeded"): stop what
+// started and try again after a pause, three times in all.
+const waits = [20_000, 40_000];
+let start = spawnSync(cmd, ["start"], { stdio: "inherit" });
+for (const wait of waits) {
+  if (start.status === 0) break;
+  console.log(`[db:start] supabase start failed (exit ${start.status}); trying again in ${wait / 1000}s...`);
+  spawnSync(cmd, ["stop"], { stdio: "inherit" });
+  await new Promise((r) => setTimeout(r, wait));
+  start = spawnSync(cmd, ["start"], { stdio: "inherit" });
+}
 if (start.status !== 0) process.exit(start.status ?? 1);
 
 function readAuthLogs(since = null) {
