@@ -55,8 +55,6 @@ jobs:
 
       - if: steps.creds.outputs.ready == 'true'
         name: Build Astro static site
-        env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://streamerz.streamerz-web.workers.dev' }}
         run: npm run build
 
       - if: steps.creds.outputs.ready == 'true'

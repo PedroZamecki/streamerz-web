@@ -1,7 +1,7 @@
 /*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; img-src 'self' https://lh3.googleusercontent.com https://raw.githubusercontent.com https://github.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
 
 /packs/index.json
   Cache-Control: public, max-age=300

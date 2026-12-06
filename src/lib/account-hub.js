@@ -1,9 +1,11 @@
-import { release } from "./release.js";
 import { iconButton, listRow } from "./dom.js";
 import { OAUTH_PROVIDERS } from "./catalog.js";
-import { apiJson, downloadOverlayZip, formatMoney, getAuthClient } from "./client-api.js";
+import { apiJson, downloadOverlayZip, formatMoney, getAuthClient, getPilotConfig } from "./client-api.js";
 import { iconEl } from "./icons.js";
+import { siteOrigin } from "./site.js";
+import { translator } from "./i18n.js";
 
+const t = translator(document.documentElement.lang);
 const el = (id) => document.getElementById(id);
 const notice = (text) => {
   const target = el("notice");
@@ -20,23 +22,70 @@ const PROVIDER_ICON = {
 
 const ACCOUNT_PAIR_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
+function updateAvatar(user) {
+  const avatar = el("avatar-image");
+  avatar.onload = null;
+  avatar.onerror = null;
+  avatar.hidden = true;
+  avatar.removeAttribute("src");
+  el("avatar-initial").textContent = Array.from(user?.email ?? "?")[0]?.toUpperCase() || "?";
+
+  const identity = user?.identities?.find(({ provider }) => provider === "google");
+  const url = URL.parse(identity?.identity_data?.picture ?? identity?.identity_data?.avatar_url ?? "");
+  if (!url || url.origin !== "https://lh3.googleusercontent.com" || url.username || url.password) return;
+
+  avatar.onload = () => { avatar.hidden = false; };
+  avatar.onerror = () => { avatar.hidden = true; };
+  avatar.src = url.href;
+}
+
 async function start() {
+  notice(t("Checking account service..."));
+  const pageUrl = new URL(location.href);
+  const redirectTo = pageUrl.origin + pageUrl.pathname;
+  const oauthCallback = pageUrl.searchParams.has("code") || pageUrl.searchParams.has("error");
+  const pairingKey = "streamerz-google-pair:" + pageUrl.pathname;
+  if (oauthCallback) {
+    try {
+      const pendingPair = sessionStorage.getItem(pairingKey);
+      sessionStorage.removeItem(pairingKey);
+      if (!pageUrl.searchParams.has("pair") && ACCOUNT_PAIR_ID.test(pendingPair ?? "")) {
+        pageUrl.searchParams.set("pair", pendingPair);
+        history.replaceState(history.state, "", pageUrl);
+      }
+    } catch {
+      // The browser can disable session storage.
+    }
+  }
+  if (document.querySelector("[data-local-account]")) {
+    const config = await getPilotConfig();
+    const authHost = URL.parse(config.url ?? "")?.hostname;
+    if (!config.enabled || !["localhost", "127.0.0.1", "[::1]"].includes(authHost)) {
+      notice("Start the local Supabase stack to test these accounts.");
+      return;
+    }
+  }
   const { config, auth } = await getAuthClient();
   if (config.contact) {
     el("mail").href = "mailto:" + config.contact;
     el("contact").hidden = false;
   }
   if (!config.enabled || !auth) {
-    notice("Account sign-in is currently closed. Studio, Marketplace, and guides are open now.");
+    notice(t("Account sign-in is currently closed. Studio, Marketplace, and guides are open now."));
     el("public-tools").hidden = false;
     return;
   }
 
   const openSignups = Boolean(config.openSignups);
-  el("device-form").hidden = config.desktopEnabled === true;
+  const googleEnabled = config.googleEnabled === true &&
+    (pageUrl.origin === siteOrigin || ["localhost", "127.0.0.1", "[::1]"].includes(pageUrl.hostname));
   const emailLabel = document.querySelector('label[for="email"]');
   if (emailLabel) {
-    emailLabel.textContent = openSignups ? "Email" : "Invited email";
+    emailLabel.textContent = openSignups ? t("Email") : t("Invited email");
+  }
+  if (openSignups) {
+    el("signin-title").textContent = t("Sign in or create an account");
+    el("signin-description").textContent = t("We email you a code. A new email creates your account.");
   }
 
   let session = null;
@@ -44,7 +93,7 @@ async function start() {
   let interested;
   let codeEmail = "";
 
-  const pairId = new URLSearchParams(location.search).get("pair");
+  const pairId = pageUrl.searchParams.get("pair");
   const pairing = pairId !== null;
   const pairPath = config.desktopEnabled && ACCOUNT_PAIR_ID.test(pairId ?? "")
     ? "/api/v1/desktop/pair/" + pairId
@@ -52,13 +101,15 @@ async function start() {
   const approval = el("desktop-approval");
   const approveButton = el("desktop-approve");
   const denyButton = el("desktop-deny");
-  el("google-signin-card").hidden = pairing;
+  el("google-signin-card").hidden = !googleEnabled || (pairing && !pairPath);
+  el("account").toggleAttribute("data-pairing", pairing);
+  el("pair-back").hidden = !pairing;
   el("device-form").hidden = Boolean(config.desktopEnabled);
   el("desktop-pair-instructions").hidden = !config.desktopEnabled;
 
   async function showPairing(browserSession) {
     if (!pairPath) {
-      notice("This device request is unavailable. Start again in Streamerz.");
+      notice(t("This device request is unavailable. Start again in Streamerz."));
       return;
     }
     try {
@@ -70,10 +121,10 @@ async function start() {
       approveButton.disabled = false;
       denyButton.disabled = false;
       approval.hidden = false;
-      notice("Connect your Streamerz device.");
+      notice(t("Connect your Streamerz device."));
     } catch {
       if (session?.user.id === browserSession.user.id) {
-        notice("This device request expired or has been used. Start again in Streamerz.");
+        notice(t("This device request expired or has been used. Start again in Streamerz."));
       }
     }
   }
@@ -94,10 +145,10 @@ async function start() {
         throw new Error("invalid_callback");
       }
       approval.hidden = true;
-      notice(decision === "approve" ? "Returning to Streamerz..." : "Device request denied.");
+      notice(decision === "approve" ? t("Returning to Streamerz...") : t("Device request denied."));
       location.replace(loopback.href);
     } catch {
-      notice("Could not complete the device request. Start again in Streamerz.");
+      notice(t("Could not complete the device request. Start again in Streamerz."));
       approval.hidden = true;
     }
   }
@@ -116,7 +167,7 @@ async function start() {
     close.className = "btn btn-ghost";
     close.setAttribute("command", "close");
     close.setAttribute("commandfor", "hub-dialog");
-    close.textContent = "Close";
+    close.textContent = t("Close");
     el("hub-dialog-actions").replaceChildren(...actionNodes, close);
     hubDialog.showModal();
   }
@@ -125,7 +176,7 @@ async function start() {
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.className = "btn btn-danger";
-    confirm.textContent = "Confirm";
+    confirm.textContent = t("Confirm");
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     confirm.onclick = async () => {
@@ -136,7 +187,7 @@ async function start() {
         notice(success);
         await refresh();
       } catch {
-        status.textContent = "Could not complete the request. Try again.";
+        status.textContent = t("Could not complete the request. Try again.");
       } finally {
         confirm.disabled = false;
       }
@@ -167,15 +218,15 @@ async function start() {
       if (typeof value.interested !== "boolean") throw new Error();
       if (generation !== current) return;
       interested = value.interested;
-      interestBtn.textContent = interested ? "Withdraw backup vote" : "Request cloud backups";
+      interestBtn.textContent = interested ? t("Withdraw backup vote") : t("Request cloud backups");
       if (method !== "GET") {
-        notice(interested ? "Backup request recorded." : "Backup vote withdrawn.");
+        notice(interested ? t("Backup request recorded.") : t("Backup vote withdrawn."));
       }
     } catch {
       if (generation !== current) return;
       interested = undefined;
-      interestBtn.textContent = "Reload preference";
-      notice("Could not confirm preference.");
+      interestBtn.textContent = t("Reload preference");
+      notice(t("Could not confirm preference."));
     } finally {
       if (generation === current) interestBtn.disabled = false;
     }
@@ -219,9 +270,9 @@ async function start() {
       });
       el("handle-pill").textContent = "@" + profile.handle;
       el("handle-pill").hidden = false;
-      notice("Saved @" + profile.handle + ".");
+      notice(t("Saved @{name}.", { name: profile.handle }));
     } catch {
-      notice("Handle must be 3 to 30 lowercase letters, numbers, _ or -.");
+      notice(t("Could not save profile. Try again."));
     } finally {
       btn.disabled = false;
     }
@@ -241,12 +292,12 @@ async function start() {
       if (!backups.length) {
         const p = document.createElement("p");
         p.className = "muted";
-        p.textContent = "No snapshots yet.";
+        p.textContent = t("No snapshots yet.");
         list.appendChild(p);
         return;
       }
       for (const snap of backups) {
-        const inspectBtn = iconButton("eye", "Inspect " + snap.label, "Inspect");
+        const inspectBtn = iconButton("eye", t("Inspect {name}", { name: snap.label }), t("Inspect"));
         inspectBtn.onclick = async () => {
           try {
             const { backup } = await apiJson("/api/backups/" + snap.id, { token: session.access_token });
@@ -274,12 +325,12 @@ async function start() {
             };
             openModal(backup.label, [info, pre], [dl]);
           } catch {
-            notice("Could not load snapshot.");
+            notice(t("Could not load snapshot."));
           }
         };
 
-        const delBtn = iconButton("trash-2", "Delete " + snap.label, "Delete");
-        delBtn.onclick = () => confirmRemoval(`Delete "${snap.label}"?`, "/api/backups/" + snap.id, "Snapshot deleted.", loadBackups);
+        const delBtn = iconButton("trash-2", t("Delete {name}", { name: snap.label }), t("Delete"));
+        delBtn.onclick = () => confirmRemoval(t('Delete "{name}"?', { name: snap.label }), "/api/backups/" + snap.id, t("Snapshot deleted."), loadBackups);
 
         list.append(listRow(snap.label, `${snap.desktop_version} | ${(snap.size_bytes / 1024).toFixed(1)} KB | #${snap.checksum_sha256.slice(0, 8)}`, inspectBtn, delBtn));
       }
@@ -291,20 +342,22 @@ async function start() {
       await apiJson("/api/backups", {
         method: "POST",
         token: session.access_token,
-        body: { label, desktop_version: release, schema_version: 1, payload },
+        body: { label, desktop_version: "v1.11.0", schema_version: 1, payload },
       });
-      notice(`Saved "${label}".`);
+      notice(t('Saved "{name}".', { name: label }));
       await loadBackups();
+      return true;
     } catch (err) {
       if (err?.message === "secret_field_blocked") {
-        notice(`Blocked sensitive field "${err.data?.field}". Remove secrets first.`);
+        notice(t('Blocked sensitive field "{name}". Remove secrets first.', { name: err.data?.field }));
       } else if (err?.message === "snapshot_limit_reached") {
-        notice("Max 5 snapshots reached.");
+        notice(t("Max 5 snapshots reached."));
       } else if (err?.message === "backup_too_large") {
-        notice("Backup exceeds 100 KB.");
+        notice(t("Backup exceeds 100 KB."));
       } else {
-        notice("Backup failed.");
+        notice(t("Backup failed."));
       }
+      return false;
     }
   }
 
@@ -316,25 +369,26 @@ async function start() {
     try {
       payload = JSON.parse(await fileInput.files[0].text());
     } catch {
-      notice("Choose a valid JSON backup file.");
+      notice(t("Choose a valid JSON backup file."));
       return;
     }
     el("bk-submit").disabled = true;
-    await saveBackupPayload(label, payload);
-    el("bk-label").value = "";
-    fileInput.value = "";
+    if (await saveBackupPayload(label, payload)) {
+      el("bk-label").value = "";
+      fileInput.value = "";
+    }
     el("bk-submit").disabled = false;
   };
 
   el("bk-sample").onclick = async () => {
     el("bk-sample").disabled = true;
-    await saveBackupPayload("Sample portable snapshot", {
+    await saveBackupPayload(t("Sample portable snapshot"), {
       format: 1,
       actions: [{ name: "Raid shoutout" }, { name: "Subathon bump" }],
       commands: [{ name: "!sr" }, { name: "!poll" }],
       timers: [{ name: "Discord link" }],
       overlays: ["clock", "alert-box", "now-playing"],
-      groups: ["Main", "Song requests"],
+      groups: [t("Main"), "Song requests"],
     });
     el("bk-sample").disabled = false;
   };
@@ -359,7 +413,7 @@ async function start() {
 
         const badge = document.createElement("span");
         badge.className = isConnected ? "badge badge-ok" : "badge";
-        badge.textContent = isConnected ? "Connected" : "Off";
+        badge.textContent = isConnected ? t("Connected") : t("Off");
         top.append(tile, badge);
 
         const h3 = document.createElement("h3");
@@ -367,34 +421,31 @@ async function start() {
 
         const desc = document.createElement("p");
         desc.textContent = isConnected && current.external_name
-          ? `@${current.external_name} (${(current.scopes || []).length} scopes)`
-          : provider.mode;
+          ? t("@{name} ({count} scopes)", { name: current.external_name, count: (current.scopes || []).length })
+          : t(provider.mode);
 
         const footer = document.createElement("div");
         footer.className = "card-footer";
 
-        const infoBtn = iconButton("shield-check", `${provider.name} scopes`, "Scopes & production gate");
+        const infoBtn = iconButton("info", t("{name} scopes", { name: provider.name }));
         infoBtn.onclick = () => {
           const p1 = document.createElement("p");
-          p1.textContent = provider.notes;
+          p1.textContent = t(provider.notes);
           const p2 = document.createElement("p");
           p2.className = "field-hint";
-          p2.textContent = "Scopes: " + provider.defaultScopes.join(", ");
-          const p3 = document.createElement("p");
-          p3.className = "field-hint";
-          p3.textContent = "Prod gate: " + provider.productionGate;
-          openModal(`${provider.name} OAuth`, [p1, p2, p3]);
+          p2.textContent = t("Scopes: ") + provider.defaultScopes.join(", ");
+          openModal(`${provider.name} OAuth`, [p1, p2]);
         };
 
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
         if (!isConnected) {
           toggleBtn.className = "btn btn-ghost";
-          toggleBtn.textContent = "Coming soon";
+          toggleBtn.textContent = t("Coming soon");
           toggleBtn.disabled = true;
         } else {
           toggleBtn.className = "btn btn-danger";
-          toggleBtn.textContent = "Disconnect";
+          toggleBtn.textContent = t("Disconnect");
           toggleBtn.onclick = async () => {
             toggleBtn.disabled = true;
             try {
@@ -402,10 +453,10 @@ async function start() {
                 method: "DELETE",
                 token: session.access_token,
               });
-              notice(`Disconnected ${provider.name}.`);
+              notice(t("Disconnected {name}.", { name: provider.name }));
               await loadConnections();
             } catch {
-              notice(`Could not update ${provider.name}.`);
+              notice(t("Could not update {name}.", { name: provider.name }));
             } finally {
               toggleBtn.disabled = false;
             }
@@ -428,8 +479,8 @@ async function start() {
         const p = document.createElement("p");
         p.className = "muted";
         p.textContent = config.desktopEnabled
-          ? "Sign in from the Streamerz desktop app to pair a device."
-          : "No paired devices.";
+          ? t("Sign in from the Streamerz desktop app to pair a device.")
+          : t("No paired devices.");
         list.appendChild(p);
         return;
       }
@@ -438,14 +489,14 @@ async function start() {
         if (dev.revoked_at) {
           const badge = document.createElement("span");
           badge.className = "badge";
-          badge.textContent = "Revoked";
+          badge.textContent = t("Revoked");
           actions.appendChild(badge);
         } else {
           const revokeBtn = document.createElement("button");
           revokeBtn.type = "button";
           revokeBtn.className = "btn btn-danger";
-          revokeBtn.textContent = "Revoke";
-          revokeBtn.onclick = () => confirmRemoval(`Revoke "${dev.device_name}"?`, "/api/devices/" + dev.id, `Revoked "${dev.device_name}".`, loadDevices);
+          revokeBtn.textContent = t("Revoke");
+          revokeBtn.onclick = () => confirmRemoval(t('Revoke "{name}"?', { name: dev.device_name }), "/api/devices/" + dev.id, t('Revoked "{name}".', { name: dev.device_name }), loadDevices);
           actions.appendChild(revokeBtn);
         }
         list.append(listRow(dev.device_name, `${dev.platform} | ${dev.app_version} | ${dev.pairing_fingerprint}`, actions));
@@ -468,10 +519,10 @@ async function start() {
         },
       });
       el("dv-name").value = "";
-      notice(`Paired ${res.pairing_fingerprint}.`);
+      notice(t("Paired {name}.", { name: res.pairing_fingerprint }));
       await loadDevices();
     } catch {
-      notice("Pairing failed.");
+      notice(t("Pairing failed."));
     } finally {
       btn.disabled = false;
     }
@@ -485,7 +536,7 @@ async function start() {
       if (!designs.length) {
         const p = document.createElement("p");
         p.className = "muted";
-        p.textContent = "No saved overlays yet.";
+        p.textContent = t("No saved overlays yet.");
         list.appendChild(p);
         return;
       }
@@ -501,18 +552,18 @@ async function start() {
         strong.textContent = item.title;
         const badge = document.createElement("span");
         badge.className = item.owned ? "badge badge-accent" : "badge badge-ok";
-        badge.textContent = item.owned ? "Owned" : "Shared";
+        badge.textContent = item.owned ? t("Owned") : t("Shared");
         titleWrap.append(strong, badge);
 
         const actions = document.createElement("div");
         actions.className = "btn-row";
-        const dlBtn = iconButton("download", "Download " + item.title, "Download .streamerz");
+        const dlBtn = iconButton("download", t("Download {name}", { name: item.title }), t("Download .streamerz"));
         dlBtn.onclick = () => downloadOverlayZip(item);
         actions.appendChild(dlBtn);
 
         if (item.owned) {
-          const delBtn = iconButton("trash-2", "Delete " + item.title, "Delete");
-          delBtn.onclick = () => confirmRemoval(`Delete "${item.title}"?`, "/api/designs/" + item.id, `Deleted "${item.title}".`, loadLibrary);
+          const delBtn = iconButton("trash-2", t("Delete {name}", { name: item.title }), t("Delete"));
+          delBtn.onclick = () => confirmRemoval(t('Delete "{name}"?', { name: item.title }), "/api/designs/" + item.id, t('Deleted "{name}".', { name: item.title }), loadLibrary);
           actions.appendChild(delBtn);
         }
         head.append(titleWrap, actions);
@@ -523,15 +574,17 @@ async function start() {
           grantForm.className = "btn-row";
           const recInput = document.createElement("input");
           recInput.type = "text";
-          recInput.placeholder = "@handle or UUID";
+          recInput.placeholder = t("@handle or UUID");
+          recInput.setAttribute("aria-label", t("Recipient"));
           recInput.style.maxInlineSize = "16rem";
           recInput.required = true;
           const grantBtn = document.createElement("button");
           grantBtn.type = "submit";
           grantBtn.className = "btn";
-          grantBtn.append(iconEl("share-2", 14), document.createTextNode("Grant"));
+          grantBtn.append(iconEl("share-2", 14), document.createTextNode(t("Grant")));
           grantForm.onsubmit = async (ev) => {
             ev.preventDefault();
+            grantBtn.disabled = true;
             try {
               await apiJson(`/api/designs/${item.id}/grants`, {
                 method: "PUT",
@@ -539,10 +592,12 @@ async function start() {
                 body: { recipient: recInput.value.trim() },
               });
               recInput.value = "";
-              notice("Access granted.");
+              notice(t("Access granted."));
               await loadLibrary();
             } catch (err) {
-              notice(err?.message === "recipient_not_found" ? "Account not found." : "Grant failed.");
+              notice(err?.message === "recipient_not_found" ? t("Account not found.") : t("Grant failed."));
+            } finally {
+              grantBtn.disabled = false;
             }
           };
           grantForm.append(recInput, grantBtn);
@@ -555,9 +610,9 @@ async function start() {
               const rev = document.createElement("button");
               rev.type = "button";
               rev.className = "btn btn-ghost";
-              rev.textContent = `Revoke ${uid.slice(0, 8)}`;
-              rev.onclick = () => confirmRemoval("Revoke access?", `/api/designs/${item.id}/grants`,
-                "Grant revoked.", loadLibrary, { recipient: uid });
+              rev.textContent = t("Revoke {name}", { name: uid.slice(0, 8) });
+              rev.onclick = () => confirmRemoval(t("Revoke access?"), `/api/designs/${item.id}/grants`,
+                t("Grant revoked."), loadLibrary, { recipient: uid });
               recRow.appendChild(rev);
             }
             row.appendChild(recRow);
@@ -579,25 +634,29 @@ async function start() {
       if (!published.length) {
         const p = document.createElement("p");
         p.className = "muted";
-        p.textContent = "None published.";
+        p.textContent = t("None published.");
         pubList.appendChild(p);
       } else {
         for (const item of published) {
-          const grantBtn = iconButton("share-2", "Grant " + item.title, "Grant user");
+          const grantBtn = iconButton("share-2", t("Grant {name}", { name: item.title }), t("Grant user"));
           grantBtn.onclick = () => {
             const form = document.createElement("form");
             form.className = "field-grid";
             const inp = document.createElement("input");
             inp.type = "text";
             inp.required = true;
-            inp.placeholder = "@bob_live or UUID";
+            inp.placeholder = t("@bob_live or UUID");
+            inp.setAttribute("aria-label", t("Recipient"));
             const sub = document.createElement("button");
             sub.type = "submit";
             sub.className = "btn btn-primary";
-            sub.textContent = "Grant unlock";
-            form.append(inp, sub);
+            sub.textContent = t("Grant unlock");
+            const status = document.createElement("p");
+            status.setAttribute("role", "status");
+            form.append(inp, sub, status);
             form.onsubmit = async (ev) => {
               ev.preventDefault();
+              sub.disabled = true;
               try {
                 await apiJson(`/api/marketplace/${item.id}/grants`, {
                   method: "PUT",
@@ -605,19 +664,22 @@ async function start() {
                   body: { recipient: inp.value.trim() },
                 });
                 hubDialog.close();
-                notice("Unlocked for " + inp.value.trim() + ".");
+                notice(t("Unlocked for {name}.", { name: inp.value.trim() }));
                 await loadEntitlements();
-              } catch {
-                notice("Account not found.");
+              } catch (error) {
+                status.textContent = error.message === "recipient_not_found" ?
+                  t("Account not found.") : t("Could not grant access. Try again.");
+              } finally {
+                sub.disabled = false;
               }
             };
-            openModal(`Grant "${item.title}"`, [form]);
+            openModal(t('Grant "{name}"', { name: item.title }), [form]);
           };
 
-          const delBtn = iconButton("trash-2", "Delete " + item.title, "Delete");
-          delBtn.onclick = () => confirmRemoval(`Remove "${item.title}" from Marketplace?`, "/api/marketplace/" + item.id, "Listing removed.", loadEntitlements);
+          const delBtn = iconButton("trash-2", t("Delete {name}", { name: item.title }), t("Delete"));
+          delBtn.onclick = () => confirmRemoval(t('Remove "{name}" from Marketplace?', { name: item.title }), "/api/marketplace/" + item.id, t("Listing removed."), loadEntitlements);
 
-          pubList.append(listRow(`${item.title} (${formatMoney(item.price_cents, item.currency)})`, `/${item.slug} | v${item.version}`, grantBtn, delBtn));
+          pubList.append(listRow(`${item.title} (${formatMoney(item.price_cents, item.currency, document.documentElement.lang)})`, `/${item.slug} | v${item.version}`, grantBtn, delBtn));
         }
       }
 
@@ -626,16 +688,16 @@ async function start() {
       if (!unlocked.length) {
         const p = document.createElement("p");
         p.className = "muted";
-        p.textContent = "No unlocked packs yet.";
+        p.textContent = t("No unlocked packs yet.");
         unlList.appendChild(p);
       } else {
         for (const item of unlocked) {
           const access = item.grant_type === "creator_grant" ? "Creator grant" : "Free claim";
           if (item.template_kind === "pack") {
-            unlList.append(listRow(item.title, `v${item.version} | ${access} | Open My packs in Streamerz.`));
+            unlList.append(listRow(item.title, `v${item.version} | ${access} | ${t("Open My packs in Streamerz.")}`));
             continue;
           }
-          const dl = iconButton("download", "Download " + item.title, "Download .streamerz");
+          const dl = iconButton("download", t("Download {name}", { name: item.title }), t("Download .streamerz"));
           dl.onclick = () =>
             downloadOverlayZip({
               id: item.id,
@@ -666,30 +728,52 @@ async function start() {
     if (!session?.user?.id) return;
     try {
       await navigator.clipboard.writeText(session.user.id);
-      notice("Copied account UUID.");
+      notice(t("Copied account UUID."));
     } catch {}
   };
 
+  let callbackFailed = false;
+  if (oauthCallback) {
+    const { error } = await auth.initialize();
+    callbackFailed = Boolean(error) || pageUrl.searchParams.has("error") ||
+      new URL(location.href).searchParams.has("code");
+    if (callbackFailed) {
+      for (const key of ["code", "error", "error_code", "error_description", "sb_flow_id"]) {
+        pageUrl.searchParams.delete(key);
+      }
+      history.replaceState(history.state, "", pageUrl);
+    }
+  }
+
   auth.onAuthStateChange((_event, next) => {
     const sameAccount = session && session.user.id === next?.user.id;
+    if (session && !sameAccount) {
+      el("account").hidden = true;
+      approval.hidden = true;
+      location.reload();
+      return;
+    }
     session = next;
     el("signin").hidden = Boolean(next);
-    el("account").hidden = !next || pairing;
-    el("signout").hidden = !next;
+    el("account").hidden = !next;
     if (sameAccount) return;
     approval.hidden = true;
     generation++;
     el("identity").textContent = next?.user.email ?? "";
     el("user-id-display").textContent = next?.user.id ?? "";
+    updateAvatar(next?.user);
+    window.dispatchEvent(new CustomEvent("streamerz:account", { detail: next?.user ?? null }));
     if (next) {
-      notice("Signed in.");
+      notice("");
       el("code").value = "";
       el("code-form").hidden = true;
       interested = undefined;
       if (pairing) showPairing(next);
       else refreshAll();
     } else {
-      notice(pairing ? "Sign in with an email code to connect Streamerz." : "Sign in with email or Google.");
+      notice(callbackFailed ? t("Google sign-in was not completed. Try again.") :
+        pairing ? t("Sign in to connect Streamerz.") : "");
+      callbackFailed = false;
     }
   });
 
@@ -697,38 +781,49 @@ async function start() {
     if (button) button.disabled = true;
     try {
       const res = await operation();
-      if (res?.error) throw new Error();
+      if (res?.error) throw res.error;
       return true;
-    } catch {
-      notice(failure);
+    } catch (error) {
+      notice(["otp_disabled", "signup_disabled"].includes(error?.code)
+        ? t("No Streamerz account uses this email yet.")
+        : failure);
       return false;
     } finally {
       if (button) button.disabled = false;
     }
   }
 
-  el("email-form").onsubmit = async (event) => {
-    event.preventDefault();
-    const email = el("email").value.trim();
+  async function sendCode(email, button) {
     if (
       await submitAuth(
-        event.submitter,
-        () =>
-          auth.signInWithOtp({
-            email,
-            options: {
-              shouldCreateUser: openSignups,
-              emailRedirectTo: location.origin + location.pathname,
-            },
-          }),
-        "Could not send code.",
+        button,
+        () => auth.signInWithOtp({ email, options: { shouldCreateUser: openSignups, emailRedirectTo: redirectTo } }),
+        t("Could not send code."),
       )
     ) {
       codeEmail = email;
+      el("email-form").hidden = true;
+      el("signin-description").hidden = true;
+      el("code-recipient").textContent = t("Code sent to {email}.", { email });
+      el("code").value = "";
       el("code-form").hidden = false;
       el("code").focus();
-      notice(pairing ? "Enter the verification code from your email here." : "Check your email for a sign-in link or verification code.");
+      notice("");
     }
+  }
+
+  el("email-form").onsubmit = (event) => {
+    event.preventDefault();
+    sendCode(el("email").value.trim(), event.submitter);
+  };
+  el("resend-code").onclick = (event) => sendCode(codeEmail, event.currentTarget);
+  el("change-email").onclick = () => {
+    codeEmail = "";
+    el("code-form").hidden = true;
+    el("email-form").hidden = false;
+    el("signin-description").hidden = false;
+    el("email").focus();
+    notice("");
   };
 
   el("code-form").onsubmit = (event) => {
@@ -736,19 +831,28 @@ async function start() {
     submitAuth(
       event.submitter,
       () => auth.verifyOtp({ email: codeEmail, token: el("code").value.trim(), type: "email" }),
-      "Invalid code.",
+      t("Invalid code."),
     );
   };
 
-  el("google").onclick = (event) =>
+  el("google").onclick = (event) => {
+    if (!googleEnabled || (pairing && !pairPath)) return;
     submitAuth(
       event.currentTarget,
-      () => auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } }),
-      "Google sign-in unavailable.",
+      async () => {
+        if (pairPath) {
+          sessionStorage.setItem(pairingKey, pairId);
+        } else {
+          try { sessionStorage.removeItem(pairingKey); } catch {}
+        }
+        return auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+      },
+      t("Google sign-in unavailable."),
     );
+  };
 
   el("signout").onclick = (event) =>
-    submitAuth(event.currentTarget, () => auth.signOut({ scope: "local" }), "Sign out failed.");
+    submitAuth(event.currentTarget, () => auth.signOut({ scope: "local" }), t("Sign out failed."));
 }
 
-start().catch(() => notice("Account service unavailable."));
+start().catch(() => notice(t("Account service unavailable.")));

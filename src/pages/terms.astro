@@ -1,39 +1,63 @@
 ---
+import { localeFor, translator } from "../lib/i18n.js";
 import Page from "../layouts/Page.astro";
 import { repo } from "../lib/release.js";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+
 ---
 
-<Page title="Terms" description="Terms of use for Streamerz Web, Overlay Studio, optional accounts, and Marketplace.">
+<Page title={t("Terms")} description={t("Terms of use for Streamerz Web, Overlay Studio, optional accounts, and Marketplace.")}>
   <article class="prose">
-    <h1>Terms of use</h1>
-    <h2>Desktop app &amp; open source</h2>
+    <h1>{t("Terms of use")}</h1>
+    <h2>{locale === "pt-BR" ? "Aplicativo e código aberto" : "Desktop app & open source"}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        O aplicativo e o site do Streamerz são publicados sob a licença MIT no <a href={repo}>GitHub</a>. Você executa o aplicativo no seu computador e é responsável por cumprir as regras do Twitch, Kick, YouTube, TikTok e Spotify.
+      </> : <>
       The Streamerz desktop application and website are published under the MIT License on{" "}
       <a href={repo}>GitHub</a>. You run the desktop app locally on your own hardware and are
       responsible for complying with Twitch, Kick, YouTube, TikTok, and Spotify platform rules.
+      </>}
     </p>
-    <h2>Overlay Studio</h2>
+    <h2>{t("Overlay Studio")}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        Você mantém a propriedade dos overlays que cria e exporta com o Estúdio. Rascunhos criados sem login ficam apenas no armazenamento do seu navegador.
+      </> : <>
       You keep ownership of overlays you design and export with Overlay Studio. Signed-out drafts
       stay in your browser storage only.
+      </>}
     </p>
-    <h2>Optional accounts &amp; backups</h2>
+    <h2>{t("Optional accounts & backups")}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        As contas são opcionais e têm um limite de 5 backups portáteis de até 100 KB cada. Evite enviar credenciais, tokens OAuth, senhas ou cookies. Filtros automáticos bloqueiam campos conhecidos de credenciais, e contas que abusem do armazenamento ou da API podem ser suspensas.
+      </> : <>
       Accounts are optional and subject to storage caps (5 portable snapshots up to 100 KB each).
       Do not upload secrets, OAuth tokens, passwords, or cookies; automated filters block known
       credential fields, and accounts abusing storage or API limits may be suspended.
+      </>}
     </p>
-    <h2>Creator Marketplace</h2>
+    <h2>{t("Creator Marketplace")}</h2>
     <p>
+      {locale === "pt-BR" ? <>
+        Ao publicar pacotes, os criadores garantem ter o direito de distribuir os recursos e scripts incluídos. Overlays maliciosos, falsificação de identidade e redistribuição sem autorização estão sujeitos à remoção. As taxas e condições de repasse serão apresentadas antes da liberação de anúncios pagos.
+      </> : <>
       Creators publishing packs warrant they have the right to distribute all included assets and
       scripts. Malicious overlays, impersonation, or unauthorized redistribution are removed. When
       paid checkout launches, platform fees and payout terms will be presented before enabling
       paid listings.
+      </>}
     </p>
-    <h2>Privacy &amp; contact</h2>
+    <h2>{t("Privacy & contact")}</h2>
     <p>
-      See <a href="/privacy/">Privacy</a> for data handling, LGPD/GDPR rights, and account deletion
+      {locale === "pt-BR" ? <>
+        Consulte a página de <a href="/privacy/">{t("Privacy")}</a> para informações sobre tratamento de dados, direitos previstos na LGPD e no GDPR, e exclusão de contas.
+      </> : <>
+      See <a href="/privacy/">{t("Privacy")}</a> for data handling, LGPD/GDPR rights, and account deletion
       instructions.
+      </>}
     </p>
   </article>
 </Page>

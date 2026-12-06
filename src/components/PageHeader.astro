@@ -1,7 +1,7 @@
 ---
 interface Props {
   title: string;
-  description: string;
+  description?: string;
 }
 
 const { title, description } = Astro.props;
@@ -10,7 +10,7 @@ const { title, description } = Astro.props;
 <header class="section-head">
   <div>
     <h1>{title}</h1>
-    <p class="muted">{description}</p>
+    {description && <p class="muted">{description}</p>}
   </div>
   <slot />
 </header>

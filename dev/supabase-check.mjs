@@ -2,7 +2,7 @@
 // Usage:
 //   npm run supabase:check
 //   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_PUBLISHABLE_KEY=sb_publishable_... npm run supabase:check
-//   WORKER_URL=https://streamerz.streamerz-web.workers.dev npm run supabase:check
+//   WORKER_URL=https://streamerz.app npm run supabase:check
 import { resolveSupabaseEnv } from "./supabase-env.mjs";
 
 const resolved = resolveSupabaseEnv();

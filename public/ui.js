@@ -1,4 +1,23 @@
 (() => {
+  const versionLabels = document.querySelectorAll("[data-release-version]");
+  const versionInput = document.getElementById("dv-version");
+  if (versionLabels.length || versionInput) {
+    fetch("/api/releases/latest")
+      .then((response) => response.ok ? response.json() : null)
+      .then((release) => {
+        if (!release?.tag) return;
+        for (const label of versionLabels) {
+          label.textContent = (label.dataset.prefix || "") + release.tag;
+          label.hidden = false;
+        }
+        if (versionInput && versionInput.value === versionInput.defaultValue) {
+          versionInput.defaultValue = release.tag;
+          versionInput.value = release.tag;
+        }
+      })
+      .catch(() => {});
+  }
+
   async function recommendDownload() {
     const link = document.querySelector("[data-download]");
     if (!link && !document.querySelector("[data-install-platform]")) return;
@@ -18,7 +37,7 @@
     const name = os === "windows" ? "Windows" : "Linux";
     if (link) {
       link.href = link.dataset[os];
-      link.querySelector("span").textContent = "Download for " + name;
+      link.querySelector("span").textContent = (link.dataset.downloadPrefix || "Download for ") + name;
       document.querySelector("[data-download-options]")?.removeAttribute("hidden");
     }
     document.querySelector(`[data-install-platform="${os}"]`)?.classList.add("btn-primary");
@@ -36,7 +55,7 @@
       btn.addEventListener("click", () => {
         const id = btn.dataset.shotId;
         const label = btn.textContent.trim();
-        const alt = `Streamerz ${label} view`;
+        const alt = btn.dataset.alt || `Streamerz ${label} view`;
         const src = `/images/${id}.webp`;
         img.src = src;
         img.alt = alt;
@@ -60,9 +79,59 @@
       try {
         await navigator.clipboard.writeText(target.textContent || "");
         const status = document.getElementById("copy-status");
-        status.textContent = "Copied";
+        status.textContent = btn.dataset.copied || "Copied";
         setTimeout(() => { status.textContent = ""; }, 1600);
       } catch {}
+    });
+  }
+
+  // Account button: the signed-in person's Google picture, else their initial, else the person icon.
+  // Reads the session the account page saved; signing in or out there updates it live.
+  const accountLink = document.querySelector(".account-link");
+  function storedUser() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith("streamerz-pilot-") || key.endsWith("-code-verifier")) continue;
+        const user = JSON.parse(localStorage.getItem(key) || "null")?.user;
+        if (user?.id) return user;
+      }
+    } catch {}
+    return null;
+  }
+  function showAccount(user) {
+    if (!accountLink) return;
+    const badge = accountLink.querySelector(".account-badge");
+    const photo = badge.querySelector("img");
+    const identity = user?.identities?.find(({ provider }) => provider === "google");
+    let picture = null;
+    try {
+      const url = new URL(identity?.identity_data?.picture ?? identity?.identity_data?.avatar_url ?? "");
+      if (url.origin === "https://lh3.googleusercontent.com" && !url.username && !url.password) picture = url.href;
+    } catch {}
+    accountLink.toggleAttribute("data-signed-in", Boolean(user));
+    badge.querySelector("span").textContent = Array.from(user?.email ?? "?")[0].toUpperCase();
+    photo.hidden = true;
+    photo.onload = () => { photo.hidden = false; };
+    photo.onerror = () => { photo.hidden = true; };
+    if (picture && user) photo.src = picture;
+    else photo.removeAttribute("src");
+  }
+  if (accountLink) {
+    showAccount(storedUser());
+    window.addEventListener("streamerz:account", (event) => showAccount(event.detail));
+    window.addEventListener("storage", (event) => {
+      if (event.key === null || event.key.startsWith("streamerz-pilot-")) showAccount(storedUser());
+    });
+  }
+
+  const mobileNav = document.getElementById("mobile-nav");
+  const mobileTrigger = document.querySelector('[popovertarget="mobile-nav"]');
+  if (typeof mobileNav?.hidePopover === "function") {
+    document.addEventListener("focusin", ({ target }) => {
+      if (target !== mobileTrigger && !mobileNav.contains(target) && mobileNav.matches(":popover-open")) {
+        mobileNav.hidePopover();
+      }
     });
   }
 
@@ -106,7 +175,7 @@
         const rect = trigger.getBoundingClientRect();
         popover.style.position = "fixed";
         popover.style.top = Math.round(rect.bottom) + "px";
-        if (popover.id === "theme-menu") {
+        if (popover.classList.contains("theme-popover")) {
           popover.style.setProperty("--theme-anchor", (rect.left + rect.width / 2) + "px");
           return;
         }

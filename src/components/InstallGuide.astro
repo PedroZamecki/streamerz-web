@@ -1,0 +1,65 @@
+---
+import { localeFor, translator } from "../lib/i18n.js";
+import Page from "../layouts/Page.astro";
+import Icon from "./Icon.astro";
+import { manual, packages, windowsDownload, linuxDownload } from "../lib/release.js";
+
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+const linuxPackages = [
+  ["Debian / Ubuntu", ".deb"],
+  ["Fedora / openSUSE", ".rpm"],
+  ["Arch Linux", ".pkg.tar.zst"],
+  ["Flatpak bundle", ".flatpak"],
+] as const;
+---
+
+<Page title={t("Install Streamerz")} description={t("Download Streamerz for Windows or Linux.")}>
+  <article class="prose">
+    <a class="back-link" href="/guides/"><Icon name="book-open" size={14} /> {t("Guides")}</a>
+    <h1>{t("Install Streamerz")}<span data-release-version data-prefix=" " hidden></span></h1>
+    <p>{t("Streamerz runs on x86-64 Windows and Linux (64-bit Intel or AMD).")}</p>
+
+    <div class="btn-row" style="margin-block: 0.9rem;">
+      <a class="btn" href={windowsDownload} data-install-platform="windows">
+        <Icon name="download" size={16} /><span>{t("Windows executable")}</span>
+      </a>
+      <a class="btn" href={linuxDownload} data-install-platform="linux">
+        <Icon name="download" size={16} /><span>{t("Linux AppImage")}</span>
+      </a>
+    </div>
+
+    <p>{t("Run the Windows executable directly. On Linux, mark the AppImage as executable before opening it.")}</p>
+
+    <h2>{t("Linux packages")}</h2>
+    <div class="btn-row">
+      {linuxPackages.map(([label, extension]) => (
+        <a class="btn" href={packages + "Streamerz-linux-x86_64" + extension}>
+          <Icon name="download" size={14} /> {t(label)}
+        </a>
+      ))}
+      <a class="btn btn-ghost" href="https://pedrozamecki.github.io/streamerz/">{t("Package repositories")}</a>
+    </div>
+
+    <h2>{t("Install with Flatpak")}</h2>
+    <div class="code-copy-box liquid-pill">
+      <code id="flatpak-cmd">flatpak install --user https://pedrozamecki.github.io/streamerz/streamerz.flatpakref</code>
+      <button type="button" class="icon-btn" data-copy="flatpak-cmd" data-copied={t("Copied")} aria-label={t("Copy Flatpak command")} title={t("Copy")}>
+        <Icon name="copy" size={15} />
+      </button>
+      <span id="copy-status" role="status"></span>
+    </div>
+
+    <h2>{t("First run")}</h2>
+    <ol>
+      <li>{t("Launch Streamerz and click the tray icon to open the window.")}</li>
+      <li>{t("Choose where to store")} <code>streamerz.json</code>.</li>
+      <li>{t("Open Accounts to connect platforms, or try local OBS overlays first.")}</li>
+    </ol>
+
+    <div class="btn-row" style="margin-block-start: 1.75rem;">
+      <a class="btn" href="/guides/overlays/"><Icon name="layers" size={15} /><span>{t("Try a clock overlay")}</span></a>
+      <a class="btn btn-ghost" href={manual + "README.md#install"}><Icon name="external-link" size={15} /><span>{t("Full install docs")}</span></a>
+    </div>
+  </article>
+</Page>

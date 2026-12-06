@@ -1,11 +1,14 @@
 ---
 import { windowsDownload, linuxDownload } from "../lib/release.js";
+import { localeFor, translator } from "../lib/i18n.js";
 import Icon from "./Icon.astro";
 
+const locale = localeFor(Astro.url.pathname);
 const { class: className = "btn btn-primary", label = "Download options", recommend = false } = Astro.props;
 ---
 
 <a class={className} href="/guides/install/" data-download={recommend ? "" : undefined}
+  data-download-prefix={recommend ? translator(locale)("Download for ") : undefined}
   data-windows={recommend ? windowsDownload : undefined} data-linux={recommend ? linuxDownload : undefined}>
   <Icon name="download" size={15} /><span>{label}</span>
 </a>

@@ -4,6 +4,7 @@
   "main": "service/worker.mjs",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
+  "routes": [{ "pattern": "streamerz.app", "custom_domain": true }],
   "keep_vars": true,
   "ratelimits": [
     {
@@ -20,7 +21,18 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/healthz", "/api/*"],
+    "run_worker_first": [
+      "/*",
+      "!/_astro/*",
+      "!/images/*",
+      "!/licenses/*",
+      "!/packs/*",
+      "!/ui.js",
+      "!/theme.js",
+      "!/language.js",
+      "!/robots.txt",
+      "!/sitemap.xml"
+    ],
     "not_found_handling": "404-page"
   }
 }

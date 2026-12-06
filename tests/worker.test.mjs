@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handle, findSecretField } from "../service/worker.mjs";
+import worker, { handle, findSecretField } from "../service/worker.mjs";
 
 const config = {
   PILOT_ENABLED: "true",
@@ -316,4 +316,113 @@ test("upstream errors do not disclose request details or imply success", async (
     assert.equal(response.status, expected);
     assert.doesNotMatch(await response.text(), /private/);
   }
+});
+
+test("latest release reports only a stable tag and keeps the response usable when GitHub is unavailable", async () => {
+  const path = "/api/releases/latest";
+  const repo = "https://github.com/PedroZamecki/streamerz";
+  const latestTag = "/releases/tag/v1.11.0";
+  const latest = await handle(request(path), {}, async (url, options) => {
+    assert.equal(url, repo + "/releases/latest");
+    assert.equal(options.redirect, "manual");
+    return Response.redirect(repo + latestTag, 302);
+  });
+  assert.deepEqual(await latest.json(), { tag: "v1.11.0" });
+  assert.match(latest.headers.get("Cache-Control"), /^public/);
+  for (const response of [
+    Response.redirect(repo + latestTag + "-rc.1", 302),
+    Response.redirect("https://github.com/a-different/repo" + latestTag, 302),
+    Response.redirect("https://example.org/PedroZamecki/streamerz" + latestTag, 302),
+    new Response("unexpected body"),
+    new Response(null, { status: 302 }),
+    new Response(null, { status: 429 }),
+  ]) {
+    assert.deepEqual(await (await handle(request(path), {}, async () => response)).json(), { tag: null });
+  }
+  assert.deepEqual(await (await handle(request(path), {}, async () => { throw new Error("unavailable"); })).json(), { tag: null });
+  assert.equal((await handle(request(path, "POST"), {})).status, 405);
+});
+
+test("Google sign-in requires both account service and explicit provider configuration", async () => {
+  const google = { PILOT_GOOGLE_ENABLED: "true" };
+  const disabled = await handle(request("/api/pilot"), google);
+  assert.equal((await disabled.json()).googleEnabled, undefined);
+  const enabled = await handle(request("/api/pilot"), { ...config, ...google });
+  assert.equal((await enabled.json()).googleEnabled, true);
+});
+
+test("legacy desktop pairing keeps its expected API origin and redirects only the browser", async () => {
+  const req = new Request("https://streamerz.streamerz-web.workers.dev/api/v1/desktop/pair/start", {
+    method: "POST",
+    body: JSON.stringify({
+      device_name: "Test PC", platform: "linux", app_version: "1.11.0",
+      state: "s".repeat(43), code_challenge: "a".repeat(43), redirect_uri: "http://127.0.0.1:3000/callback",
+    }),
+  });
+  const response = await handle(req, {
+    ...config, DESKTOP_ENABLED: "true", SUPABASE_SECRET_KEY: "sb_secret_fixture",
+  }, async () => Response.json(true));
+  assert.equal(response.status, 201);
+  const authorizationUrl = new URL((await response.json()).authorization_url);
+  assert.equal(authorizationUrl.origin + authorizationUrl.pathname, "https://streamerz.streamerz-web.workers.dev/account/");
+  assert.match(authorizationUrl.searchParams.get("pair"), /^[a-f0-9-]{36}$/);
+  const redirect = await worker.fetch(new Request(authorizationUrl), {});
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get("Location"), "https://streamerz.app/account/" + authorizationUrl.search);
+
+  authorizationUrl.searchParams.set("code", "existing-pkce-callback");
+  const served = await worker.fetch(new Request(authorizationUrl), {
+    ASSETS: { fetch: () => new Response("account page") },
+  });
+  assert.equal(await served.text(), "account page");
+});
+
+test("pages are served in the visitor's language at the same URL", async () => {
+  const { browserLocale, negotiateLocale } = await import("../src/lib/locale.js");
+  assert.equal(browserLocale("pt-BR,pt;q=0.9,en;q=0.8"), "pt-BR");
+  assert.equal(browserLocale("en-US,pt;q=0.5"), "en");
+  assert.equal(browserLocale("fr-FR,pt-PT;q=0.7"), "pt-BR");
+  assert.equal(browserLocale("de, en;q=0, pt;q=0"), "en");
+  assert.equal(negotiateLocale("a=1; streamerz-language=en", "pt-BR"), "en");
+  assert.equal(negotiateLocale("streamerz-language=xx", "pt-BR"), "pt-BR");
+
+  const built = new Set(["/", "/pt-br/", "/guides/chat/", "/pt-br/guides/chat/", "/dev/"]);
+  const seen = [];
+  const env = {
+    ASSETS: {
+      fetch(req) {
+        const { pathname } = new URL(req.url);
+        seen.push(pathname);
+        return built.has(pathname)
+          ? new Response(pathname, { headers: { "Content-Type": "text/html; charset=utf-8" } })
+          : new Response("not found", { status: 404, headers: { "Content-Type": "text/html" } });
+      },
+    },
+  };
+  const page = (path, headers = {}) => worker.fetch(new Request("https://streamerz.app" + path, { headers }), env);
+
+  let res = await page("/guides/chat/", { "Accept-Language": "pt-BR,en;q=0.5" });
+  assert.equal(await res.text(), "/pt-br/guides/chat/");
+  assert.equal(res.headers.get("Content-Language"), "pt-BR");
+  assert.match(res.headers.get("Vary"), /Accept-Language, Cookie/);
+
+  res = await page("/guides/chat/", { "Accept-Language": "pt-BR", Cookie: "streamerz-language=en" });
+  assert.equal(await res.text(), "/guides/chat/");
+  assert.equal(res.headers.get("Content-Language"), "en");
+
+  // Pages without a translated build fall back to English.
+  res = await page("/dev/", { Cookie: "streamerz-language=pt-BR" });
+  assert.equal(await res.text(), "/dev/");
+  assert.equal(res.headers.get("Content-Language"), "en");
+
+  res = await page("/pt-br/guides/chat/?x=1");
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get("Location"), "/guides/chat/?x=1");
+  assert.match(res.headers.get("Set-Cookie"), /^streamerz-language=pt-BR; Path=\/;.*Secure/);
+
+  // API routes never reach the asset fetch.
+  seen.length = 0;
+  res = await worker.fetch(new Request("https://streamerz.app/api/nope"), { ...env });
+  assert.equal(res.status, 404);
+  assert.deepEqual(seen, []);
 });

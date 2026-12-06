@@ -1,0 +1,19 @@
+---
+import { localizedRoutes } from "../../lib/i18n.js";
+
+export function getStaticPaths() {
+  const pages = import.meta.glob(["../**/*.astro", "!../pt-br/**", "!../dev/**"], {
+    eager: true,
+    import: "default",
+  });
+  return localizedRoutes.map((route) => {
+    const page = route.slice(1, -1) || undefined;
+    const View = pages[`../${page ?? "index"}.astro`] ?? pages[`../${page}/index.astro`];
+    return { params: { page }, props: { View } };
+  });
+}
+
+const { View } = Astro.props;
+---
+
+<View />

@@ -1,27 +1,31 @@
 ---
+import { localeFor, translator } from "../../lib/i18n.js";
 import Page from "../../layouts/Page.astro";
 import Icon from "../../components/Icon.astro";
 import { manual } from "../../lib/release.js";
+const locale = localeFor(Astro.url.pathname);
+const t = translator(locale);
+
 ---
 
-<Page title="Add a clock overlay" description="Serve a built-in clock locally and drop it into OBS.">
+<Page title={t("Add a clock overlay")} description={t("Serve a built-in clock locally and drop it into OBS.")}>
   <article class="prose">
-    <a class="back-link" href="/guides/"><Icon name="book-open" size={14} /> Guides</a>
-    <h1>Add a clock overlay</h1>
+    <a class="back-link" href="/guides/"><Icon name="book-open" size={14} /> {t("Guides")}</a>
+    <h1>{t("Add a clock overlay")}</h1>
     <ol>
-      <li>Open <strong>Servers</strong> and enable the <strong>HTTP server</strong> (port <code>7474</code>).</li>
-      <li>Open <strong>Overlays &gt; Examples &gt; Clock &gt; Add</strong> (or <strong>Import</strong> a <code>.streamerz</code> file).</li>
-      <li>Click <strong>Add to OBS</strong> or <strong>Copy URL</strong> into a Browser source.</li>
-      <li>Edit colors, font size, or format in <strong>Settings</strong>; OBS updates live.</li>
+      <li>{t("Open Servers and enable the HTTP server (port 7474).")}</li>
+      <li>{t("Open Overlays > Examples > Clock > Add (or Import a .streamerz file).")}</li>
+      <li>{t("Click Add to OBS or Copy URL into a Browser source.")}</li>
+      <li>{t("Edit colors, font size, or format in Settings. OBS updates live.")}</li>
     </ol>
 
     <figure class="showcase-frame liquid-panel" style="margin-block: 1.5rem;">
-      <img src="/images/overlays.webp" alt="Streamerz Overlays page" width="1100" height="800" />
+      <img src="/images/overlays.webp" alt={t("Streamerz Overlays page")} width="1100" height="800" />
     </figure>
 
     <div class="btn-row">
-      <a class="btn btn-primary" href="/studio/"><Icon name="palette" size={15} /><span>Overlay Studio</span></a>
-      <a class="btn btn-ghost" href={manual + "docs/OVERLAYS.md"}><Icon name="external-link" size={15} /><span>Overlay API</span></a>
+      <a class="btn btn-primary" href="/studio/"><Icon name="palette" size={15} /><span>{t("Overlay Studio")}</span></a>
+      <a class="btn btn-ghost" href={manual + "docs/OVERLAYS.md"}><Icon name="external-link" size={15} /><span>{t("Overlay API")}</span></a>
     </div>
   </article>
 </Page>

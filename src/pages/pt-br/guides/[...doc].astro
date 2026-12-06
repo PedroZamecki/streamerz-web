@@ -1,0 +1,16 @@
+---
+import GuideDoc from "../../../components/GuideDoc.astro";
+import { guideRoute } from "../../../lib/guides.js";
+import { guidePaths, loadDocs } from "../../../lib/guide-source.js";
+
+export async function getStaticPaths() {
+  return guidePaths(await loadDocs()).map((path) => ({
+    params: { doc: guideRoute(path)!.slice("/guides/".length, -1) },
+    props: { path },
+  }));
+}
+
+const { path } = Astro.props;
+---
+
+<GuideDoc path={path} />
