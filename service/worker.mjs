@@ -1,6 +1,8 @@
 import { desktopSecret, handleDesktop } from "./desktop.mjs";
 import { handleDesktopDomain } from "./desktop-domain.mjs";
 import { handleKick } from "./kick.mjs";
+import { handleStreamlabs } from "./streamlabs.mjs";
+import { handleStreamElements } from "./streamelements.mjs";
 import { downloads, repo } from "../src/lib/release.js";
 import { siteOrigin } from "../src/lib/site.js";
 import { LANGUAGE_COOKIE, LOCALE_PREFIX, negotiateLocale, splitLocalePath } from "../src/lib/locale.js";
@@ -238,6 +240,14 @@ export async function handle(request, env, upstream = fetch) {
 
   if (path.startsWith("/api/v1/kick/")) {
     return handleKick(request, env, upstream, { json, readJsonBody });
+  }
+
+  if (path.startsWith("/api/v1/streamlabs/")) {
+    return handleStreamlabs(request, env, upstream, { json, readJsonBody });
+  }
+
+  if (path.startsWith("/api/v1/streamelements/")) {
+    return handleStreamElements(request, env, upstream, { json, readJsonBody });
   }
 
   const settings = pilotSettings(env);

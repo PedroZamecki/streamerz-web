@@ -53,14 +53,18 @@ export function readLocalSupabaseStatus() {
   }
 }
 
-function kickEnv(merged) {
-  if (merged.KICK_ENABLED !== "true") return {};
-  return {
-    KICK_ENABLED: "true",
-    KICK_CLIENT_ID: merged.KICK_CLIENT_ID || "",
-    KICK_CLIENT_SECRET: merged.KICK_CLIENT_SECRET || "",
-    ...(merged.KICK_REDIRECT_URIS ? { KICK_REDIRECT_URIS: merged.KICK_REDIRECT_URIS } : {}),
-  };
+function oauthHelperEnv(merged) {
+  const out = {};
+  for (const prefix of ["KICK", "STREAMLABS", "STREAMELEMENTS"]) {
+    if (merged[`${prefix}_ENABLED`] !== "true") continue;
+    out[`${prefix}_ENABLED`] = "true";
+    out[`${prefix}_CLIENT_ID`] = merged[`${prefix}_CLIENT_ID`] || "";
+    out[`${prefix}_CLIENT_SECRET`] = merged[`${prefix}_CLIENT_SECRET`] || "";
+    if (merged[`${prefix}_REDIRECT_URIS`]) {
+      out[`${prefix}_REDIRECT_URIS`] = merged[`${prefix}_REDIRECT_URIS`];
+    }
+  }
+  return out;
 }
 
 export function resolveSupabaseEnv({ preferLocal = false } = {}) {
@@ -84,7 +88,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
           SUPABASE_SERVICE_ROLE_KEY: merged.SUPABASE_SERVICE_ROLE_KEY || "",
           DESKTOP_BACKUP_WRITES_ENABLED: merged.DESKTOP_BACKUP_WRITES_ENABLED || "true",
         } : {}),
-        ...kickEnv(merged),
+        ...oauthHelperEnv(merged),
       },
       mailpitUrl: merged.MAILPIT_URL || null,
       studioUrl: null,
@@ -110,7 +114,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
           [local.secretKey?.startsWith("sb_secret_") ? "SUPABASE_SECRET_KEY" : "SUPABASE_SERVICE_ROLE_KEY"]: local.secretKey,
           DESKTOP_BACKUP_WRITES_ENABLED: merged.DESKTOP_BACKUP_WRITES_ENABLED || "true",
         } : {}),
-        ...kickEnv(merged),
+        ...oauthHelperEnv(merged),
       },
       mailpitUrl: local.mailpitUrl,
       studioUrl: local.studioUrl,
@@ -125,7 +129,7 @@ export function resolveSupabaseEnv({ preferLocal = false } = {}) {
       PILOT_ENABLED: "false",
       PILOT_OPEN_SIGNUPS: "false",
       PILOT_CONTACT: merged.PILOT_CONTACT || "",
-      ...kickEnv(merged),
+      ...oauthHelperEnv(merged),
     },
     mailpitUrl: null,
     studioUrl: null,

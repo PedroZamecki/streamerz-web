@@ -16,6 +16,16 @@
       "name": "KICK_EDGE_LIMIT",
       "namespace_id": "1110002",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "STREAMLABS_EDGE_LIMIT",
+      "namespace_id": "1110003",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "STREAMELEMENTS_EDGE_LIMIT",
+      "namespace_id": "1110004",
+      "simple": { "limit": 20, "period": 60 }
     }
   ],
   "assets": {

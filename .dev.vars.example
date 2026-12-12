@@ -19,3 +19,15 @@ KICK_ENABLED=false
 KICK_CLIENT_ID=
 KICK_CLIENT_SECRET=
 KICK_REDIRECT_URIS=http://127.0.0.1:45563/callback
+# Opt in to the stateless Streamlabs OAuth token helper (works signed out, stores no tokens).
+# Set STREAMLABS_CLIENT_SECRET with `wrangler secret put STREAMLABS_CLIENT_SECRET` in production.
+STREAMLABS_ENABLED=false
+STREAMLABS_CLIENT_ID=
+STREAMLABS_CLIENT_SECRET=
+STREAMLABS_REDIRECT_URIS=http://127.0.0.1:45565/callback
+# Opt in to the stateless StreamElements OAuth token helper (works signed out, stores no tokens).
+# Set STREAMELEMENTS_CLIENT_SECRET with `wrangler secret put STREAMELEMENTS_CLIENT_SECRET` in production.
+STREAMELEMENTS_ENABLED=false
+STREAMELEMENTS_CLIENT_ID=
+STREAMELEMENTS_CLIENT_SECRET=
+STREAMELEMENTS_REDIRECT_URIS=http://127.0.0.1:45566/callback

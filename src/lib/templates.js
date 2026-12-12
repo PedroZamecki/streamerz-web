@@ -275,6 +275,41 @@ setInterval(()=>{if(remaining>0){remaining--;render();}},1000);
 </script></body></html>`;
 }
 
+const TEMPLATE_ICONS = {
+  clock: "lucide:clock",
+  goal: "lucide:target",
+  "now-playing": "lucide:music",
+  "starting-soon": "lucide:timer",
+};
+
+function templateMetadata(design, kind, name, { width, height, requires } = {}) {
+  const icon =
+    typeof design.icon === "string" && design.icon.trim()
+      ? design.icon.trim()
+      : TEMPLATE_ICONS[kind] ?? TEMPLATE_ICONS.clock;
+  const category =
+    typeof design.category === "string" && design.category.trim()
+      ? design.category.trim()
+      : "overlays";
+  const hasActions =
+    (Array.isArray(design.actions) && design.actions.length > 0) ||
+    (Array.isArray(design.commands) && design.commands.length > 0) ||
+    (Array.isArray(design.timers) && design.timers.length > 0);
+  const hideActions =
+    typeof design.hideActions === "boolean" ? design.hideActions : hasActions ? true : undefined;
+
+  return {
+    id: "streamerz.web." + design.id,
+    version: "1.0.0",
+    author: design.author || "",
+    icon,
+    category,
+    ...(hideActions ? { hideActions: true } : {}),
+    ...(requires ? { requires } : {}),
+    pages: [{ file: "index.html", title: name, width, height }],
+  };
+}
+
 export function buildManifest(design) {
   const kind = design.template_kind || "clock";
   const cfg = normalizeConfig(kind, design.config);
@@ -297,12 +332,7 @@ export function buildManifest(design) {
           { name: "showPercent", label: "Show percent", kind: "boolean", default: cfg.showPercent },
         ],
         files: [{ name: "index.html" }],
-        template: {
-          id: "streamerz.web." + design.id,
-          version: "1.0.0",
-          author: design.author || "",
-          pages: [{ file: "index.html", title: name, width: 520, height: 140 }],
-        },
+        template: templateMetadata(design, kind, name, { width: 520, height: 140 }),
       },
     };
   }
@@ -320,13 +350,11 @@ export function buildManifest(design) {
           { name: "sampleArtist", label: "Fallback artist", kind: "text", default: cfg.sampleArtist },
         ],
         files: [{ name: "index.html" }],
-        template: {
-          id: "streamerz.web." + design.id,
-          version: "1.0.0",
-          author: design.author || "",
+        template: templateMetadata(design, kind, name, {
+          width: 460,
+          height: 120,
           requires: ["spotify"],
-          pages: [{ file: "index.html", title: name, width: 460, height: 120 }],
-        },
+        }),
       },
     };
   }
@@ -345,12 +373,7 @@ export function buildManifest(design) {
           { name: "secondary", label: "Timer color", kind: "color", default: cfg.secondary },
         ],
         files: [{ name: "index.html" }],
-        template: {
-          id: "streamerz.web." + design.id,
-          version: "1.0.0",
-          author: design.author || "",
-          pages: [{ file: "index.html", title: name, width: 1920, height: 1080 }],
-        },
+        template: templateMetadata(design, kind, name, { width: 1920, height: 1080 }),
       },
     };
   }
@@ -371,12 +394,7 @@ export function buildManifest(design) {
         { name: "preset", label: "Style", kind: "choice", default: cfg.preset, options: ["glass", "neon", "broadcast", "minimal"] },
       ],
       files: [{ name: "index.html" }],
-      template: {
-        id: "streamerz.web." + design.id,
-        version: "1.0.0",
-        author: design.author || "",
-        pages: [{ file: "index.html", title: name, width: 460, height: 180 }],
-      },
+      template: templateMetadata(design, kind, name, { width: 460, height: 180 }),
     },
   };
 }
@@ -392,7 +410,13 @@ export function packageOverlay(design) {
         : kind === "starting-soon"
           ? buildStartingSoonHtml()
           : buildClockHtml();
-  const actions = { actions: [], commands: [], timers: [] };
+  const actions = {
+    data: {
+      actions: Array.isArray(design.actions) ? design.actions : [],
+      commands: Array.isArray(design.commands) ? design.commands : [],
+      timers: Array.isArray(design.timers) ? design.timers : [],
+    },
+  };
   return zipSync(
     {
       "template.json": strToU8(JSON.stringify(manifest, null, 2)),
