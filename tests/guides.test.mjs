@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guideRoute, translationPath } from "../src/lib/guides.js";
+import { guideRoute, isNewerRelease, translationPath } from "../src/lib/guides.js";
 import { renderDoc } from "../src/lib/markdown.js";
 
 test("guide routes cover the listed docs, translations and every reference page", () => {
@@ -11,6 +11,10 @@ test("guide routes cover the listed docs, translations and every reference page"
   assert.equal(guideRoute("docs/PLAN.md"), null);
   assert.equal(translationPath("docs/CHAT.md", "pt-BR"), "docs/CHAT.pt-BR.md");
   assert.equal(translationPath("docs/CHAT.md", "en"), "docs/CHAT.md");
+  assert.equal(isNewerRelease("v1.14.0", "v1.13.0"), true);
+  assert.equal(isNewerRelease("v1.13.0", "v1.13.0"), false);
+  assert.equal(isNewerRelease("v1.12.3", "v1.13.0"), false);
+  assert.equal(isNewerRelease("v1.13.0", ""), true);
 });
 
 test("repository Markdown renders safely with links kept on the site", () => {
