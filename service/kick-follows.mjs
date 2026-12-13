@@ -166,7 +166,8 @@ export class KickFollows {
     const { storage } = this.state;
     const now = Date.now();
     // Require another desktop session check periodically. Reconnects can resume from the last event.
-    for (const socket of this.state.getWebSockets()) {
+    const sockets = this.state.getWebSockets();
+    for (const socket of sockets) {
       if (now - socket.deserializeAttachment() >= 900000) socket.close(1000, "Renew");
     }
     const expired = [];
@@ -174,7 +175,8 @@ export class KickFollows {
       if (Date.parse(JSON.parse(value).time) <= now - 300000) expired.push(key);
     }
     while (expired.length) await storage.delete(expired.splice(0, 128));
-    if (!this.state.getWebSockets().length) {
+    // Keep the subscription and replay buffer until the next alarm when the last socket renews.
+    if (!sockets.length && !this.state.getWebSockets().length) {
       const active = await storage.get("subscription");
       if (active?.owned) {
         try {

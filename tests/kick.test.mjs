@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handle } from "../service/worker.mjs";
+import { KickFollows } from "../service/kick-follows.mjs";
 
 const KICK_URL = "https://id.kick.com/oauth/token";
 const DEFAULT_REDIRECT = "http://127.0.0.1:45563/callback";
@@ -449,4 +450,34 @@ test("kick rate limit enforces per-IP CF-Connecting-IP quota at the edge", async
   assert.equal(failedClosed.status, 503);
   assertJsonNoStore(failedClosed);
   assert.deepEqual(await failedClosed.json(), { error: "kick_unavailable" });
+});
+
+test("the last desktop can renew without losing the Kick subscription or replay buffer", async () => {
+  let connected = true;
+  let alarm;
+  let cleared = false;
+  const socket = {
+    deserializeAttachment: () => Date.now() - 900001,
+    close(code, reason) {
+      assert.equal(code, 1000);
+      assert.equal(reason, "Renew");
+      connected = false;
+    },
+  };
+  const state = {
+    getWebSockets: () => connected ? [socket] : [],
+    storage: {
+      list: async () => new Map(),
+      get: async () => ({ owned: false }),
+      deleteAll: async () => { cleared = true; },
+      setAlarm: async (time) => { alarm = time; },
+    },
+  };
+  const room = new KickFollows(state, {});
+  await room.alarm();
+  assert.equal(connected, false);
+  assert.equal(cleared, false);
+  assert.ok(alarm > Date.now());
+  await room.alarm();
+  assert.equal(cleared, true);
 });
