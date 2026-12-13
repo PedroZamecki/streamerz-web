@@ -195,7 +195,16 @@ test("setup backups keep sealed parts per owner, rotate snapshots and enforce pl
   assert.deepEqual(await setup("delete", { id: last }), { deleted: true, garbage: [hash(2)] });
   assert.equal((await setup("delete", { id: last })).error, "not_found");
 
-  // Abandoned uploads are retired by a later change after a day.
+  // Quota alone lets a full account recover from an abandoned upload.
+  await db.exec("reset role");
+  await db.query("update private.setup_parts set touched = now() - interval '2 days' where hash = $1", [hash(7)]);
+  await db.exec("set role service_role");
+  const recovered = await setup("quota");
+  assert.deepEqual(recovered.garbage, [hash(7)]);
+  assert.equal(recovered.usedBytes, 0);
+  assert.equal((await setup("quota")).garbage, undefined);
+
+  // A later write also collects abandoned uploads.
   assert.deepEqual(await setup("reserve", { hash: hash(5), bytes: 100 }), {});
   await db.exec("reset role");
   await db.query("update private.setup_parts set touched = now() - interval '2 days' where hash = $1", [hash(5)]);

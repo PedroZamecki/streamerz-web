@@ -149,7 +149,7 @@ repository's `PLAN.md` ("Online setup backup contract (v1, both repositories)").
   A save that still doesn't fit is refused and changes nothing. Other errors: `409 missing_part`,
   `409 busy` (the same part is being written or deleted), `429 rate_limited`.
 - [x] Deleting or replacing a snapshot retires the parts no snapshot uses and deletes them from R2.
-  Uploads abandoned for a day, and R2 deletions that failed, are retried on a later change.
+  Uploads abandoned for a day, and R2 deletions that failed, are retried on the next quota check, save or deletion.
 - [x] Rate limits: the shared per-address `DESKTOP_EDGE_LIMIT` (90 a minute) plus
   `SETUP_BACKUP_EDGE_LIMIT` per account (120 a minute).
 - [x] Tests: PGlite SQL (`tests/database.test.mjs`), pgTAP (`supabase/tests/rls_and_rpc.sql`), Worker

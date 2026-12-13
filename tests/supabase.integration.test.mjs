@@ -512,6 +512,20 @@ if (resolved.source !== "local-supabase") {
       assert.equal(await setupBucket.head(keyOf(two.hash)), null);
       assert.equal((await setup("parts/" + two.hash)).status, 404);
       assert.equal((await setup("quota")).data.usedBytes, 0);
+
+      // Optional Rust client test. Pass only a disposable local session over stdin.
+      if (process.env.STREAMERZ_SETUP_TEST) {
+        const client = spawn(process.env.STREAMERZ_SETUP_TEST,
+          ["--ignored", "--exact", "cloud::tests::setup_through_local_worker"],
+          { stdio: ["pipe", "pipe", "inherit"] });
+        let output = "";
+        client.stdout.on("data", (chunk) => { output += chunk; });
+        client.stdin.end(new URL(apiBase).port + " " + token + "\n");
+        const [status] = await once(client, "exit");
+        assert.equal(status, 0, output);
+        assert.match(output, /1 passed/);
+        assert.equal((await setup("quota")).data.usedBytes, 0);
+      }
     }
 
     // 9. A reviewed overlay is installed from private storage only by its owner or grantee.

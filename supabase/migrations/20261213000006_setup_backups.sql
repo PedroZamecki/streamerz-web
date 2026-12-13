@@ -151,7 +151,10 @@ begin
 
   case p_op
   when 'quota' then
-    return plan || jsonb_build_object('usedBytes', private.setup_used(uid), 'salt', acct.salt);
+    -- A full account with only abandoned uploads has no snapshot it can delete.
+    garbage := private.setup_retire(uid, '{}');
+    return plan || jsonb_build_object('usedBytes', private.setup_used(uid), 'salt', acct.salt)
+      || case when cardinality(garbage) > 0 then jsonb_build_object('garbage', garbage) else '{}'::jsonb end;
   when 'check' then
     return jsonb_build_object('missing', array(
       select distinct x from jsonb_array_elements_text(p_data->'hashes') x

@@ -2,7 +2,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(28);
 
 -- Ensure dedicated test users exist inside this rolled-back transaction.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
@@ -172,7 +172,7 @@ select is(
   'deleting auth user cascades owned designs'
 );
 
--- 18-27. Online setup backups: private tables, desktop-only RPC, service-role plans
+-- 18-28. Online setup backups: private tables, desktop-only RPC, service-role plans
 reset role;
 insert into private.desktop_devices (id, owner_id, device_name, platform, app_version, pairing_fingerprint)
 values ('d5000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'Tap rig', 'linux', '1.15.0', 'test-tap-setup');
@@ -218,6 +218,13 @@ select is(
   'media_not_in_plan',
   'free accounts cannot store media'
 );
+
+reset role;
+insert into private.setup_parts(owner_id, hash, bytes, state, touched)
+values ('d0000000-0000-4000-8000-000000000002', repeat('f',64), 5000000, 'writing', now() - interval '2 days');
+set local role service_role;
+select is(public.desktop_setup(repeat('e',64), 'quota', '{}')->>'usedBytes', '0',
+  'checking quota frees bytes from a stalled upload even without a snapshot');
 
 select is(public.grant_setup_plan('d0000000-0000-4000-8000-000000000002', 'plus300', null)->>'maxSnapshots', '10',
   'the service role grants a plan');
