@@ -1,0 +1,52 @@
+---
+import Page from "../layouts/Page.astro";
+import Icon from "./Icon.astro";
+import { localeFor, translator } from "../lib/i18n.js";
+
+const { title, description, heading = title } = Astro.props;
+const t = translator(localeFor(Astro.url.pathname));
+const pages = [["privacy", "shield-check", "Privacy"], ["terms", "file-text", "Terms"]] as const;
+---
+
+<Page {title} {description}>
+  <div class="container legal">
+    <nav>
+      {pages.map(([path, icon, label]) => (
+        <a href={`/${path}/`} aria-current={title === t(label) ? "page" : undefined}>
+          <Icon name={icon} size={17} />{t(label)}
+        </a>
+      ))}
+    </nav>
+    <article class="prose">
+      <h1>{heading}</h1>
+      <slot />
+    </article>
+  </div>
+</Page>
+
+<style>
+  .legal {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 3rem;
+    max-inline-size: 60rem;
+    align-items: start;
+    padding-block: clamp(2rem, 5vw, 4rem);
+  }
+  .prose { padding: 0; inline-size: 100%; }
+  nav { display: grid; position: sticky; inset-block-start: 6rem; }
+  a {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+  a:hover, [aria-current] { background: var(--surface-2); }
+  [aria-current] { color: var(--accent); font-weight: 650; }
+  @media (width <= 760px) {
+    .legal { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    nav { position: static; display: flex; }
+  }
+</style>

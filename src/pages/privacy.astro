@@ -1,14 +1,12 @@
 ---
 import { localeFor, translator } from "../lib/i18n.js";
-import Page from "../layouts/Page.astro";
+import Legal from "../components/Legal.astro";
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
 
 ---
 
-<Page title={t("Privacy")} description={t("How Streamerz Web handles data, backups, and accounts.")}>
-  <article class="prose">
-    <h1>{t("Privacy")}</h1>
+<Legal title={t("Privacy")} description={t("How Streamerz Web handles data, backups, and accounts.")}>
     <h2>{t("Public site & Studio")}</h2>
     <p>
       {locale === "pt-BR" ? <>
@@ -41,5 +39,4 @@ const t = translator(locale);
       review our <a href="/terms/">{t("Terms")}</a>.
       </>}
     </p>
-  </article>
-</Page>
+</Legal>
