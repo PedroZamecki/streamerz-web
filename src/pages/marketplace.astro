@@ -8,6 +8,10 @@ import Icon from "../components/Icon.astro";
 import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
+const categoryIcons = {
+  alerts: "bell", chat: "message-square", clocks: "clock", goals: "target",
+  music: "music", interactive: "gamepad", docks: "layout-grid", screens: "tv",
+} as const;
 
 
 ---
@@ -53,7 +57,7 @@ const t = translator(locale);
           {BUILTIN_OVERLAYS.map((item) => (
             <article class="liquid-card stack-sm" data-official-card data-category={item.category}
               data-search={`${t(item.name)} ${t(item.summary)} ${item.name} ${item.summary}`}>
-              <h3>{t(item.name)}</h3>
+              <h3 class="section-title-row"><Icon name={categoryIcons[item.category as keyof typeof categoryIcons]} size={19} />{t(item.name)}</h3>
               <p>{t(item.summary)}</p>
               <div class="card-footer">
                 <span>{item.platforms.join(" / ")}</span>

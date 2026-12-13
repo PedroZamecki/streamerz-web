@@ -93,7 +93,7 @@ const t = translator(locale);
           </div>
 
           <p class="field-hint">
-            Import the file in Streamerz under <strong>{t("Overlays")}</strong>. Enable HTTP (7474) and choose <strong>Add to OBS</strong>.
+            {t("Import the file in Streamerz under Overlays. Enable HTTP (7474) and choose Add to OBS.")}
           </p>
         </div>
 
@@ -111,7 +111,7 @@ const t = translator(locale);
           </div>
 
           <div class="field-grid" data-for="clock">
-            <InputField id="st-label" label={t("Label")} type="text" maxlength="60" value="LOCAL TIME" />
+            <InputField id="st-label" label={t("Label")} type="text" maxlength="60" value={t("LOCAL TIME")} />
             <div class="field-row">
               <InputField id="st-color" label={t("Text")} type="color" value="#f8fafc" />
               <InputField id="st-accent" label={t("Accent")} type="color" value="#22d3ee" />
@@ -269,7 +269,16 @@ const t = translator(locale);
   const requestedKind = new URLSearchParams(location.search).get("template");
 
   const initialKind = requestedKind && Object.hasOwn(TEMPLATE_DEFAULTS, requestedKind) ? requestedKind : undefined;
-  let draft = readStudioDraft(initialKind) ?? createDraft(initialKind);
+  function newOverlay(kind?: string) {
+    const fresh = createDraft(kind);
+    fresh.title = t(fresh.title);
+    for (const key of ["label", "headline", "subtext"]) {
+      if (fresh.config[key]) fresh.config[key] = t(fresh.config[key]);
+    }
+    return fresh;
+  }
+
+  let draft = readStudioDraft(initialKind) ?? newOverlay(initialKind);
 
   let activeSession: any = null;
 
@@ -423,7 +432,7 @@ const t = translator(locale);
     tab.addEventListener("click", () => {
       const nextKind = tab.dataset.kind!;
       if (nextKind === draft.template_kind) return;
-      draft = readStudioDraft(nextKind) ?? createDraft(nextKind);
+      draft = readStudioDraft(nextKind) ?? newOverlay(nextKind);
       populateForm();
       status.textContent = t("Loaded {name}.", { name: tab.textContent?.trim() });
     });
@@ -452,7 +461,7 @@ const t = translator(locale);
   });
 
   el("st-reset").addEventListener("click", () => {
-    draft = createDraft(draft.template_kind);
+    draft = newOverlay(draft.template_kind);
     populateForm();
     status.textContent = t("Reset to defaults.");
   });
