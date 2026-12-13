@@ -20,6 +20,7 @@ async function bootDb(t) {
     "20261127000001_backup_interest.sql",
     "20261128000002_platform_mvp.sql",
     "20261204000003_desktop_sessions.sql",
+    "20261213000006_setup_backups.sql",
   ]) {
     const sql = await readFile(
       new URL("../supabase/migrations/" + file, import.meta.url),
@@ -74,6 +75,143 @@ test("desktop session functions are private and consume codes and rotated refres
   assert.equal((await query("public.desktop_session_account($1)", [nextAccess])).account_id, alice);
   assert.equal((await query(rotate, [refresh, nextAccess, nextRefresh])).reason, "invalid_grant");
   assert.equal(await query("public.desktop_session_account($1)", [nextAccess]), null);
+});
+
+test("setup backups keep sealed parts per owner, rotate snapshots and enforce plans", async (t) => {
+  const db = await bootDb(t);
+  const query = async (sql, args) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+  const devices = ["57000000-0000-4000-8000-000000000001", "57000000-0000-4000-8000-000000000002"];
+  const [aliceAccess, bobAccess] = ["1".repeat(64), "2".repeat(64)];
+  await db.query("insert into auth.users values ($1, 'alice@example.org'), ($2, 'bob@example.org')", [alice, bob]);
+  await db.query(`insert into private.desktop_devices(id, owner_id, device_name, platform, app_version, pairing_fingerprint)
+    values ($1, $2, 'Rig', 'linux', '1.15.0', 'test-setup-a'), ($3, $4, 'Rig', 'windows', '1.15.0', 'test-setup-b')`,
+  [devices[0], alice, devices[1], bob]);
+  await db.query(`insert into private.desktop_sessions(device_id, access_digest, access_expires_at, refresh_digest, refresh_expires_at)
+    values ($1, $2, now() + interval '1 hour', repeat('3', 64), now() + interval '1 day'),
+      ($3, $4, now() + interval '1 hour', repeat('4', 64), now() + interval '1 day')`,
+  [devices[0], aliceAccess, devices[1], bobAccess]);
+
+  await db.exec("set role authenticated");
+  await assert.rejects(query("public.desktop_setup($1,'quota','{}')", [aliceAccess]), /permission denied/);
+  await assert.rejects(query("public.grant_setup_plan($1,'plus100',null)", [alice]), /permission denied/);
+  await assert.rejects(db.query("insert into private.setup_plans values ($1,'plus300',1,1,true,null)", [alice]),
+    /permission denied/);
+  await db.exec("reset role; set role anon");
+  await assert.rejects(db.query("select * from private.setup_parts"), /permission denied/);
+  await db.exec("reset role; set role service_role");
+
+  const setup = (op, data = {}, access = aliceAccess) => query("public.desktop_setup($1,$2,$3)", [access, op, data]);
+  assert.equal((await setup("quota", {}, "0".repeat(64))).error, "access_denied");
+  const quota = await setup("quota");
+  assert.deepEqual({ ...quota, salt: undefined }, {
+    plan: "free", limitBytes: 5_000_000, maxSnapshots: 1, media: false, usedBytes: 0, salt: undefined,
+  });
+  assert.match(quota.salt, /^[0-9a-f-]{36}$/);
+  assert.equal((await setup("quota")).salt, quota.salt, "the salt is made once");
+  assert.notEqual((await setup("quota", {}, bobAccess)).salt, quota.salt);
+
+  const hash = (n) => n.toString(16).padStart(64, "0");
+  const upload = async (h, bytes, access) => {
+    const reserved = await setup("reserve", { hash: h, bytes }, access);
+    if (reserved.error || reserved.exists) return reserved;
+    return setup("finish", { hash: h }, access);
+  };
+  assert.equal((await setup("reserve", { hash: "x", bytes: 100 })).error, "invalid_input");
+  assert.equal((await setup("reserve", { hash: hash(1), bytes: 27 })).error, "invalid_input");
+  assert.equal((await setup("reserve", { hash: hash(1), bytes: 5_000_001 })).error, "quota_exceeded");
+  assert.deepEqual(await setup("reserve", { hash: hash(1), bytes: 3_000_000 }), {});
+  assert.equal((await setup("reserve", { hash: hash(1), bytes: 3_000_000 })).error, "busy");
+  assert.deepEqual((await setup("check", { hashes: [hash(1), hash(1)] })).missing, [hash(1)], "writing is not stored");
+  assert.equal((await setup("read", { hash: hash(1) })).error, "not_found");
+  await setup("finish", { hash: hash(1) });
+  assert.equal((await setup("read", { hash: hash(1) })).bytes, 3_000_000);
+  assert.equal((await setup("read", { hash: hash(1) }, bobAccess)).error, "not_found", "parts are per owner");
+  assert.deepEqual((await setup("check", { hashes: [hash(1)] }, bobAccess)).missing, [hash(1)]);
+  assert.equal((await upload(hash(1), 3_000_000)).exists, true, "a part is stored once");
+  assert.equal((await setup("reserve", { hash: hash(2), bytes: 2_000_001 })).error, "quota_exceeded");
+
+  const snapshot = (parts, kinds = ["scenes", "actions"]) =>
+    ({ label: "", made: 1_765_600_000, kinds, manifest: "A".repeat(100), parts });
+  assert.equal((await setup("save", snapshot([hash(1)], ["scenes", "media"]))).error, "media_not_in_plan");
+  assert.equal((await setup("save", snapshot([hash(1)], ["sounds"]))).error, "media_not_in_plan");
+  assert.equal((await setup("save", snapshot([hash(1), hash(9)]))).error, "missing_part");
+  assert.equal((await setup("save", snapshot([hash(1)], ["unknown"]))).error, "invalid_input");
+  assert.equal((await setup("save", { ...snapshot([hash(1)]), manifest: "short" })).error, "invalid_input");
+  const first = await setup("save", snapshot([hash(1), hash(1)]));
+  assert.deepEqual(first.garbage, []);
+  assert.deepEqual(await setup("list"), [{
+    id: first.id, label: "", made: 1_765_600_000, size: 3_000_100, kinds: ["actions", "scenes"],
+  }]);
+  assert.deepEqual(await setup("get", { id: first.id }), { manifest: "A".repeat(100), parts: [hash(1)] });
+  assert.equal((await setup("get", { id: first.id }, bobAccess)).error, "not_found");
+  assert.equal((await setup("get", { id: "nope" })).error, "not_found");
+  assert.equal((await setup("quota")).usedBytes, 3_000_100);
+
+  // The free plan keeps one snapshot: a new 4 MB one fits because the old one goes first.
+  assert.deepEqual(await upload(hash(2), 4_000_000), {});
+  assert.equal((await setup("quota")).usedBytes, 7_000_100, "over the plan only until the next snapshot");
+  assert.equal((await setup("reserve", { hash: hash(3), bytes: 1_000_001 })).error, "quota_exceeded");
+  const second = await setup("save", snapshot([hash(2)]));
+  assert.deepEqual(second.garbage, [hash(1)], "the replaced snapshot's parts are retired");
+  assert.equal((await setup("list")).length, 1);
+  assert.equal((await setup("get", { id: first.id })).error, "not_found");
+  assert.deepEqual((await setup("check", { hashes: [hash(1)] })).missing, [hash(1)]);
+  assert.equal((await setup("reserve", { hash: hash(1), bytes: 3_000_000 })).error, "busy", "until R2 confirms");
+  assert.deepEqual(await setup("purged", { hashes: [hash(1)] }), {});
+  assert.equal((await setup("quota")).usedBytes, 4_000_100);
+
+  // Two snapshots on a 100 MB plan that can't both fit 5 MB: the save is refused and nothing changes.
+  assert.equal((await query("public.grant_setup_plan($1,'plus100',now() + interval '1 day')", [alice])).maxSnapshots, 5);
+  await assert.rejects(query("public.grant_setup_plan($1,'gold',null)", [alice]), /unknown plan/);
+  assert.deepEqual({ ...(await setup("quota")), salt: undefined, usedBytes: undefined },
+    { plan: "plus100", limitBytes: 100_000_000, maxSnapshots: 5, media: true, salt: undefined, usedBytes: undefined });
+  const media = await setup("save", snapshot([hash(2)], ["media", "sounds"]));
+  assert.ok(media.id, "paid plans take media");
+  for (let i = 0; i < 3; i++) assert.ok((await setup("save", snapshot([hash(2)]))).id);
+  const listed = await setup("list");
+  assert.equal(listed.length, 5);
+  const oldest = listed.at(-1).id;
+  assert.equal(oldest, second.id);
+  assert.deepEqual((await setup("save", snapshot([hash(2)]))).garbage, [], "shared parts stay");
+  assert.equal((await setup("list")).some((item) => item.id === oldest), false, "the oldest goes first");
+  assert.equal((await setup("list")).length, 5);
+
+  await query("public.grant_setup_plan($1,'plus300',null)", [alice]);
+  assert.equal((await setup("quota")).maxSnapshots, 10);
+  await db.exec("reset role");
+  await db.query("update private.setup_plans set until = now() - interval '1 second' where owner_id = $1", [alice]);
+  await db.exec("set role service_role");
+  assert.equal((await setup("quota")).plan, "free", "an expired plan falls back to free");
+  assert.equal((await setup("save", snapshot([hash(2)], ["media"]))).error, "media_not_in_plan");
+  assert.ok((await setup("save", snapshot([hash(2)]))).id);
+  assert.equal((await setup("list")).length, 1, "a smaller plan rotates down to its count");
+  const before = await setup("list");
+  assert.deepEqual(await upload(hash(7), 4_000_000), {});
+  assert.equal((await setup("save", snapshot([hash(2), hash(7)]))).error, "quota_exceeded");
+  assert.deepEqual(await setup("list"), before, "a refused save keeps the old snapshot");
+
+  const last = (await setup("list"))[0].id;
+  assert.equal((await setup("delete", { id: last }, bobAccess)).error, "not_found");
+  assert.deepEqual(await setup("delete", { id: last }), { deleted: true, garbage: [hash(2)] });
+  assert.equal((await setup("delete", { id: last })).error, "not_found");
+
+  // Abandoned uploads are retired by a later change after a day.
+  assert.deepEqual(await setup("reserve", { hash: hash(5), bytes: 100 }), {});
+  await db.exec("reset role");
+  await db.query("update private.setup_parts set touched = now() - interval '2 days' where hash = $1", [hash(5)]);
+  await db.exec("set role service_role");
+  await upload(hash(6), 100);
+  const kept = await setup("save", snapshot([hash(6)]));
+  assert.deepEqual(kept.garbage, [hash(5)]);
+
+  await db.exec("reset role; set role authenticated");
+  await query("set_config('request.jwt.claim.sub', $1, false)", [bob]);
+  assert.equal((await db.query("select * from private.setup_snapshots")).rows.length, 0, "RLS hides others' rows");
+  await query("set_config('request.jwt.claim.sub', $1, false)", [alice]);
+  assert.equal((await db.query("select * from private.setup_snapshots")).rows.length, 1);
+  await db.exec("reset role");
+  await db.query("delete from auth.users where id = $1", [alice]);
+  assert.equal((await db.query("select * from private.setup_parts where owner_id = $1", [alice])).rows.length, 0);
 });
 
 test("full MVP schema enforces RLS isolation, grants, free claims, backup limits, and credential vault lock", async (t) => {

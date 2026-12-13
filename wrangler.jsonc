@@ -26,8 +26,16 @@
       "name": "STREAMELEMENTS_EDGE_LIMIT",
       "namespace_id": "1110004",
       "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "SETUP_BACKUP_EDGE_LIMIT",
+      "namespace_id": "1110005",
+      "simple": { "limit": 120, "period": 60 }
     }
   ],
+  // Sealed online setup backups (private, no public URL). Create it before deploying:
+  // npx wrangler r2 bucket create streamerz-setup-backups
+  "r2_buckets": [{ "binding": "SETUP_BACKUPS", "bucket_name": "streamerz-setup-backups" }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

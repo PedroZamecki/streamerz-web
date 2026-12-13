@@ -1,3 +1,5 @@
+import { API_HEADERS } from "./http.mjs";
+import { SETUP_PATH, setupEnabled } from "./desktop-setup.mjs";
 import { desktopSecret, handleDesktop } from "./desktop.mjs";
 import { handleDesktopDomain } from "./desktop-domain.mjs";
 import { handleKick } from "./kick.mjs";
@@ -48,13 +50,7 @@ const FORBIDDEN_SECRET_VALUE =
 function json(body, status = 200, headers = {}) {
   return Response.json(body, {
     status,
-    headers: {
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-      "X-Frame-Options": "DENY",
-      ...headers,
-    },
+    headers: { ...API_HEADERS, ...headers },
   });
 }
 
@@ -219,7 +215,8 @@ export function capabilities(env) {
     env[`${prefix}_ENABLED`] === "true" && set(env[`${prefix}_CLIENT_ID`]) && set(env[`${prefix}_CLIENT_SECRET`]);
   return {
     version: 1,
-    account: pilotSettings(env).enabled && env.DESKTOP_ENABLED === "true",
+    account: !!pilotSettings(env)?.enabled && env.DESKTOP_ENABLED === "true",
+    setupBackup: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && setupEnabled(env),
     helpers: {
       kick: helper("KICK"),
       streamlabs: helper("STREAMLABS"),
@@ -274,6 +271,11 @@ export async function handle(request, env, upstream = fetch) {
   }
 
   const settings = pilotSettings(env);
+
+  // Answer before sign-in so a disabled feature looks the same to everyone.
+  if (path.startsWith(SETUP_PATH) && !setupEnabled(env)) {
+    return json({ error: "setup_backup_disabled" }, 404);
+  }
 
   if (path.startsWith("/api/v1/desktop/")) {
     return handleDesktop(request, env, upstream, handleDesktopDomain, {

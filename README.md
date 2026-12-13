@@ -150,3 +150,10 @@ Kick requires the app's `client_secret` on both PKCE authorization-code exchange
 ## Desktop content
 
 Screenshots and automation docs are pinned to desktop release [v1.10.1](https://github.com/PedroZamecki/streamerz/releases/tag/v1.10.1), while installer downloads point to the latest GitHub release. Notices live in [public/licenses](public/licenses/).
+
+### Encrypted desktop setup backups
+
+Separate from the 100 KB preferences snapshots. The desktop seals the manifest and every part, so the
+service sees only sizes, hashes, dates and categories, and cannot recover a lost passphrase. Off until
+the migration is applied, a private R2 bucket is bound as `SETUP_BACKUPS` and `SETUP_BACKUP_ENABLED=true`
+is set. Plans, limits, the steps to turn it on and the cost are in [PLAN.md](PLAN.md#streamerz-1150-online-setup-backups).
