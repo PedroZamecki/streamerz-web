@@ -6,6 +6,8 @@
   "workers_dev": true,
   "routes": [{ "pattern": "streamerz.app", "custom_domain": true }],
   "keep_vars": true,
+  "durable_objects": { "bindings": [{ "name": "KICK_FOLLOWS", "class_name": "KickFollows" }] },
+  "migrations": [{ "tag": "kick-follows-v1", "new_sqlite_classes": ["KickFollows"] }],
   "ratelimits": [
     {
       "name": "DESKTOP_EDGE_LIMIT",

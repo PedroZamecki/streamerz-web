@@ -1,0 +1,193 @@
+// One subscription per watched broadcaster. Only the Worker holds the app credentials.
+// Kick delivers signed events to the public route. Only paired desktops can listen.
+export const hook = "/api/v1/kick/events";
+export const feed = "/api/v1/desktop/kick/follows/";
+const api = "https://api.kick.com/public/v1";
+const event = "channel.followed";
+const ulid = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
+const integer = (n) => Number.isSafeInteger(n) && n > 0;
+const bytes = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const encoder = new TextEncoder();
+const empty = (status) => new Response(null, { status });
+const options = () => ({ redirect: "manual", signal: AbortSignal.timeout(6000) });
+
+export function followsEnabled(env) {
+  return env.KICK_FOLLOWS_ENABLED === "true" && !!env.KICK_FOLLOWS &&
+    !!env.KICK_CLIENT_ID?.trim() && !!env.KICK_CLIENT_SECRET?.trim();
+}
+
+let cachedKey;
+async function publicKey(upstream) {
+  if (cachedKey && cachedKey.until > Date.now() && cachedKey.source === upstream) return cachedKey.key;
+  const response = await upstream(api + "/public-key", options());
+  if (!response.ok) throw new Error("public_key_unavailable");
+  const pem = (await response.json()).data.public_key;
+  const key = await crypto.subtle.importKey("spki",
+    bytes(pem.replace(/-----[^-]+-----|\s/g, "")),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  cachedKey = { key, until: Date.now() + 3600000, source: upstream, since: Date.now() };
+  return key;
+}
+
+export async function kickEvent(request, env, upstream, readJsonBody) {
+  if (!followsEnabled(env)) return empty(404);
+  if (request.method !== "POST") return empty(405);
+  const h = request.headers;
+  if (h.get("Kick-Event-Type") !== event || h.get("Kick-Event-Version") !== "1") return empty(204);
+  const id = h.get("Kick-Event-Message-Id");
+  const time = h.get("Kick-Event-Message-Timestamp");
+  const signature = h.get("Kick-Event-Signature");
+  if (!ulid.test(id) || !(Math.abs(Date.now() - Date.parse(time)) < 300000) ||
+      !/^[A-Za-z0-9+/]{300,700}={0,2}$/.test(signature)) return empty(403);
+  const parsed = await readJsonBody(request, 16384, true);
+  if (parsed.error) return empty(parsed.status);
+  const { broadcaster, follower } = parsed.data;
+  const uid = broadcaster?.user_id;
+  if (!integer(uid) || !integer(follower?.user_id) || follower.is_anonymous ||
+      typeof follower.username !== "string" || !follower.username.trim() || follower.username.length > 100) return empty(400);
+  try {
+    const key = await publicKey(upstream);
+    if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, bytes(signature),
+        encoder.encode(id + "." + time + "." + parsed.raw))) {
+      if (Date.now() - cachedKey.since > 60000) cachedKey = undefined;
+      return empty(403);
+    }
+    const room = env.KICK_FOLLOWS.getByName(String(uid));
+    return await room.fetch("https://internal/deliver", { method: "POST", body: JSON.stringify({
+      id, time, broadcaster: uid, user_id: follower.user_id, username: follower.username,
+      slug: typeof follower.channel_slug === "string" ? follower.channel_slug : undefined,
+    }) });
+  } catch {
+    return empty(503);
+  }
+}
+
+export async function desktopFollows({ request, path, env, session, json }) {
+  if (!path.startsWith(feed)) return null;
+  if (!followsEnabled(env)) return json({ error: "kick_follows_disabled" }, 404);
+  const id = path.slice(feed.length);
+  const cursor = new URL(request.url).searchParams.get("after");
+  if (!integer(Number(id)) || String(Number(id)) !== id || (cursor && !ulid.test(cursor))) return empty(400);
+  if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
+      request.headers.has("Origin")) return empty(400);
+  if (env.KICK_EDGE_LIMIT && !(await env.KICK_EDGE_LIMIT.limit({ key: "follow:" + session.account_id })).success) return empty(429);
+  // Never pass the desktop credential to the room.
+  return env.KICK_FOLLOWS.getByName(id).fetch("https://internal/" + id + (cursor ? "?after=" + cursor : ""),
+    { headers: { Upgrade: "websocket" } });
+}
+
+async function subscriptions(env, upstream) {
+  const response = await upstream("https://id.kick.com/oauth/token", {
+    ...options(), method: "POST", body: new URLSearchParams({
+      grant_type: "client_credentials", client_id: env.KICK_CLIENT_ID, client_secret: env.KICK_CLIENT_SECRET,
+    }),
+  });
+  if (!response.ok) throw new Error("kick_auth");
+  const token = (await response.json()).access_token;
+  if (!token) throw new Error("kick_token");
+  return async (method, suffix, data) => {
+    const res = await upstream(api + "/events/subscriptions" + suffix, {
+      ...options(), method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    if (method === "DELETE" && (res.ok || res.status === 404)) return;
+    if (!res.ok) throw new Error("kick_subscription");
+    return (await res.json()).data;
+  };
+}
+
+export async function subscribe(env, uid, upstream = fetch) {
+  const call = await subscriptions(env, upstream);
+  const list = await call("GET", "?broadcaster_user_id=" + uid);
+  const found = list.find((s) => s.event === event && s.version === 1 && s.broadcaster_user_id === uid && s.method === "webhook");
+  if (found?.id) return { id: found.id, owned: false };
+  const rows = await call("POST", "", {
+    method: "webhook", broadcaster_user_id: uid, events: [{ name: event, version: 1 }],
+  });
+  const created = rows.find((s) => s.name === event && s.version === 1 && !s.error);
+  if (!created?.subscription_id) throw new Error("kick_refused");
+  return { id: created.subscription_id, owned: true };
+}
+
+// Cloudflare hibernates idle sockets. Keep a short replay window for interrupted connections.
+export class KickFollows {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const { storage } = this.state;
+    if (url.pathname === "/deliver") {
+      const item = await request.json();
+      return this.state.blockConcurrencyWhile(async () => {
+      if (!await storage.get("subscription")) return empty(204);
+      const key = "event:" + item.id;
+      if (await storage.get(key)) return empty(204);
+      const data = JSON.stringify(item);
+      await storage.put(key, data);
+      for (const ws of this.state.getWebSockets()) {
+        try { ws.send(data); } catch { ws.close(1011, "Reconnect"); }
+      }
+      return empty(204);
+      });
+    }
+    const uid = Number(url.pathname.slice(1));
+    const cursor = url.searchParams.get("after");
+    try {
+      return await this.state.blockConcurrencyWhile(async () => {
+        if (!this.state.getWebSockets().length) {
+          const old = await storage.get("subscription");
+          const active = await subscribe(this.env, uid);
+          if (active.id === old?.id) active.owned = old.owned;
+          await storage.put("subscription", active);
+          await storage.setAlarm(Date.now() + 300000);
+        }
+        const pair = new WebSocketPair();
+        this.state.acceptWebSocket(pair[1]);
+        pair[1].serializeAttachment(Date.now());
+        if (cursor) {
+          const entries = await storage.list({ prefix: "event:", startAfter: "event:" + cursor });
+          for (const data of entries.values()) pair[1].send(data);
+        }
+        return new Response(null, { status: 101, webSocket: pair[0] });
+      });
+    } catch {
+      return empty(503);
+    }
+  }
+
+  webSocketMessage(ws) { ws.close(1008, "Receive only"); }
+  webSocketClose(ws, code) { if (code === 1000) ws.close(1000); }
+  webSocketError(ws) { ws.close(1011, "Reconnect"); }
+
+  async alarm() {
+    const { storage } = this.state;
+    const now = Date.now();
+    // Require another desktop session check periodically. Reconnects can resume from the last event.
+    for (const socket of this.state.getWebSockets()) {
+      if (now - socket.deserializeAttachment() >= 900000) socket.close(1000, "Renew");
+    }
+    const expired = [];
+    for (const [key, value] of await storage.list({ prefix: "event:" })) {
+      if (Date.parse(JSON.parse(value).time) <= now - 300000) expired.push(key);
+    }
+    while (expired.length) await storage.delete(expired.splice(0, 128));
+    if (!this.state.getWebSockets().length) {
+      const active = await storage.get("subscription");
+      if (active?.owned) {
+        try {
+          const call = await subscriptions(this.env, fetch);
+          await call("DELETE", "?id=" + encodeURIComponent(active.id));
+        } catch {
+          await storage.setAlarm(now + 300000);
+          return;
+        }
+      }
+      await storage.deleteAll();
+      return;
+    }
+    await storage.setAlarm(now + 300000);
+  }
+}

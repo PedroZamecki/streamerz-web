@@ -2,6 +2,7 @@
 //   HTTP -> exact service/worker.mjs -> real Supabase GoTrue + Mailpit + PostgREST -> real PostgreSQL 17 RLS.
 // Requires local Supabase CLI (`npm run db:start`).
 import test from "node:test";
+import { kickFollowJourney } from "./kick-follows.integration.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -527,6 +528,8 @@ if (resolved.source !== "local-supabase") {
         assert.equal((await setup("quota")).data.usedBytes, 0);
       }
     }
+
+    await kickFollowJourney({ ...resolved.env, SUPABASE_SECRET_KEY: resolved.secretKey, DESKTOP_ENABLED: "true" }, secondAlice.access_token);
 
     // 9. A reviewed overlay is installed from private storage only by its owner or grantee.
     const protectedListing = await req(apiBase, "/api/marketplace", {

@@ -434,6 +434,7 @@ test("capabilities report a helper only when its switch and whole app are set", 
     version: 1,
     account: false,
     setupBackup: false,
+    kickFollows: false,
     helpers: { kick: false, streamlabs: false, streamelements: false },
   });
   const half = await read({ STREAMLABS_ENABLED: "true", STREAMLABS_CLIENT_ID: "id" });

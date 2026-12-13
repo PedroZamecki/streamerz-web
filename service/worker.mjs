@@ -1,3 +1,5 @@
+export { KickFollows } from "./kick-follows.mjs";
+import { hook, kickEvent, followsEnabled } from "./kick-follows.mjs";
 import { API_HEADERS } from "./http.mjs";
 import { SETUP_PATH, setupEnabled } from "./desktop-setup.mjs";
 import { desktopSecret, handleDesktop } from "./desktop.mjs";
@@ -89,7 +91,7 @@ function pilotSettings(env) {
   };
 }
 
-async function readJsonBody(request, maxBytes = 120_000) {
+async function readJsonBody(request, maxBytes = 120_000, raw = false) {
   if (Number(request.headers.get("Content-Length")) > maxBytes) {
     return { error: "payload_too_large", status: 413 };
   }
@@ -115,7 +117,7 @@ async function readJsonBody(request, maxBytes = 120_000) {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       return { error: "invalid_input", status: 400 };
     }
-    return { data };
+    return raw ? { data, raw: text } : { data };
   } catch {
     return { error: "invalid_json", status: 400 };
   }
@@ -216,6 +218,7 @@ export function capabilities(env) {
   return {
     version: 1,
     account: !!pilotSettings(env)?.enabled && env.DESKTOP_ENABLED === "true",
+    kickFollows: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && followsEnabled(env),
     setupBackup: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && setupEnabled(env),
     helpers: {
       kick: helper("KICK"),
@@ -258,6 +261,7 @@ export async function handle(request, env, upstream = fetch) {
     return json(capabilities(env), 200, { "Cache-Control": "public, max-age=60" });
   }
 
+  if (path === hook) return kickEvent(request, env, upstream, readJsonBody);
   if (path.startsWith("/api/v1/kick/")) {
     return handleKick(request, env, upstream, { json, readJsonBody });
   }
