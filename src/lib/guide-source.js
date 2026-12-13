@@ -84,7 +84,7 @@ async function load() {
       console.warn(`[guides] ${error.message}; using cached Streamerz ${cached} docs`);
       return withBundled(await fromGitHub(cached));
     }
-    if (process.env.CI) throw new Error(`[guides] cannot load Streamerz docs: ${error.message}`);
+    if (process.env.CI) throw new Error("[guides] cannot load Streamerz docs", { cause: error });
     console.warn(`[guides] ${error.message}; guides will link to GitHub`);
     return withBundled({ tag: null, files: new Map() });
   }
