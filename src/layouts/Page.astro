@@ -12,7 +12,12 @@ import { downloads, repo } from "../lib/release.js";
 const { title, description, noindex = false } = Astro.props;
 const current = Astro.url.pathname;
 const locale = localeFor(current);
-const t = translator(locale);
+const translate = translator(locale);
+const fallbackLabels = Astro.props.fallback ? new Set<string>() : null;
+function t(label: string) {
+  fallbackLabels?.add(label);
+  return translate(label);
+}
 // Every language is served at the same URL, so links and the canonical never carry /pt-br/.
 const englishPath = splitLocalePath(current).path;
 const canonical = new URL(englishPath, siteOrigin).href;
@@ -46,6 +51,11 @@ const isCurrent = (url: string) =>
 <html lang={locale}>
   <head>
     <meta charset="utf-8" />
+    <style is:inline>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition { navigation: auto; }
+      }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
@@ -65,8 +75,8 @@ const isCurrent = (url: string) =>
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafaf9" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151617" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f7f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101012" />
     <link rel="icon" type="image/svg+xml" href="/images/streamerz.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
     <link rel="expect" href="#main" blocking="render" />
@@ -91,9 +101,9 @@ const isCurrent = (url: string) =>
 
         <nav class="primary-nav" aria-label={t("Main")}>
           {
-            navLinks.map(([url, label]) => (
+            navLinks.map(([url, label, icon]) => (
               <a href={url} aria-current={isCurrent(url) ? "page" : undefined}>
-                <span>{t(label)}</span>
+                <Icon name={icon} size={16} /><span>{t(label)}</span>
               </a>
             ))
           }
@@ -215,6 +225,11 @@ const isCurrent = (url: string) =>
         </nav>
       </div>
     </footer>
+    {fallbackLabels && (
+      <template id="fallback-labels" data-pt={JSON.stringify(Object.fromEntries(
+        [...fallbackLabels].map(label => [label, translator("pt-BR")(label)])
+      ))} />
+    )}
   </body>
 </html>
 
@@ -251,7 +266,7 @@ const isCurrent = (url: string) =>
   #mobile-nav { max-block-size: min(70dvh, 26rem); overflow-y: auto; }
   #mobile-nav a { min-block-size: var(--control); }
 
-  @media (max-width: 400px) {
+  @media (max-width: 355px) {
     .header-shell .brand span { display: none; }
   }
 </style>

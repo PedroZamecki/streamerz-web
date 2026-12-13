@@ -21,6 +21,28 @@
 
   const localeFor = (choice) => choice === "browser" ? browserLocale() : choice;
 
+  // Unknown URLs share one static 404 document in both languages.
+  const missing = document.querySelectorAll("[data-missing]");
+  if (missing.length) {
+    root.lang = localeFor(savedChoice());
+    if (root.lang === "pt-BR") {
+      const labels = JSON.parse(document.getElementById("fallback-labels").dataset.pt);
+      for (const item of document.querySelectorAll(".site-header *, .site-footer *, .skip-link")) {
+        if (!item.childElementCount && Object.hasOwn(labels, item.textContent)) {
+          item.textContent = labels[item.textContent];
+        }
+        for (const attr of ["title", "aria-label", "data-theme-label", "data-theme-name"]) {
+          const text = item.getAttribute(attr);
+          if (Object.hasOwn(labels, text)) item.setAttribute(attr, labels[text]);
+        }
+      }
+    }
+    for (const article of missing) {
+      article.hidden = article.dataset.missing !== root.lang;
+      if (!article.hidden) document.title = article.querySelector("h1").textContent + " | Streamerz";
+    }
+  }
+
   function store(choice) {
     const secure = location.protocol === "https:" ? "; Secure" : "";
     document.cookie = choice === "browser"
