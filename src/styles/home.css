@@ -1,15 +1,30 @@
 @layer reset, tokens, base, layout, components, utilities;
 
 @layer components {
+  .hero {
+    padding-block: clamp(2.5rem, 6vw, 5.5rem);
+    background: radial-gradient(ellipse at 77% 50%, color-mix(in oklab, var(--accent) 14%, transparent), transparent 60%);
+  }
+
+  .hero-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 650;
+    color: var(--accent);
+  }
+
+  .hero .btn-primary { min-block-size: 3rem; padding-inline: 1.1rem; font-size: 1.1rem; }
+
   .hero-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 35rem));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
     align-items: center;
     gap: clamp(1.25rem, 3vw, 2rem);
   }
 
   .hero h1 {
-    font-size: clamp(1.875rem, 3.5vw, 2.65rem);
+    font-size: clamp(2.3rem, 4.4vw, 3.8rem);
     line-height: 1.03;
     letter-spacing: -0.045em;
     text-wrap: balance;
@@ -18,10 +33,13 @@
   .hero-lead {
     max-inline-size: 43ch;
     color: var(--muted);
-    font-size: 1rem;
+    font-size: 1.1rem;
   }
 
-  .showcase-frame { max-inline-size: 35rem; }
+  .showcase-frame {
+    box-shadow: 0 22px 54px -24px #09090b80;
+    align-self: center;
+  }
 
   .showcase-stage { position: relative; }
 
@@ -38,14 +56,26 @@
   .showcase-frame .tab-chip[aria-pressed="true"] { color: var(--accent); }
 
   .showcase-frame figcaption {
-    padding: 0.4rem;
+    padding: 0.5rem;
+    justify-content: center;
     border-block-start: 1px solid var(--rule);
   }
 
   .home-section { border-block-start: 1px solid var(--rule); }
 
+  .home-section h2 { font-size: clamp(1.5rem, 2.4vw, 2rem); }
+  .upcoming { padding: clamp(1.35rem, 3vw, 2rem); }
+  .upcoming .ui-icon { color: var(--accent); }
+  .upcoming h3 { margin-block: 1rem 0.5rem; font-size: 1.25rem; }
+  .upcoming p { color: var(--muted); max-inline-size: 52ch; }
+
+  @media (max-width: 960px) {
+    .showcase-frame .tab-chip { padding-inline: 0.35rem; font-size: 0.8rem; }
+  }
+
   @media (max-width: 800px) {
     .hero-grid { grid-template-columns: minmax(0, 1fr); }
+    .showcase-frame figcaption { display: grid; grid-template-columns: 1fr 1fr; }
     .showcase-frame .tab-chip .ui-icon { display: none; }
   }
 }

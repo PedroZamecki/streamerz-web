@@ -54,6 +54,7 @@ const web = [
     <div class="container hero-grid">
       <div class="stack-lg">
         <div class="stack-md">
+          <div class="hero-label"><Icon name="radio" size={17} />{t("Free and open source")}</div>
           <h1>{t("Stream automation for your desktop")}</h1>
           <p class="hero-lead">{t("Build actions, read chat and manage OBS overlays for Twitch, Kick, YouTube and TikTok.")}</p>
         </div>
@@ -62,7 +63,7 @@ const web = [
             <DownloadLink recommend label={t("Download options")} />
             <a class="btn btn-ghost" data-download-options href="/guides/install/" hidden>{t("Other options")}</a>
           </div>
-          <small class="muted">{t("Windows and Linux (x86-64)")}<span data-release-version data-prefix=" · " hidden></span></small>
+          <small class="muted">{t("Windows and Linux (x86-64)")}<span data-release-version data-prefix=" / " hidden></span></small>
         </div>
       </div>
 
@@ -98,7 +99,25 @@ const web = [
     </div>
   </section>
 
-  <section class="section-tight home-section">
+  <section class="section home-section">
+    <div class="container stack-lg">
+      <h2>{t("Coming soon")}</h2>
+      <div class="card-grid-2">
+        <section class="liquid-panel upcoming">
+          <Icon name="hard-drive" size={24} />
+          <h3>{t("Live setup backup")}</h3>
+          <p>{t("Save Streamerz and your OBS scenes, profiles and media in one archive. Restore it on any Linux distribution or operating system.")}</p>
+        </section>
+        <section class="liquid-panel upcoming">
+          <Icon name="wand" size={24} />
+          <h3>{t("AI overlays")}</h3>
+          <p>{t("Describe an overlay or share a screenshot. An assistant builds and tests it through the Streamerz MCP server. Cameras and captures always use placeholders.")}</p>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="section home-section">
     <div class="container stack-md">
       <h2>{t("Common questions")}</h2>
       <div class="accordion">
