@@ -122,3 +122,60 @@ Google account sign-in is first-party identity through Supabase and uses its own
 | 5. Release | Run `npm run check` including the real Supabase suites and Account Hub Playwright coverage at 375px and 1280px. Run the desktop local check, MCP and UI smoke, packaged Win/Linux tests, signing/updater tamper checks and hidden-window RSS/idle CPU comparison. Record real platform results in desktop `docs/TESTING.md`. Publish only the flags whose end-to-end checks passed and verify disable/rollback in staging. |
 
 Owner decisions before expanding beyond the first slice: the exact initial backup fields, the Kick pilot account and allowed operations, the stable production domain and signing approval, and eventual paid-pack refund/reinstallation terms. Start with email OTP, manual snapshots, a reviewed grant-only pack and the existing local/provider workflows.
+
+## Streamerz 1.15.0 online setup backups
+
+Server side of the desktop's end-to-end sealed setup backups, built to the contract in the desktop
+repository's `PLAN.md` ("Online setup backup contract (v1, both repositories)").
+
+- [x] Routes under `/api/v1/desktop/setup/` with the desktop access token (`service/desktop-setup.mjs`):
+  `GET quota`, `POST parts/check`, `PUT|GET parts/<hash>`, `GET|POST snapshots`,
+  `GET|DELETE snapshots/<id>`. Off unless `SETUP_BACKUP_ENABLED=true` and the `SETUP_BACKUPS` R2
+  binding exist: then `404 setup_backup_disabled` before any sign-in, and `GET /api/v1/capabilities`
+  says `setupBackup: false`. The site and official overlays never depend on it.
+- [x] Sealed parts in R2 at `u/<account id>/<hash>`, 28 bytes to 32 MiB, streamed to R2 with a fixed
+  length (`FixedLengthStream`) and R2's own SHA-256 check, so a body that doesn't match its hash is
+  refused (`400 hash_mismatch`) and nothing is stored. A part is stored once per account. Downloads
+  stream to their owner only, with the usual API security headers.
+- [x] Rows in `private` with RLS (`20261213000006_setup_backups.sql`): `setup_accounts` (salt, made on
+  the first request), `setup_plans` (plan, limit bytes, max snapshots, media, until; written only by the
+  service role), `setup_parts` (writing, ready, deleting) and `setup_snapshots` (label, made, size,
+  kinds, sealed manifest up to 1,000,000 base64 characters, part list). Owners can read their own rows;
+  all writes go through `public.desktop_setup`, which only the service role can call.
+- [x] Plans: free 5 MB, one snapshot, no `media` or `sounds` (`403 media_not_in_plan`); `plus100`
+  100 MB and 5 snapshots; `plus300` 300 MB and 10 snapshots (decimal bytes). Quota is the account's
+  stored parts plus manifests (`413 quota_exceeded`). Over the count the oldest snapshot goes first, and
+  an upload may use the room that will free, so a free account can always replace its one snapshot.
+  A save that still doesn't fit is refused and changes nothing. Other errors: `409 missing_part`,
+  `409 busy` (the same part is being written or deleted), `429 rate_limited`.
+- [x] Deleting or replacing a snapshot retires the parts no snapshot uses and deletes them from R2.
+  Uploads abandoned for a day, and R2 deletions that failed, are retried on a later change.
+- [x] Rate limits: the shared per-address `DESKTOP_EDGE_LIMIT` (90 a minute) plus
+  `SETUP_BACKUP_EDGE_LIMIT` per account (120 a minute).
+- [x] Tests: PGlite SQL (`tests/database.test.mjs`), pgTAP (`supabase/tests/rls_and_rpc.sql`), Worker
+  validation (`tests/worker.test.mjs`) and the real GoTrue + PostgREST + Wrangler local R2 journey
+  (`tests/supabase.integration.test.mjs`). `npm run dev` gets a local R2 bucket when
+  `SETUP_BACKUP_ENABLED=true` is in `.dev.vars` (with `DESKTOP_ENABLED=true`).
+- [ ] Checkout (Stage 5) writes `setup_plans`; until then plans are granted by hand.
+
+### Turning it on (owner)
+
+1. Create the private bucket before this branch is deployed (`wrangler.jsonc` binds it, so a deploy
+   without it fails): `npx wrangler r2 bucket create streamerz-setup-backups`. No public access, no
+   custom domain.
+2. Push the migration to the hosted project: `npm run db:push` (or `supabase db push`).
+3. Set `SETUP_BACKUP_ENABLED=true` on the Worker (with `DESKTOP_ENABLED` and the secret key already
+   set). Set it back to `false` to turn the feature off at once; stored data is kept.
+4. Grant a paid plan by hand, in the Supabase SQL editor:
+   `select public.grant_setup_plan('<user id>', 'plus100', now() + interval '1 year');`
+   (`plus300` for 300 MB; `null` for no end date). An expired plan falls back to free: nothing is
+   deleted, but new uploads must fit the free limits and the next snapshot trims to one.
+5. When an account is deleted, its rows go with it; also delete its R2 prefix `u/<user id>/`.
+
+### Cost
+
+R2 Standard storage is about US$0.015 per GB-month after the free 10 GB-month, with free egress (restores
+cost nothing to download). Writes are Class A operations (about US$4.50 per million after 1 million free a
+month) and reads Class B (about US$0.36 per million after 10 million free). A full 300 MB plan stores about
+US$0.0045 a month, a full 100 MB plan about US$0.0015; a thousand full 300 MB accounts are about
+US$4.35 a month. Card fees, not storage, decide the price floor (see the desktop plan's billing note).
