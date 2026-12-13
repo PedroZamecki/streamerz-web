@@ -426,3 +426,27 @@ test("pages are served in the visitor's language at the same URL", async () => {
   assert.equal(res.status, 404);
   assert.deepEqual(seen, []);
 });
+
+test("capabilities report a helper only when its switch and whole app are set", async () => {
+  const read = async (env) => (await handle(request("/api/v1/capabilities"), env)).json();
+  const off = await read({});
+  assert.deepEqual(off, {
+    version: 1,
+    account: false,
+    helpers: { kick: false, streamlabs: false, streamelements: false },
+  });
+  const half = await read({ STREAMLABS_ENABLED: "true", STREAMLABS_CLIENT_ID: "id" });
+  assert.equal(half.helpers.streamlabs, false);
+  const on = await read({
+    ...config,
+    DESKTOP_ENABLED: "true",
+    STREAMLABS_ENABLED: "true",
+    STREAMLABS_CLIENT_ID: "id",
+    STREAMLABS_CLIENT_SECRET: "secret",
+  });
+  assert.equal(on.helpers.streamlabs, true);
+  assert.equal(on.account, true);
+  assert.ok(!JSON.stringify(on).includes("secret"));
+  const post = await handle(request("/api/v1/capabilities", "POST"), {});
+  assert.equal(post.status, 405);
+});

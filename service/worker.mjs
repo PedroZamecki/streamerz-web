@@ -210,6 +210,24 @@ function cleanStringArray(value, maxItems = 8, maxLen = 40) {
   return out;
 }
 
+// What the desktop may use, read once when it needs it (before a sign-in opens the browser).
+// A helper counts only with its switch on and both halves of its app set, so the desktop never
+// sends a user through a provider login whose exchange can only fail here.
+export function capabilities(env) {
+  const set = (value) => typeof value === "string" && value.trim() !== "";
+  const helper = (prefix) =>
+    env[`${prefix}_ENABLED`] === "true" && set(env[`${prefix}_CLIENT_ID`]) && set(env[`${prefix}_CLIENT_SECRET`]);
+  return {
+    version: 1,
+    account: pilotSettings(env).enabled && env.DESKTOP_ENABLED === "true",
+    helpers: {
+      kick: helper("KICK"),
+      streamlabs: helper("STREAMLABS"),
+      streamelements: helper("STREAMELEMENTS"),
+    },
+  };
+}
+
 export async function handle(request, env, upstream = fetch) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -236,6 +254,11 @@ export async function handle(request, env, upstream = fetch) {
       // Keep the GitHub latest download links usable during upstream outages.
     }
     return json({ tag }, 200, { "Cache-Control": tag ? "public, max-age=300" : "public, max-age=60" });
+  }
+
+  if (path === "/api/v1/capabilities") {
+    if (method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+    return json(capabilities(env), 200, { "Cache-Control": "public, max-age=60" });
   }
 
   if (path.startsWith("/api/v1/kick/")) {
