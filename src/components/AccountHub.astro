@@ -24,7 +24,8 @@ const { heading = "Account", localOnly = false } = Astro.props;
     </div>
 
     <section id="desktop-approval" class="liquid-card stack-md" hidden>
-      <div class="section-title-row"><Icon name="laptop" size={18} /><h2>{t("Connect Streamerz")}</h2></div>
+      <div class="device-mark"><Icon name="laptop" size={32} /></div>
+      <h2>{t("Connect Streamerz")}</h2>
       <p id="desktop-approval-account"></p>
       <p id="desktop-approval-device"></p>
       <p>{t("Verify this number matches the one in the Streamerz app.")}</p>
@@ -262,11 +263,51 @@ const { heading = "Account", localOnly = false } = Astro.props;
 <style>
   #account[data-pairing] > :not(.account-identity) { display: none; }
   .account-shell { max-inline-size: 58rem; }
-  .account-shell:has(#account[hidden]) { max-inline-size: 32rem; }
+  .account-shell:has(#account[hidden], #account[data-pairing]) {
+    max-inline-size: 30rem;
+    margin-block-start: min(4vh, 3rem);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .account-shell:has(#account[hidden], #account[data-pairing]) :global(.section-head) {
+    justify-content: center;
+    padding: 0;
+    border: 0;
+  }
+  .account-shell:has(#account[data-pairing]) :global(.section-head p) { display: none; }
+  #desktop-approval:not([hidden]) ~ #account .account-person { display: none; }
+  #desktop-approval:not([hidden]) ~ #account .account-identity {
+    background: transparent;
+    border: 0;
+    justify-content: center;
+    padding: 0;
+  }
+  .account-signin, #desktop-approval, .account-status:has(#public-tools:not([hidden])) {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 1.375rem;
+    padding: clamp(1.25rem, 4vw, 2rem);
+    box-shadow: 0 12px 40px #0000000a;
+  }
+  .account-signin form { text-align: start; }
+  #public-tools, #desktop-approval .btn-row { justify-content: center; }
+  #desktop-approval .btn { flex: auto; }
+  #desktop-approval h2 { font-size: 1.65rem; }
+  #desktop-approval-device { font-weight: 650; color: var(--ink); }
+  .device-mark {
+    display: grid;
+    place-items: center;
+    margin-inline: auto;
+    inline-size: 4.25rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+    color: var(--accent);
+  }
   .account-status:has(#notice:empty):has(#public-tools[hidden]):not(:has(noscript p)) { display: none; }
   .account-notice { overflow-wrap: anywhere; }
   .account-notice:empty { display: none; }
-  .account-signin, .account-identity { padding: clamp(1rem, 4vw, 1.75rem); }
+  .account-identity { padding: clamp(1rem, 4vw, 1.75rem); }
   .account-signin form { gap: 0.85rem; }
   .google-signin { border-block-start: 1px solid var(--rule); padding-block-start: 1rem; }
   .google-signin .btn { inline-size: 100%; background: white; color: #1f1f1f; }
@@ -293,6 +334,11 @@ const { heading = "Account", localOnly = false } = Astro.props;
   .account-settings { max-inline-size: 42rem; }
   .account-support { font-size: 0.875rem; }
   #desktop-approval-phrase {
+    display: block;
+    background: var(--surface-2);
+    color: var(--ink);
+    padding: 0.75rem;
+    border-radius: var(--radius-sm);
     font: 700 1.65rem var(--font-mono);
     letter-spacing: 0.15em;
   }

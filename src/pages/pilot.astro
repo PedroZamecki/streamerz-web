@@ -1,12 +1,14 @@
 ---
+import { localeFor, translator } from "../lib/i18n.js";
 import Page from "../layouts/Page.astro";
 import AccountHub from "../components/AccountHub.astro";
+const t = translator(localeFor(Astro.url.pathname));
 ---
 
 <Page
-  title="Private beta"
-  description="Manage your invitation, cloud backups, OAuth channels, and overlay library for Streamerz."
+  title={t("Private beta")}
+  description={t("Manage your Streamerz account.")}
   noindex
 >
-  <AccountHub heading="Private beta" />
+  <AccountHub heading={t("Private beta")} />
 </Page>
