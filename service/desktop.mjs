@@ -223,6 +223,6 @@ export async function handleDesktop(request, env, upstream, handleDomain, helper
 
   if (path === BASE + "/account") return json(result.data);
   const session = { ...result.data, access_digest: accessDigest };
-  return (await handleDomain({ request, path, method, session, rpc, json, readJsonBody, env }))
+  return (await handleDomain({ request, path, method, session, rpc, json, readJsonBody, env, upstream }))
     ?? json({ error: "not_found" }, 404);
 }

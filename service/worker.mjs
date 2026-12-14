@@ -1,6 +1,12 @@
+export { KickFollows } from "./kick-follows.mjs";
+import { hook, kickEvent, followsEnabled } from "./kick-follows.mjs";
+import { API_HEADERS } from "./http.mjs";
+import { SETUP_PATH, setupEnabled } from "./desktop-setup.mjs";
 import { desktopSecret, handleDesktop } from "./desktop.mjs";
 import { handleDesktopDomain } from "./desktop-domain.mjs";
 import { handleKick } from "./kick.mjs";
+import { handleStreamlabs } from "./streamlabs.mjs";
+import { handleStreamElements } from "./streamelements.mjs";
 import { downloads, repo } from "../src/lib/release.js";
 import { siteOrigin } from "../src/lib/site.js";
 import { LANGUAGE_COOKIE, LOCALE_PREFIX, negotiateLocale, splitLocalePath } from "../src/lib/locale.js";
@@ -46,13 +52,7 @@ const FORBIDDEN_SECRET_VALUE =
 function json(body, status = 200, headers = {}) {
   return Response.json(body, {
     status,
-    headers: {
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-      "X-Frame-Options": "DENY",
-      ...headers,
-    },
+    headers: { ...API_HEADERS, ...headers },
   });
 }
 
@@ -91,7 +91,7 @@ function pilotSettings(env) {
   };
 }
 
-async function readJsonBody(request, maxBytes = 120_000) {
+async function readJsonBody(request, maxBytes = 120_000, raw = false) {
   if (Number(request.headers.get("Content-Length")) > maxBytes) {
     return { error: "payload_too_large", status: 413 };
   }
@@ -117,7 +117,7 @@ async function readJsonBody(request, maxBytes = 120_000) {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       return { error: "invalid_input", status: 400 };
     }
-    return { data };
+    return raw ? { data, raw: text } : { data };
   } catch {
     return { error: "invalid_json", status: 400 };
   }
@@ -208,6 +208,26 @@ function cleanStringArray(value, maxItems = 8, maxLen = 40) {
   return out;
 }
 
+// What the desktop may use, read once when it needs it (before a sign-in opens the browser).
+// A helper counts only with its switch on and both halves of its app set, so the desktop never
+// sends a user through a provider login whose exchange can only fail here.
+export function capabilities(env) {
+  const set = (value) => typeof value === "string" && value.trim() !== "";
+  const helper = (prefix) =>
+    env[`${prefix}_ENABLED`] === "true" && set(env[`${prefix}_CLIENT_ID`]) && set(env[`${prefix}_CLIENT_SECRET`]);
+  return {
+    version: 1,
+    account: !!pilotSettings(env)?.enabled && env.DESKTOP_ENABLED === "true",
+    kickFollows: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && followsEnabled(env),
+    setupBackup: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && setupEnabled(env),
+    helpers: {
+      kick: helper("KICK"),
+      streamlabs: helper("STREAMLABS"),
+      streamelements: helper("STREAMELEMENTS"),
+    },
+  };
+}
+
 export async function handle(request, env, upstream = fetch) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -236,11 +256,30 @@ export async function handle(request, env, upstream = fetch) {
     return json({ tag }, 200, { "Cache-Control": tag ? "public, max-age=300" : "public, max-age=60" });
   }
 
+  if (path === "/api/v1/capabilities") {
+    if (method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+    return json(capabilities(env), 200, { "Cache-Control": "public, max-age=60" });
+  }
+
+  if (path === hook) return kickEvent(request, env, upstream, readJsonBody);
   if (path.startsWith("/api/v1/kick/")) {
     return handleKick(request, env, upstream, { json, readJsonBody });
   }
 
+  if (path.startsWith("/api/v1/streamlabs/")) {
+    return handleStreamlabs(request, env, upstream, { json, readJsonBody });
+  }
+
+  if (path.startsWith("/api/v1/streamelements/")) {
+    return handleStreamElements(request, env, upstream, { json, readJsonBody });
+  }
+
   const settings = pilotSettings(env);
+
+  // Answer before sign-in so a disabled feature looks the same to everyone.
+  if (path.startsWith(SETUP_PATH) && !setupEnabled(env)) {
+    return json({ error: "setup_backup_disabled" }, 404);
+  }
 
   if (path.startsWith("/api/v1/desktop/")) {
     return handleDesktop(request, env, upstream, handleDesktopDomain, {

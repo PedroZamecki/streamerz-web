@@ -1,15 +1,13 @@
 ---
 import { localeFor, translator } from "../lib/i18n.js";
-import Page from "../layouts/Page.astro";
+import Legal from "../components/Legal.astro";
 import { repo } from "../lib/release.js";
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
 
 ---
 
-<Page title={t("Terms")} description={t("Terms of use for Streamerz Web, Overlay Studio, optional accounts, and Marketplace.")}>
-  <article class="prose">
-    <h1>{t("Terms of use")}</h1>
+<Legal title={t("Terms")} heading={t("Terms of use")} description={t("Terms of use for Streamerz Web, Overlay Studio, optional accounts, and Marketplace.")}>
     <h2>{locale === "pt-BR" ? "Aplicativo e código aberto" : "Desktop app & open source"}</h2>
     <p>
       {locale === "pt-BR" ? <>
@@ -59,5 +57,4 @@ const t = translator(locale);
       instructions.
       </>}
     </p>
-  </article>
-</Page>
+</Legal>

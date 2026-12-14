@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handle } from "../service/worker.mjs";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { KickFollows, cap, desktopFollows, feed, hook, keep } from "../service/kick-follows.mjs";
 
 const KICK_URL = "https://id.kick.com/oauth/token";
 const DEFAULT_REDIRECT = "http://127.0.0.1:45563/callback";
@@ -449,4 +451,218 @@ test("kick rate limit enforces per-IP CF-Connecting-IP quota at the edge", async
   assert.equal(failedClosed.status, 503);
   assertJsonNoStore(failedClosed);
   assert.deepEqual(await failedClosed.json(), { error: "kick_unavailable" });
+});
+
+// Cloudflare's Durable Object storage API, kept in memory with its key order.
+function memoryStorage() {
+  const map = new Map();
+  let alarm = null;
+  const sorted = () => [...map.keys()].sort();
+  return {
+    map,
+    get alarm() { return alarm; },
+    async get(key) { return map.get(key); },
+    async put(key, value) {
+      if (typeof key === "object") for (const [k, v] of Object.entries(key)) map.set(k, v);
+      else map.set(key, value);
+    },
+    async delete(keys) { for (const key of [keys].flat()) map.delete(key); },
+    async deleteAll() { map.clear(); },
+    async setAlarm(time) { alarm = time; },
+    async list({ prefix = "", start, startAfter, end, limit = Infinity } = {}) {
+      const out = new Map();
+      for (const key of sorted()) {
+        if (!key.startsWith(prefix) || (start && key < start) || (startAfter && key <= startAfter) || (end && key >= end)) continue;
+        if (out.size >= limit) break;
+        out.set(key, map.get(key));
+      }
+      return out;
+    },
+  };
+}
+
+function room(storage, sockets = []) {
+  const state = {
+    storage,
+    getWebSockets: () => sockets,
+    blockConcurrencyWhile: (fn) => fn(),
+  };
+  return new KickFollows(state, {});
+}
+
+const message = (n, time = new Date().toISOString()) => JSON.stringify({
+  id: String(n).padStart(26, "0"), time, signature: "c2ln", body: JSON.stringify({ follower: { user_id: n } }),
+});
+const deliver = (target, data) => target.fetch(new Request("https://internal/deliver", { method: "POST", body: data }));
+
+test("the follow room relays each signed message once, unchanged, and keeps at most the cap", async () => {
+  const storage = memoryStorage();
+  const sent = [];
+  const target = room(storage, [{ send: (data) => sent.push(data) }]);
+  assert.equal((await deliver(target, message(1))).status, 204);
+  assert.equal(sent.length, 0, "nothing without a Kick subscription");
+  await storage.put("subscription", { id: "sub", owned: true });
+  const first = message(1);
+  await deliver(target, first);
+  await deliver(target, first);
+  assert.deepEqual(sent, [first], "repeats are dropped and the message is passed through as is");
+  for (let n = 2; n <= cap + 2; n++) await deliver(target, message(n));
+  const kept = await storage.list({ prefix: "e:" });
+  assert.equal(kept.size, cap);
+  assert.equal(JSON.parse([...kept.values()][0]).id, "3".padStart(26, "0"), "the oldest go first");
+  assert.equal(await storage.get("id:" + "1".padStart(26, "0")), undefined);
+  assert.equal(await storage.get("id:" + "2".padStart(26, "0")), undefined);
+  assert.equal(await storage.get("id:" + String(cap + 2).padStart(26, "0")), cap + 2);
+});
+
+test("the follow room keeps missed follows for a day after the subscription ends", async () => {
+  const storage = memoryStorage();
+  const target = room(storage);
+  await storage.put("subscription", { id: "sub", owned: false });
+  const old = new Date(Date.now() - keep - 1000).toISOString();
+  const recent = new Date(Date.now() - 60000).toISOString();
+  await deliver(target, message(1, old));
+  await deliver(target, message(2, recent));
+  await target.alarm();
+  assert.deepEqual([...(await storage.list({ prefix: "e:" })).values()].map((v) => JSON.parse(v).id),
+    [String(2).padStart(26, "0")], "expired follows leave");
+  assert.equal(await storage.get("id:" + "1".padStart(26, "0")), undefined);
+  assert.equal(await storage.get("subscription"), undefined, "no desktop: the subscription ends");
+  assert.equal(storage.alarm, Date.parse(recent) + keep, "wakes when the last kept follow expires");
+  assert.equal((await deliver(target, message(3))).status, 204);
+  assert.equal(await storage.get("id:" + "3".padStart(26, "0")), undefined, "nothing new without a subscription");
+  assert.ok(storage.map.has("e:000000000002"));
+  storage.map.set("e:000000000002", message(2, old));
+  await target.alarm();
+  assert.equal(storage.map.size, 0, "everything is cleared once the last follow expires");
+});
+
+test("the last desktop can renew without losing the Kick subscription or replay buffer", async () => {
+  let connected = true;
+  const socket = {
+    deserializeAttachment: () => Date.now() - 900001,
+    close(code, reason) {
+      assert.equal(code, 1000);
+      assert.equal(reason, "Renew");
+      connected = false;
+    },
+  };
+  const storage = memoryStorage();
+  await storage.put("subscription", { id: "sub", owned: false });
+  const state = { storage, getWebSockets: () => connected ? [socket] : [] };
+  const target = new KickFollows(state, {});
+  await target.alarm();
+  assert.equal(connected, false);
+  assert.deepEqual(await storage.get("subscription"), { id: "sub", owned: false });
+  assert.ok(storage.alarm > Date.now());
+  await target.alarm();
+  assert.equal(storage.map.size, 0);
+});
+
+test("the follow relay forwards Kick's id, time, signature and exact body to the room", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  const delivered = [];
+  const env = {
+    KICK_FOLLOWS_ENABLED: "true", KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret",
+    KICK_FOLLOWS: { getByName: (name) => ({ fetch: async (url, init) => {
+      delivered.push({ name, url, body: init.body });
+      return new Response(null, { status: 204 });
+    } }) },
+  };
+  const upstream = async (url) => {
+    assert.equal(url, "https://api.kick.com/public/v1/public-key");
+    return Response.json({ data: { public_key: pem } });
+  };
+  const id = "01JFGT0Y9ZABCDEFGHJKMNPQRS";
+  const time = new Date().toISOString();
+  // Kick's spacing and key order are kept byte for byte.
+  const body = '{"broadcaster": {"user_id": 42},"follower":{"user_id":7,"username":"Fan","channel_slug":"fan"} }';
+  const signature = sign("sha256", Buffer.from(id + "." + time + "." + body), privateKey).toString("base64");
+  const post = (raw) => handle(new Request("https://streamerz.example" + hook, { method: "POST", body: raw, headers: {
+    "Content-Type": "application/json", "Kick-Event-Type": "channel.followed", "Kick-Event-Version": "1",
+    "Kick-Event-Message-Id": id, "Kick-Event-Message-Timestamp": time, "Kick-Event-Signature": signature,
+  } }), env, upstream);
+  assert.equal((await post(body.replace("Fan", "Fam"))).status, 403, "a changed body fails the Worker's own check");
+  assert.equal(delivered.length, 0);
+  assert.equal((await post(body)).status, 204);
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].name, "42");
+  assert.equal(delivered[0].url, "https://internal/deliver");
+  assert.deepEqual(JSON.parse(delivered[0].body), { id, time, signature, body });
+});
+
+test("the follow feed needs the account feature and the desktop's own Kick channel", async () => {
+  const kickCalls = [];
+  const opened = [];
+  const env = {
+    KICK_FOLLOWS_ENABLED: "true", KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret",
+    KICK_FOLLOWS: { getByName: (name) => ({ fetch: async (url, init) => {
+      opened.push({ name, url, headers: init.headers });
+      return new Response(null, { status: 204 });
+    } }) },
+  };
+  let kick = (auth) => auth === "Bearer user-42" ? Response.json({ data: [{ user_id: 42, name: "me" }] })
+    : new Response("{}", { status: 401 });
+  const upstream = async (url, init) => {
+    kickCalls.push({ url, authorization: init.headers.Authorization });
+    return kick(init.headers.Authorization);
+  };
+  const json = (body, status = 200) => Response.json(body, { status });
+  const open = async (features, headers = {}, id = "42", query = "") => {
+    const request = new Request("https://streamerz.example" + feed + id + query,
+      { headers: { Upgrade: "websocket", Authorization: "Bearer sza_x", ...headers } });
+    const res = await desktopFollows({ request, path: feed + id, env, json, upstream,
+      session: { account_id: "acct", features } });
+    return [res.status, res.status === 204 ? null : await res.json().catch(() => null)];
+  };
+  const mine = { "Kick-Authorization": "Bearer user-42" };
+  assert.deepEqual(await open([], mine), [403, { error: "kick_follows_not_enabled" }]);
+  assert.deepEqual(await open(undefined, mine), [403, { error: "kick_follows_not_enabled" }]);
+  assert.equal(kickCalls.length, 0, "no Kick call without the feature");
+  assert.deepEqual(await open(["kick_follows"]), [401, { error: "kick_sign_in_required" }]);
+  assert.deepEqual(await open(["kick_follows"], { "Kick-Authorization": "user-42" }), [401, { error: "kick_sign_in_required" }]);
+  assert.equal(kickCalls.length, 0);
+  assert.deepEqual(await open(["kick_follows"], { "Kick-Authorization": "Bearer expired" }), [401, { error: "kick_sign_in_required" }]);
+  assert.deepEqual(await open(["kick_follows"], mine, "43"), [403, { error: "kick_channel_not_yours" }]);
+  assert.deepEqual(kickCalls.at(-1), { url: "https://api.kick.com/public/v1/users", authorization: "Bearer user-42" },
+    "no ids: Kick answers for the token's own user");
+  assert.equal(opened.length, 0);
+  assert.deepEqual(await open(["kick_follows"], mine, "42", "?after=01JFGT0Y9ZABCDEFGHJKMNPQRS"), [204, null]);
+  assert.deepEqual(opened, [{ name: "42", url: "https://internal/42?after=01JFGT0Y9ZABCDEFGHJKMNPQRS",
+    headers: { Upgrade: "websocket" } }], "no credential reaches the room");
+  kick = () => new Response("down", { status: 502 });
+  assert.deepEqual(await open(["kick_follows"], mine), [503, { error: "kick_unavailable" }]);
+  kick = () => { throw new TypeError("network"); };
+  assert.deepEqual(await open(["kick_follows"], mine), [503, { error: "kick_unavailable" }]);
+  kick = () => Response.json({ data: [] });
+  assert.deepEqual(await open(["kick_follows"], mine), [503, { error: "kick_unavailable" }]);
+  kick = () => new Response(null, { status: 302, headers: { Location: "https://kick.com/" } });
+  assert.deepEqual(await open(["kick_follows"], mine), [503, { error: "kick_unavailable" }]);
+});
+
+test("the feature script sends only known operations, with the service key", async () => {
+  const { featureCall, runFeature } = await import("../dev/feature.mjs");
+  assert.equal(featureCall([]), null);
+  assert.equal(featureCall(["grant", "a@example.org"]), null);
+  assert.equal(featureCall(["grant", "a@example.org", "everything"]), null);
+  assert.equal(featureCall(["drop", "a@example.org", "kick_follows"]), null);
+  assert.deepEqual(featureCall(["list"]), { rpc: "list_account_features", body: { p_user: null, p_feature: null } });
+  assert.deepEqual(featureCall(["revoke", "a@example.org", "kick_follows"]),
+    { rpc: "revoke_account_feature", body: { p_user: "a@example.org", p_feature: "kick_follows" } });
+  const calls = [];
+  const upstream = async (url, init) => {
+    calls.push({ url, init });
+    return Response.json({ user_id: "u", features: ["kick_follows"] });
+  };
+  await assert.rejects(runFeature(["grant"], { url: "http://db", key: "sb_secret_x" }, upstream), /usage/);
+  assert.equal(calls.length, 0);
+  await runFeature(["grant", "a@example.org", "kick_follows", "pilot", "run"], { url: "http://db/", key: "sb_secret_x" }, upstream);
+  assert.equal(calls[0].url, "http://db/rest/v1/rpc/grant_account_feature");
+  assert.deepEqual(calls[0].init.headers, { apikey: "sb_secret_x", "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { p_user: "a@example.org", p_feature: "kick_follows", p_note: "pilot run" });
+  await runFeature(["list"], { url: "http://db", key: "a.b.c" }, upstream);
+  assert.equal(calls[1].init.headers.Authorization, "Bearer a.b.c", "legacy service role keys go in Authorization too");
+  await assert.rejects(runFeature(["list"], { url: "http://db", key: "sb_secret_x" },
+    async () => Response.json({ message: "no account x" }, { status: 400 })), /list_account_features failed \(400\): no account x/);
 });

@@ -4,10 +4,16 @@
   #official-grid article, #community-grid article { grid-template-rows: auto 1fr auto; }
 
   #official-grid article p, #community-grid article p {
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
+
+  #official-grid h3 { font-size: 1.1rem; }
+  #official-grid h3 .ui-icon { color: var(--accent); }
+  #official-grid, #community-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+  .card-footer { row-gap: 0.5rem; }
 
   .filter-bar {
     display: flex;
@@ -18,7 +24,7 @@
 
   .search-wrap {
     position: relative;
-    flex: 1 1 14rem;
+    flex: 4 1 18rem;
     display: flex;
     align-items: center;
   }
@@ -35,6 +41,6 @@
   }
 
   .filter-bar select {
-    flex: 0 1 13.5rem;
+    flex: 1 1 12rem;
   }
 }

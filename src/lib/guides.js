@@ -46,3 +46,18 @@ export function guideRoute(path) {
 
 export const rawUrl = (tag, path) => `https://raw.githubusercontent.com/${DOCS_REPO}/${tag}/${path}`;
 export const blobUrl = (tag, path) => `https://github.com/${DOCS_REPO}/blob/${tag}/${path}`;
+
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/;
+
+/** True when `candidate` is strictly newer than `built` (or `built` has no release tag). */
+export function isNewerRelease(candidate, built) {
+  const next = SEMVER.exec(String(candidate ?? ""));
+  if (!next) return false;
+  const current = SEMVER.exec(String(built ?? ""));
+  if (!current) return true;
+  for (let i = 1; i <= 3; i += 1) {
+    const diff = Number(next[i]) - Number(current[i]);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}

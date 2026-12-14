@@ -1,7 +1,7 @@
 import { splitLocalePath } from "./locale.js";
 
 export const localizedRoutes = [
-  "/", "/account/", "/studio/", "/marketplace/", "/guides/", "/guides/install/",
+  "/", "/account/", "/pilot/", "/studio/", "/marketplace/", "/guides/", "/guides/install/",
   "/guides/overlays/", "/privacy/", "/terms/",
 ];
 
@@ -21,6 +21,14 @@ export function translator(locale) {
 }
 
 const portuguese = {
+  "Page not found": "Página não encontrada",
+  "The link may be out of date.": "O link pode estar desatualizado.",
+  "Private beta": "Beta privado",
+  "Free and open source": "Grátis e de código aberto",
+  "Live setup backup": "Backup da configuração da live",
+  "Save Streamerz and your OBS scenes, profiles and media in one archive. Restore it on any Linux distribution or operating system.": "Salve o Streamerz e as cenas, perfis e mídias do OBS em um só arquivo. Restaure tudo em qualquer distribuição Linux ou sistema operacional.",
+  "AI overlays": "Overlays com IA",
+  "Describe an overlay or share a screenshot. An assistant builds and tests it through the Streamerz MCP server. Cameras and captures always use placeholders.": "Descreva um overlay ou envie uma captura de tela. Um assistente cria e testa o overlay pelo servidor MCP do Streamerz. Câmeras e capturas são sempre substituídas por imagens de exemplo.",
   Language: "Idioma",
   Browser: "Navegador",
   "No Streamerz account uses this email yet.": "Nenhuma conta do Streamerz usa este e-mail ainda.",
@@ -279,6 +287,10 @@ const portuguese = {
   "Alpha": "Transparência",
   "Bright": "Brilhante",
   "Violet": "Violeta",
+  "Liquid Glass Clock": "Relógio de vidro líquido",
+  "Now Playing Glass": "Tocando agora em vidro",
+  "Starting Soon": "Começa em breve",
+  "Checking audio, OBS scenes, and chat feeds": "Verificando áudio, cenas do OBS e chats",
   "LOCAL TIME": "HORA LOCAL",
   "Monthly Sub Goal": "Meta mensal de inscritos",
   "Stream starts shortly": "A transmissão começa em breve",

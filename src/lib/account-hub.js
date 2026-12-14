@@ -121,7 +121,7 @@ async function start() {
       approveButton.disabled = false;
       denyButton.disabled = false;
       approval.hidden = false;
-      notice(t("Connect your Streamerz device."));
+      notice("");
     } catch {
       if (session?.user.id === browserSession.user.id) {
         notice(t("This device request expired or has been used. Start again in Streamerz."));

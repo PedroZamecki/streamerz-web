@@ -426,3 +426,128 @@ test("pages are served in the visitor's language at the same URL", async () => {
   assert.equal(res.status, 404);
   assert.deepEqual(seen, []);
 });
+
+test("capabilities report a helper only when its switch and whole app are set", async () => {
+  const read = async (env) => (await handle(request("/api/v1/capabilities"), env)).json();
+  const off = await read({});
+  assert.deepEqual(off, {
+    version: 1,
+    account: false,
+    setupBackup: false,
+    kickFollows: false,
+    helpers: { kick: false, streamlabs: false, streamelements: false },
+  });
+  const half = await read({ STREAMLABS_ENABLED: "true", STREAMLABS_CLIENT_ID: "id" });
+  assert.equal(half.helpers.streamlabs, false);
+  const on = await read({
+    ...config,
+    DESKTOP_ENABLED: "true",
+    STREAMLABS_ENABLED: "true",
+    STREAMLABS_CLIENT_ID: "id",
+    STREAMLABS_CLIENT_SECRET: "secret",
+  });
+  assert.equal(on.helpers.streamlabs, true);
+  assert.equal(on.account, true);
+  assert.equal(on.kickFollows, false, "the relay needs its switch, binding and Kick app");
+  assert.ok(!JSON.stringify(on).includes("secret"));
+  const follows = await read({
+    ...config, DESKTOP_ENABLED: "true", SUPABASE_SECRET_KEY: "sb_secret_fixture", KICK_FOLLOWS_ENABLED: "true",
+    KICK_FOLLOWS: {}, KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret",
+  });
+  assert.equal(follows.kickFollows, true);
+  const post = await handle(request("/api/v1/capabilities", "POST"), {});
+  assert.equal(post.status, 405);
+});
+
+test("setup backups stay off without their switch and bucket, before any sign-in", async () => {
+  const desktop = { ...config, DESKTOP_ENABLED: "true", SUPABASE_SECRET_KEY: "sb_secret_fixture" };
+  const bucket = { put() {}, get() {}, delete() {} };
+  const unused = () => assert.fail("a disabled setup backup reached storage");
+  for (const env of [{}, desktop, { ...desktop, SETUP_BACKUP_ENABLED: "true" },
+    { ...desktop, SETUP_BACKUP_ENABLED: "false", SETUP_BACKUPS: bucket }]) {
+    const res = await handle(request("/api/v1/desktop/setup/quota"), env, unused);
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { error: "setup_backup_disabled" });
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.equal((await (await handle(request("/api/v1/capabilities"), env)).json()).setupBackup, false);
+  }
+  const on = { ...desktop, SETUP_BACKUP_ENABLED: "true", SETUP_BACKUPS: bucket };
+  assert.equal((await (await handle(request("/api/v1/capabilities"), on)).json()).setupBackup, true);
+  assert.equal((await handle(request("/api/v1/desktop/setup/quota"), on, unused)).status, 401);
+  assert.equal((await handle(request("/api/v1/desktop/setup/quota", "GET", "web.jwt.token"), on, unused)).status, 401);
+});
+
+test("setup backup requests are validated before storage", async () => {
+  const { handleDesktopSetup, SETUP_PART_MAX } = await import("../service/desktop-setup.mjs");
+  const base = "/api/v1/desktop/setup/";
+  const hash = "ab".repeat(32);
+  const env = {
+    SETUP_BACKUP_ENABLED: "true",
+    SETUP_BACKUPS: { put: unusedStorage, get: unusedStorage, delete: unusedStorage },
+  };
+  function unusedStorage() { assert.fail("an invalid request reached storage"); }
+  const send = (route, method = "GET", { body, headers = {}, limit } = {}) => {
+    const req = new Request("https://example.invalid" + base + route, {
+      method, headers, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    });
+    return handleDesktopSetup({
+      request: req, path: base + route, method,
+      session: { access_digest: "a".repeat(64), account_id: "a0000000-0000-4000-8000-000000000001" },
+      env: limit ? { ...env, SETUP_BACKUP_EDGE_LIMIT: limit } : env,
+      rpc: unusedStorage,
+      json: (value, status = 200, extra = {}) => Response.json(value, { status, headers: extra }),
+      readJsonBody: async (r, max) => {
+        const text = await r.text();
+        return text.length > max ? { error: "payload_too_large", status: 413 } : { data: JSON.parse(text || "{}") };
+      },
+    });
+  };
+  assert.equal((await send("nothing")).status, 404);
+  assert.equal((await send("parts/" + hash.toUpperCase())).status, 400);
+  assert.equal((await send("parts/" + hash + "/x")).status, 400);
+  const wrong = await send("quota", "POST");
+  assert.equal(wrong.status, 405);
+  assert.equal(wrong.headers.get("Allow"), "GET");
+  assert.equal((await send("snapshots/" + hash, "PUT")).headers.get("Allow"), "GET, DELETE");
+  assert.equal((await send("snapshots/not-an-id")).status, 404);
+
+  const put = (headers, body = "x") => send("parts/" + hash, "PUT", { headers, body });
+  assert.equal((await put({})).status, 411);
+  assert.equal((await put({ "Content-Length": "-1" })).status, 411);
+  assert.equal((await put({ "Content-Length": String(SETUP_PART_MAX + 1) })).status, 413);
+  assert.equal((await put({ "Content-Length": "27" })).status, 400);
+
+  const check = (hashes) => send("parts/check", "POST", { body: { hashes } });
+  assert.equal((await check([])).status, 400);
+  assert.equal((await check(Array(1001).fill(hash))).status, 400);
+  assert.equal((await check(["x"])).status, 400);
+
+  const good = { manifest: "QUJD".repeat(20), parts: [hash], label: "", made: 1_765_600_000, kinds: ["scenes"] };
+  for (const bad of [
+    { manifest: "QUJD" },
+    { manifest: "QUJD".repeat(20) + "!" },
+    { manifest: "Q".repeat(1_000_004) },
+    { parts: [] },
+    { parts: ["x"] },
+    { label: "a".repeat(81) },
+    { label: "line\nbreak" },
+    { made: 1.5 },
+    { made: "1765600000" },
+    { kinds: [] },
+    { kinds: ["scenes", "passwords"] },
+  ]) {
+    assert.equal((await send("snapshots", "POST", { body: { ...good, ...bad } })).status, 400, JSON.stringify(bad).slice(0, 80));
+  }
+
+  const limited = await send("quota", "GET", {
+    limit: {
+      limit({ key }) {
+        assert.equal(key, "a0000000-0000-4000-8000-000000000001");
+        return { success: false };
+      },
+    },
+  });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("Retry-After"), "60");
+});

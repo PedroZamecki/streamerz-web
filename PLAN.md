@@ -122,3 +122,123 @@ Google account sign-in is first-party identity through Supabase and uses its own
 | 5. Release | Run `npm run check` including the real Supabase suites and Account Hub Playwright coverage at 375px and 1280px. Run the desktop local check, MCP and UI smoke, packaged Win/Linux tests, signing/updater tamper checks and hidden-window RSS/idle CPU comparison. Record real platform results in desktop `docs/TESTING.md`. Publish only the flags whose end-to-end checks passed and verify disable/rollback in staging. |
 
 Owner decisions before expanding beyond the first slice: the exact initial backup fields, the Kick pilot account and allowed operations, the stable production domain and signing approval, and eventual paid-pack refund/reinstallation terms. Start with email OTP, manual snapshots, a reviewed grant-only pack and the existing local/provider workflows.
+
+## Streamerz 1.15.0 online setup backups
+
+Server side of the desktop's end-to-end sealed setup backups, built to the contract in the desktop
+repository's `PLAN.md` ("Online setup backup contract (v1, both repositories)").
+
+- [x] Routes under `/api/v1/desktop/setup/` with the desktop access token (`service/desktop-setup.mjs`):
+  `GET quota`, `POST parts/check`, `PUT|GET parts/<hash>`, `GET|POST snapshots`,
+  `GET|DELETE snapshots/<id>`. Off unless `SETUP_BACKUP_ENABLED=true` and the `SETUP_BACKUPS` R2
+  binding exist: then `404 setup_backup_disabled` before any sign-in, and `GET /api/v1/capabilities`
+  says `setupBackup: false`. The site and official overlays never depend on it.
+- [x] Sealed parts in R2 at `u/<account id>/<hash>`, 28 bytes to 32 MiB, streamed to R2 with a fixed
+  length (`FixedLengthStream`) and R2's own SHA-256 check, so a body that doesn't match its hash is
+  refused (`400 hash_mismatch`) and nothing is stored. A part is stored once per account. Downloads
+  stream to their owner only, with the usual API security headers.
+- [x] Rows in `private` with RLS (`20261213000006_setup_backups.sql`): `setup_accounts` (salt, made on
+  the first request), `setup_plans` (plan, limit bytes, max snapshots, media, until; written only by the
+  service role), `setup_parts` (writing, ready, deleting) and `setup_snapshots` (label, made, size,
+  kinds, sealed manifest up to 1,000,000 base64 characters, part list). Owners can read their own rows;
+  all writes go through `public.desktop_setup`, which only the service role can call.
+- [x] Plans: free 5 MB, one snapshot, no `media` or `sounds` (`403 media_not_in_plan`); `plus100`
+  100 MB and 5 snapshots; `plus300` 300 MB and 10 snapshots (decimal bytes). Quota is the account's
+  stored parts plus manifests (`413 quota_exceeded`). Over the count the oldest snapshot goes first, and
+  an upload may use the room that will free, so a free account can always replace its one snapshot.
+  A save that still doesn't fit is refused and changes nothing. Other errors: `409 missing_part`,
+  `409 busy` (the same part is being written or deleted), `429 rate_limited`.
+- [x] Deleting or replacing a snapshot retires the parts no snapshot uses and deletes them from R2.
+  Uploads abandoned for a day, and R2 deletions that failed, are retried on the next quota check, save or deletion.
+- [x] Rate limits: the shared per-address `DESKTOP_EDGE_LIMIT` (90 a minute) plus
+  `SETUP_BACKUP_EDGE_LIMIT` per account (120 a minute).
+- [x] Tests: PGlite SQL (`tests/database.test.mjs`), pgTAP (`supabase/tests/rls_and_rpc.sql`), Worker
+  validation (`tests/worker.test.mjs`) and the real GoTrue + PostgREST + Wrangler local R2 journey
+  (`tests/supabase.integration.test.mjs`). `npm run dev` gets a local R2 bucket when
+  `SETUP_BACKUP_ENABLED=true` is in `.dev.vars` (with `DESKTOP_ENABLED=true`).
+- [ ] Checkout (Stage 5) writes `setup_plans`; until then plans are granted by hand.
+
+### Turning it on (owner)
+
+Version 1.15.0 ships without an R2 binding. Local desktop setup backups remain available.
+The Worker reports `setupBackup: false` even if the feature flag was previously enabled.
+
+1. When online storage is approved, enable R2 and create a private bucket with
+   `npx wrangler r2 bucket create streamerz-setup-backups`. Keep public access off.
+   Add this top-level setting to `wrangler.jsonc` and deploy the Worker:
+
+   ```json
+   "r2_buckets": [{ "binding": "SETUP_BACKUPS", "bucket_name": "streamerz-setup-backups" }]
+   ```
+2. Push the migration to the hosted project: `npm run db:push` (or `supabase db push`).
+3. Set `SETUP_BACKUP_ENABLED=true` on the Worker (with `DESKTOP_ENABLED` and the secret key already
+   set). Set it back to `false` to turn the feature off at once; stored data is kept.
+4. Grant a paid plan by hand, in the Supabase SQL editor:
+   `select public.grant_setup_plan('<user id>', 'plus100', now() + interval '1 year');`
+   (`plus300` for 300 MB; `null` for no end date). An expired plan falls back to free: nothing is
+   deleted, but new uploads must fit the free limits and the next snapshot trims to one.
+5. When an account is deleted, its rows go with it; also delete its R2 prefix `u/<user id>/`.
+
+### Cost
+
+R2 Standard storage is about US$0.015 per GB-month after the free 10 GB-month, with free egress (restores
+cost nothing to download). Writes are Class A operations (about US$4.50 per million after 1 million free a
+month) and reads Class B (about US$0.36 per million after 10 million free). A full 300 MB plan stores about
+US$0.0045 a month, a full 100 MB plan about US$0.0015; a thousand full 300 MB accounts are about
+US$4.35 a month. Card fees, not storage, decide the price floor (see the desktop plan's billing note).
+
+## Streamerz 1.15.0 Kick follows relay
+
+Kick's chat feed carries no follows; its signed `channel.followed` webhook needs a public address, so the
+Worker receives it and relays it to the paired desktop (`service/kick-follows.mjs`). Owner decision
+(2026-12-13): it runs on the owner's Cloudflare account only for accounts turned on by hand (later the paid
+plans from US$0.50). The desktop's other way, the kick.com session, is local and needs none of this.
+
+- [x] `POST /api/v1/kick/events` takes Kick's webhook, checks its RSA SHA-256 signature with Kick's public
+  key, its timestamp (5 minutes) and fields, and hands it to one Durable Object per broadcaster
+  (`KickFollows`), which subscribes the app to `channel.followed` while a desktop listens.
+- [x] Signed forwarding: each WebSocket message is the JSON text
+  `{"id": <Kick-Event-Message-Id>, "time": <Kick-Event-Message-Timestamp>, "signature": <Kick-Event-Signature>,
+  "body": <the raw request body exactly as Kick sent it>}`. The desktop checks Kick's RSA PKCS#1 v1.5
+  SHA-256 signature over `id + "." + time + "." + body` with the key from
+  `GET https://api.kick.com/public/v1/public-key`, so the relay can't invent or change a follow.
+- [x] Missed follows are kept 24 hours, at most 5,000 per broadcaster (oldest out first), and replayed
+  after `?after=<message id>` (an unknown id replays everything kept). Without a listening desktop the Kick
+  subscription is removed at the next alarm (5 to 10 minutes); what was kept stays until it expires.
+- [x] Manual access: `private.account_features (user_id, feature, granted_at, note)` with RLS (owners read
+  their own rows, only the service role writes). `GET /api/v1/desktop/account` returns `features: [...]`.
+- [x] `GET /api/v1/desktop/kick/follows/<broadcaster id>` (WebSocket, desktop access token): `403
+  kick_follows_not_enabled` without the `kick_follows` feature; the desktop also sends its Kick user token
+  as `Kick-Authorization: Bearer <token>`, the Worker asks Kick `GET /public/v1/users` whose token it is and
+  requires that id to be the broadcaster (`403 kick_channel_not_yours`, `401 kick_sign_in_required` when
+  Kick refuses the token or it is missing, `503 kick_unavailable` when Kick can't answer). The Kick token
+  is never stored, logged or passed to the Durable Object. `404 kick_follows_disabled` when the relay is
+  off, `429` past `KICK_EDGE_LIMIT`.
+- [x] `GET /api/v1/capabilities` says `kickFollows: true` when the relay is on (the server can); the
+  account's `features` say whether this user may.
+- [x] Tests: PGlite SQL (`tests/database.test.mjs`), pgTAP (`supabase/tests/rls_and_rpc.sql`), Worker and
+  Durable Object units (`tests/kick.test.mjs`) and the real Miniflare Durable Object with GoTrue and
+  PostgREST, the feature granted and not (`tests/kick-follows.integration.mjs`).
+- [ ] Paid plans grant `kick_follows` through checkout (Stage 5); until then by hand.
+
+### Turning it on (owner)
+
+1. Push the migration to the hosted project: `npm run db:push`.
+2. In the Streamerz app on kick.com (Developer settings), turn on webhooks with the URL
+   `https://streamerz.app/api/v1/kick/events`, and set `KICK_CLIENT_ID` and `KICK_CLIENT_SECRET` on the
+   Worker (shared with the token helper).
+3. Set `KICK_FOLLOWS_ENABLED=true` on the Worker (the `KICK_FOLLOWS` Durable Object is bound in
+   `wrangler.jsonc`). `false` turns it off at once.
+4. Grant an account from a terminal in this repository, with the hosted project's keys set only in that
+   shell (never in a file in the repository):
+
+   ```sh
+   export SUPABASE_URL=https://<project ref>.supabase.co SUPABASE_SECRET_KEY=sb_secret_...
+   npm run feature -- grant someone@example.com kick_follows "pilot, 2026-12"
+   npm run feature -- list                      # every grant; or: list <email or id> [kick_follows]
+   npm run feature -- revoke someone@example.com kick_follows
+   ```
+
+   Without those variables the script uses the local stack (`npm run db:start`). The desktop picks up a
+   grant the next time it reads its account; a revoke takes effect on its next connection (within about 20
+   minutes: the room asks every desktop to renew after 15).

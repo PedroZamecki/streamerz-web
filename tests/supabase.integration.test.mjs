@@ -2,6 +2,7 @@
 //   HTTP -> exact service/worker.mjs -> real Supabase GoTrue + Mailpit + PostgREST -> real PostgreSQL 17 RLS.
 // Requires local Supabase CLI (`npm run db:start`).
 import test from "node:test";
+import { kickFollowJourney } from "./kick-follows.integration.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -95,7 +96,10 @@ if (resolved.source !== "local-supabase") {
     await writeFile(configPath, JSON.stringify({
       name: "streamerz-test",
       compatibility_date: "2026-11-01",
-      r2_buckets: [{ binding: "DESKTOP_PACKS", bucket_name: "streamerz-test-packs" }],
+      r2_buckets: [
+        { binding: "DESKTOP_PACKS", bucket_name: "streamerz-test-packs" },
+        { binding: "SETUP_BACKUPS", bucket_name: "streamerz-test-setup" },
+      ],
     }));
     const platform = await getPlatformProxy({ configPath, persist: false });
     t.after(() => platform.dispose());
@@ -111,6 +115,8 @@ if (resolved.source !== "local-supabase") {
         DESKTOP_PACKS_ENABLED: "true",
         DESKTOP_PACK_PUBLIC_KEYS: JSON.stringify({ [keyId]: pack.publicKey }),
         DESKTOP_PACKS: bucket,
+        SETUP_BACKUP_ENABLED: "true",
+        SETUP_BACKUPS: platform.env.SETUP_BACKUPS,
         SUPABASE_SECRET_KEY: resolved.secretKey,
       },
     });
@@ -409,6 +415,121 @@ if (resolved.source !== "local-supabase") {
     assert.equal((await req(apiBase, devicePath, { method: "DELETE", token: aliceToken })).status, 200);
     assert.equal((await req(apiBase, snapshotPath, { token: refresh.data.access_token })).status, 401);
     assert.equal((await req(apiBase, snapshotPath, { token: secondAlice.access_token })).status, 200);
+
+    // Online setup backups: sealed parts in local R2, rows in real Postgres, owner-only.
+    {
+      const setupBucket = platform.env.SETUP_BACKUPS;
+      const setupPath = desktopBase + "/setup/";
+      const token = secondAlice.access_token;
+      const setup = (suffix, method = "GET", body, as = token) => req(apiBase, setupPath + suffix, { method, body, token: as });
+      const put = (hash, body, as = token) => fetch(apiBase + setupPath + "parts/" + hash, {
+        method: "PUT", headers: { Authorization: "Bearer " + as, "Content-Type": "application/octet-stream" }, body,
+      });
+      const sealed = (size) => {
+        const bytes = randomBytes(size);
+        return { bytes, hash: createHash("sha256").update(bytes).digest("hex") };
+      };
+      const keyOf = (hash) => "u/" + secondAlice.account_id + "/" + hash;
+
+      // Alice is a seeded account: start from the free plan with no snapshots, and end there.
+      const grantPlan = (plan) => fetch(SUPABASE_URL + "/rest/v1/rpc/grant_setup_plan", {
+        method: "POST",
+        headers: { apikey: resolved.secretKey, "Content-Type": "application/json",
+          ...(resolved.secretKey.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + resolved.secretKey }) },
+        body: JSON.stringify({ p_owner: secondAlice.account_id, p_plan: plan, p_until: null }),
+      });
+      assert.equal((await grantPlan("free")).status, 200);
+      cleanups.push(() => grantPlan("free"));
+      for (const item of (await setup("snapshots")).data) await setup("snapshots/" + item.id, "DELETE");
+
+      assert.equal((await req(apiBase, "/api/v1/capabilities")).data.setupBackup, true);
+      assert.equal((await req(apiBase, setupPath + "quota")).status, 401, "a desktop sign-in is required");
+      const quota = await setup("quota");
+      assert.equal(quota.status, 200);
+      assert.equal(quota.headers.get("X-Content-Type-Options"), "nosniff");
+      assert.deepEqual({ ...quota.data, salt: null }, {
+        plan: "free", limitBytes: 5_000_000, usedBytes: 0, maxSnapshots: 1, media: false, salt: null,
+      });
+      assert.equal((await setup("quota")).data.salt, quota.data.salt, "the salt is made once per account");
+      assert.notEqual((await setup("quota", "GET", undefined, nativeBob.access_token)).data.salt, quota.data.salt);
+
+      const one = sealed(3_000_000);
+      assert.deepEqual((await setup("parts/check", "POST", { hashes: [one.hash] })).data.missing, [one.hash]);
+      const forged = await put(one.hash, randomBytes(3_000_000));
+      assert.equal(forged.status, 400, "R2 refuses bytes that don't match their hash");
+      assert.deepEqual(await forged.json(), { error: "hash_mismatch" });
+      assert.equal(await setupBucket.head(keyOf(one.hash)), null);
+      assert.equal((await put(one.hash, one.bytes)).status, 201);
+      assert.equal((await put(one.hash, one.bytes)).status, 200, "stored once");
+      assert.equal((await setupBucket.head(keyOf(one.hash))).size, 3_000_000);
+      assert.deepEqual((await setup("parts/check", "POST", { hashes: [one.hash] })).data.missing, []);
+      assert.equal((await setup("parts/" + one.hash, "GET", undefined, nativeBob.access_token)).status, 404);
+      const download = await fetch(apiBase + setupPath + "parts/" + one.hash, { headers: { Authorization: "Bearer " + token } });
+      assert.equal(download.headers.get("Content-Type"), "application/octet-stream");
+      assert.equal(download.headers.get("X-Frame-Options"), "DENY");
+      assert.ok(Buffer.from(await download.arrayBuffer()).equals(one.bytes));
+
+      const copy = (parts, kinds = ["scenes", "actions"]) =>
+        ({ manifest: randomBytes(90).toString("base64"), label: "", made: 1_765_600_000, parts, kinds });
+      const media = await setup("snapshots", "POST", copy([one.hash], ["media"]));
+      assert.deepEqual([media.status, media.data], [403, { error: "media_not_in_plan" }]);
+      assert.equal((await setup("snapshots", "POST", copy([one.hash, sealed(40).hash]))).status, 409);
+      const first = await setup("snapshots", "POST", copy([one.hash]));
+      assert.equal(first.status, 201);
+
+      // Free keeps one snapshot: the next one replaces it and its unused part leaves R2.
+      const two = sealed(4_000_000);
+      const over = await put(sealed(5_000_001).hash, randomBytes(5_000_001));
+      assert.deepEqual([over.status, await over.json()], [413, { error: "quota_exceeded" }]);
+      assert.equal((await put(two.hash, two.bytes)).status, 201);
+      const second = await setup("snapshots", "POST", copy([two.hash]));
+      assert.equal(second.status, 201);
+      const listed = await setup("snapshots");
+      assert.deepEqual(listed.data.map((item) => item.id), [second.data.id]);
+      assert.deepEqual(listed.data[0].kinds, ["actions", "scenes"]);
+      assert.equal((await setup("snapshots/" + first.data.id)).status, 404);
+      assert.equal(await setupBucket.head(keyOf(one.hash)), null, "an unused part is deleted from R2");
+      assert.equal((await setup("quota")).data.usedBytes, 4_000_000 + 120);
+
+      // A plan granted by the service role takes media and more snapshots.
+      const grant = await grantPlan("plus100");
+      assert.equal(grant.status, 200, await grant.clone().text());
+      const denied = await fetch(SUPABASE_URL + "/rest/v1/rpc/grant_setup_plan", {
+        method: "POST",
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + aliceToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_owner: secondAlice.account_id, p_plan: "plus300", p_until: null }),
+      });
+      assert.ok(denied.status === 401 || denied.status === 403 || denied.status === 404, "browsers can't grant plans");
+      assert.equal((await setup("quota")).data.plan, "plus100");
+      const withMedia = await setup("snapshots", "POST", copy([two.hash], ["media", "scenes"]));
+      assert.equal(withMedia.status, 201);
+      assert.equal((await setup("snapshots")).data.length, 2);
+      const fetched = await setup("snapshots/" + withMedia.data.id);
+      assert.deepEqual(fetched.data.parts, [two.hash]);
+      assert.equal((await setup("snapshots/" + withMedia.data.id, "DELETE", undefined, nativeBob.access_token)).status, 404);
+      assert.equal((await setup("snapshots/" + withMedia.data.id, "DELETE")).status, 200);
+      assert.ok(await setupBucket.head(keyOf(two.hash)), "a part another snapshot uses stays");
+      assert.equal((await setup("snapshots/" + second.data.id, "DELETE")).status, 200);
+      assert.equal(await setupBucket.head(keyOf(two.hash)), null);
+      assert.equal((await setup("parts/" + two.hash)).status, 404);
+      assert.equal((await setup("quota")).data.usedBytes, 0);
+
+      // Optional Rust client test. Pass only a disposable local session over stdin.
+      if (process.env.STREAMERZ_SETUP_TEST) {
+        const client = spawn(process.env.STREAMERZ_SETUP_TEST,
+          ["--ignored", "--exact", "cloud::tests::setup_through_local_worker"],
+          { stdio: ["pipe", "pipe", "inherit"] });
+        let output = "";
+        client.stdout.on("data", (chunk) => { output += chunk; });
+        client.stdin.end(new URL(apiBase).port + " " + token + "\n");
+        const [status] = await once(client, "exit");
+        assert.equal(status, 0, output);
+        assert.match(output, /1 passed/);
+        assert.equal((await setup("quota")).data.usedBytes, 0);
+      }
+    }
+
+    await kickFollowJourney({ ...resolved.env, SUPABASE_SECRET_KEY: resolved.secretKey, DESKTOP_ENABLED: "true" }, secondAlice.access_token);
 
     // 9. A reviewed overlay is installed from private storage only by its owner or grantee.
     const protectedListing = await req(apiBase, "/api/marketplace", {

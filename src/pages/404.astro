@@ -1,16 +1,30 @@
 ---
 import Page from "../layouts/Page.astro";
 import Icon from "../components/Icon.astro";
+import { translator } from "../lib/i18n.js";
 ---
 
-<Page title="Page not found" description="Return to Streamerz.">
-  <article class="prose">
-    <h1>Page not found</h1>
-    <p>The link may be out of date.</p>
-    <div class="btn-row" style="margin-block-start: 1.25rem;">
-      <a class="btn btn-primary" href="/"><Icon name="home" size={15} /><span>Home</span></a>
-      <a class="btn" href="/studio/"><Icon name="palette" size={15} /><span>Studio</span></a>
-      <a class="btn btn-ghost" href="/marketplace/"><Icon name="store" size={15} /><span>Marketplace</span></a>
-    </div>
-  </article>
+<Page title="Page not found" description="Return to Streamerz." noindex fallback>
+  {["en", "pt-BR"].map((locale) => {
+    const t = translator(locale);
+    return (
+      <article class="prose missing" data-missing={locale} hidden={locale !== "en"}>
+        <strong>404</strong>
+        <h1>{t("Page not found")}</h1>
+        <p>{t("The link may be out of date.")}</p>
+        <div class="btn-row">
+          <a class="btn btn-primary" href="/"><Icon name="home" size={15} />{t("Home")}</a>
+          <a class="btn" href="/studio/"><Icon name="palette" size={15} />{t("Studio")}</a>
+          <a class="btn btn-ghost" href="/marketplace/"><Icon name="store" size={15} />{t("Marketplace")}</a>
+        </div>
+      </article>
+    );
+  })}
 </Page>
+
+<style>
+  .missing { text-align: center; padding-block: 10vh; }
+  strong { font: 700 4rem var(--font-mono); color: var(--accent); }
+  p { margin-inline: auto; }
+  .btn-row { margin-block-start: 1.5rem; justify-content: center; }
+</style>

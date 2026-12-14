@@ -1,6 +1,15 @@
 @layer reset, tokens, base, layout, components, utilities;
 
 @layer components {
+  #template-tabs {
+    padding-block-end: 0.5rem;
+    gap: 0.5rem;
+  }
+  #template-tabs .tab-chip { flex: 1; min-block-size: 2.8rem; }
+  #template-tabs [aria-pressed="true"] {
+    background: color-mix(in oklab, var(--accent) 10%, var(--surface));
+  }
+
   .studio-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
@@ -27,7 +36,8 @@
   .obs-stage {
     position: relative;
     container-type: inline-size;
-    min-block-size: clamp(10rem, 23vw, 16rem);
+    aspect-ratio: 16 / 9;
+    min-block-size: 10rem;
     padding: clamp(0.5rem, 1.5vw, 1rem);
     border-radius: var(--radius-md);
     border: 1px solid var(--rule);
@@ -37,8 +47,8 @@
   }
 
   .obs-stage[data-backdrop="checker"] {
-    background-color: #101422;
-    background-image: repeating-conic-gradient(#1b2236 0 25%, #101422 0 50%);
+    background-color: #18181b;
+    background-image: repeating-conic-gradient(#27272a 0 25%, #18181b 0 50%);
     background-size: 22px 22px;
   }
 
@@ -220,6 +230,9 @@
   @media (max-width: 800px) {
     .studio-grid { grid-template-columns: minmax(0, 1fr); }
     #template-tabs .ui-icon { display: none; }
+    #template-tabs .tab-chip { font-size: 0.8rem; padding-inline: 0.25rem; }
+    .studio-preview { padding: 0.7rem; }
+    #backdrop-picker { display: grid; grid-template-columns: repeat(2, 1fr); width: 100%; }
   }
 
   @media (prefers-reduced-motion: reduce) {

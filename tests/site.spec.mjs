@@ -64,6 +64,9 @@ for (const width of [375, 1280]) {
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Stream automation");
 
+    await expect(page.getByRole("heading", { name: "Live setup backup" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "AI overlays" })).toBeVisible();
+
     // Screenshot switcher + native <dialog> lightbox
     const shot = page.locator("#shot-img");
     await expect(shot).toBeVisible();
@@ -563,6 +566,11 @@ for (const width of [375, 1280]) {
     // Newer English docs exist upstream; the Portuguese page keeps its untranslated note.
     await page.route("https://raw.githubusercontent.com/**", (route) => route.fulfill({ body: "# Live\n" }));
     const path = () => new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash;
+
+    await page.goto("/404.html");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Página não encontrada");
+    await expect(page.getByRole("button", { name: "Idioma" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Início" })).toHaveAttribute("href", "/");
 
     // The browser's language picks Portuguese with no prefix in the URL.
     await page.goto("/");

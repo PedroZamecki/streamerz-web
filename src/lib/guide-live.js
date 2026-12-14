@@ -1,6 +1,6 @@
 // Keeps a guide on the latest Streamerz release: when GitHub has a newer release than the one this
 // page was built from, its Markdown (translated when available) is fetched and rendered in place.
-import { blobUrl, rawUrl, translationPath } from "./guides.js";
+import { blobUrl, isNewerRelease, rawUrl, translationPath } from "./guides.js";
 import { translator } from "./i18n.js";
 
 const article = document.querySelector("[data-guide]");
@@ -17,7 +17,7 @@ async function refresh(article) {
   if (guideBundled !== undefined) return;
   const release = await fetch("/api/releases/latest").then((response) => response.ok ? response.json() : null);
   const tag = release?.tag;
-  if (!tag || tag === builtTag) return;
+  if (!tag || !isNewerRelease(tag, builtTag)) return;
 
   // Fetch the same file the page was built from: its translation, else the English original.
   // Translations added upstream since then appear with the next deploy.

@@ -2,7 +2,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(35);
 
 -- Ensure dedicated test users exist inside this rolled-back transaction.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
@@ -172,5 +172,109 @@ select is(
   'deleting auth user cascades owned designs'
 );
 
+-- 18-28. Online setup backups: private tables, desktop-only RPC, service-role plans
+reset role;
+insert into private.desktop_devices (id, owner_id, device_name, platform, app_version, pairing_fingerprint)
+values ('d5000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'Tap rig', 'linux', '1.15.0', 'test-tap-setup');
+insert into private.desktop_sessions (device_id, access_digest, access_expires_at, refresh_digest, refresh_expires_at)
+values ('d5000000-0000-4000-8000-000000000001', repeat('e', 64), now() + interval '1 hour', repeat('f', 64), now() + interval '1 day');
+
+select is(
+  (select count(*)::int from pg_class where relnamespace = 'private'::regnamespace
+    and relname in ('setup_accounts', 'setup_plans', 'setup_parts', 'setup_snapshots') and relrowsecurity),
+  4,
+  'setup backup tables use RLS'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'public.desktop_setup(text,text,jsonb)', 'execute')
+    and not has_function_privilege('anon', 'public.desktop_setup(text,text,jsonb)', 'execute')
+    and not has_function_privilege('authenticated', 'public.grant_setup_plan(uuid,text,timestamptz)', 'execute'),
+  'browsers cannot call the setup RPCs'
+);
+
+select ok(
+  not has_table_privilege('authenticated', 'private.setup_plans', 'insert')
+    and not has_table_privilege('authenticated', 'private.setup_plans', 'update')
+    and has_table_privilege('service_role', 'private.setup_plans', 'update'),
+  'only the service role writes plans'
+);
+
+set local role service_role;
+select is(public.desktop_setup(repeat('0', 64), 'quota', '{}')->>'error', 'access_denied',
+  'no setup without a desktop session');
+
+select is(public.desktop_setup(repeat('e', 64), 'quota', '{}')->>'plan', 'free', 'accounts start free');
+
+select is(
+  public.desktop_setup(repeat('e', 64), 'reserve', jsonb_build_object('hash', repeat('a', 64), 'bytes', 5000001))->>'error',
+  'quota_exceeded',
+  'free accounts hold 5 MB'
+);
+
+select is(
+  public.desktop_setup(repeat('e', 64), 'save', jsonb_build_object('label', '', 'made', 1, 'kinds', '["media"]'::jsonb,
+    'manifest', repeat('A', 40), 'parts', jsonb_build_array(repeat('a', 64))))->>'error',
+  'media_not_in_plan',
+  'free accounts cannot store media'
+);
+
+reset role;
+insert into private.setup_parts(owner_id, hash, bytes, state, touched)
+values ('d0000000-0000-4000-8000-000000000002', repeat('f',64), 5000000, 'writing', now() - interval '2 days');
+set local role service_role;
+select is(public.desktop_setup(repeat('e',64), 'quota', '{}')->>'usedBytes', '0',
+  'checking quota frees bytes from a stalled upload even without a snapshot');
+
+select is(public.grant_setup_plan('d0000000-0000-4000-8000-000000000002', 'plus300', null)->>'maxSnapshots', '10',
+  'the service role grants a plan');
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000002', true);
+select is((select plan from private.setup_plans), 'plus300', 'owners read their own plan');
+
+select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000003', true);
+select is((select count(*)::int from private.setup_accounts), 0, 'others see no setup rows');
+
+-- 29-35. Account features: granted by the service role, read by their owner, sent to the desktop
+reset role;
+select is(
+  (select relrowsecurity from pg_class where oid = 'private.account_features'::regclass),
+  true,
+  'account features use RLS'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'public.grant_account_feature(text,text,text)', 'execute')
+    and not has_function_privilege('anon', 'public.grant_account_feature(text,text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.revoke_account_feature(text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.list_account_features(text,text)', 'execute')
+    and not has_table_privilege('authenticated', 'private.account_features', 'insert')
+    and not has_table_privilege('anon', 'private.account_features', 'select'),
+  'browsers cannot grant or list features'
+);
+
+set local role service_role;
+select is(public.desktop_session_account(repeat('e', 64))->'features', '[]'::jsonb, 'accounts start without features');
+
+select is(
+  public.grant_account_feature('TAP-BOB@streamerz.test', 'kick_follows', 'tap')->'features',
+  '["kick_follows"]'::jsonb,
+  'the service role grants a feature by email'
+);
+
+select is(public.desktop_session_account(repeat('e', 64))->'features', '["kick_follows"]'::jsonb,
+  'the desktop session carries its features');
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000003', true);
+select is((select count(*)::int from private.account_features), 0, 'others see no features');
+
+select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000002', true);
+select is((select feature from private.account_features), 'kick_follows', 'owners read their own features');
+
+reset role;
 select * from finish();
 rollback;
