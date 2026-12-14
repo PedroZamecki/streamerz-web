@@ -179,3 +179,59 @@ cost nothing to download). Writes are Class A operations (about US$4.50 per mill
 month) and reads Class B (about US$0.36 per million after 10 million free). A full 300 MB plan stores about
 US$0.0045 a month, a full 100 MB plan about US$0.0015; a thousand full 300 MB accounts are about
 US$4.35 a month. Card fees, not storage, decide the price floor (see the desktop plan's billing note).
+
+## Streamerz 1.15.0 Kick follows relay
+
+Kick's chat feed carries no follows; its signed `channel.followed` webhook needs a public address, so the
+Worker receives it and relays it to the paired desktop (`service/kick-follows.mjs`). Owner decision
+(2026-12-13): it runs on the owner's Cloudflare account only for accounts turned on by hand (later the paid
+plans from US$0.50). The desktop's other way, the kick.com session, is local and needs none of this.
+
+- [x] `POST /api/v1/kick/events` takes Kick's webhook, checks its RSA SHA-256 signature with Kick's public
+  key, its timestamp (5 minutes) and fields, and hands it to one Durable Object per broadcaster
+  (`KickFollows`), which subscribes the app to `channel.followed` while a desktop listens.
+- [x] Signed forwarding: each WebSocket message is the JSON text
+  `{"id": <Kick-Event-Message-Id>, "time": <Kick-Event-Message-Timestamp>, "signature": <Kick-Event-Signature>,
+  "body": <the raw request body exactly as Kick sent it>}`. The desktop checks Kick's RSA PKCS#1 v1.5
+  SHA-256 signature over `id + "." + time + "." + body` with the key from
+  `GET https://api.kick.com/public/v1/public-key`, so the relay can't invent or change a follow.
+- [x] Missed follows are kept 24 hours, at most 5,000 per broadcaster (oldest out first), and replayed
+  after `?after=<message id>` (an unknown id replays everything kept). Without a listening desktop the Kick
+  subscription is removed at the next alarm (5 to 10 minutes); what was kept stays until it expires.
+- [x] Manual access: `private.account_features (user_id, feature, granted_at, note)` with RLS (owners read
+  their own rows, only the service role writes). `GET /api/v1/desktop/account` returns `features: [...]`.
+- [x] `GET /api/v1/desktop/kick/follows/<broadcaster id>` (WebSocket, desktop access token): `403
+  kick_follows_not_enabled` without the `kick_follows` feature; the desktop also sends its Kick user token
+  as `Kick-Authorization: Bearer <token>`, the Worker asks Kick `GET /public/v1/users` whose token it is and
+  requires that id to be the broadcaster (`403 kick_channel_not_yours`, `401 kick_sign_in_required` when
+  Kick refuses the token or it is missing, `503 kick_unavailable` when Kick can't answer). The Kick token
+  is never stored, logged or passed to the Durable Object. `404 kick_follows_disabled` when the relay is
+  off, `429` past `KICK_EDGE_LIMIT`.
+- [x] `GET /api/v1/capabilities` says `kickFollows: true` when the relay is on (the server can); the
+  account's `features` say whether this user may.
+- [x] Tests: PGlite SQL (`tests/database.test.mjs`), pgTAP (`supabase/tests/rls_and_rpc.sql`), Worker and
+  Durable Object units (`tests/kick.test.mjs`) and the real Miniflare Durable Object with GoTrue and
+  PostgREST, the feature granted and not (`tests/kick-follows.integration.mjs`).
+- [ ] Paid plans grant `kick_follows` through checkout (Stage 5); until then by hand.
+
+### Turning it on (owner)
+
+1. Push the migration to the hosted project: `npm run db:push`.
+2. In the Streamerz app on kick.com (Developer settings), turn on webhooks with the URL
+   `https://streamerz.app/api/v1/kick/events`, and set `KICK_CLIENT_ID` and `KICK_CLIENT_SECRET` on the
+   Worker (shared with the token helper).
+3. Set `KICK_FOLLOWS_ENABLED=true` on the Worker (the `KICK_FOLLOWS` Durable Object is bound in
+   `wrangler.jsonc`). `false` turns it off at once.
+4. Grant an account from a terminal in this repository, with the hosted project's keys set only in that
+   shell (never in a file in the repository):
+
+   ```sh
+   export SUPABASE_URL=https://<project ref>.supabase.co SUPABASE_SECRET_KEY=sb_secret_...
+   npm run feature -- grant someone@example.com kick_follows "pilot, 2026-12"
+   npm run feature -- list                      # every grant; or: list <email or id> [kick_follows]
+   npm run feature -- revoke someone@example.com kick_follows
+   ```
+
+   Without those variables the script uses the local stack (`npm run db:start`). The desktop picks up a
+   grant the next time it reads its account; a revoke takes effect on its next connection (within about 20
+   minutes: the room asks every desktop to renew after 15).
