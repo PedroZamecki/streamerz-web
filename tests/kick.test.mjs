@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handle } from "../service/worker.mjs";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { KickFollows, cap, desktopFollows, feed, hook, keep } from "../service/kick-follows.mjs";
+import { KickFollows, cap, desktopFollows, feed, hook, keep, subscribe, webhookEvents } from "../service/kick-follows.mjs";
 
 const KICK_URL = "https://id.kick.com/oauth/token";
 const DEFAULT_REDIRECT = "http://127.0.0.1:45563/callback";
@@ -589,7 +589,79 @@ test("the follow relay forwards Kick's id, time, signature and exact body to the
   assert.equal(delivered.length, 1);
   assert.equal(delivered[0].name, "42");
   assert.equal(delivered[0].url, "https://internal/deliver");
-  assert.deepEqual(JSON.parse(delivered[0].body), { id, time, signature, body });
+  assert.deepEqual(JSON.parse(delivered[0].body),
+    { id, time, signature, eventType: "channel.followed", eventVersion: "1", body });
+});
+
+test("other webhook types are relayed only when KICK_WEBHOOK_EVENTS names them", async () => {
+  assert.deepEqual(webhookEvents({}), ["channel.followed"]);
+  assert.deepEqual(webhookEvents({ KICK_WEBHOOK_EVENTS: " kicks.gifted, nope,channel.followed " }),
+    ["channel.followed", "kicks.gifted"]);
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  const delivered = [];
+  const env = {
+    KICK_FOLLOWS_ENABLED: "true", KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret",
+    KICK_FOLLOWS: { getByName: (name) => ({ fetch: async (url, init) => {
+      delivered.push({ name, message: JSON.parse(init.body) });
+      return new Response(null, { status: 204 });
+    } }) },
+  };
+  const upstream = async () => Response.json({ data: { public_key: pem } });
+  const time = new Date().toISOString();
+  const body = JSON.stringify({ broadcaster: { user_id: 42 }, sender: { user_id: 7 }, gift: { amount: 10 } });
+  const post = (extra, type = "kicks.gifted", id = "01JFGT0Y9ZABCDEFGHJKMNPQRT") => handle(
+    new Request("https://streamerz.example" + hook, { method: "POST", body, headers: {
+      "Kick-Event-Type": type, "Kick-Event-Version": "1", "Kick-Event-Message-Id": id,
+      "Kick-Event-Message-Timestamp": time,
+      "Kick-Event-Signature": sign("sha256", Buffer.from(id + "." + time + "." + body), privateKey).toString("base64"),
+    } }), { ...env, ...extra }, upstream);
+  assert.equal((await post({})).status, 204);
+  assert.equal(delivered.length, 0, "not asked for");
+  assert.equal((await post({ KICK_WEBHOOK_EVENTS: "kicks.gifted" })).status, 204);
+  assert.equal(delivered.length, 1);
+  assert.equal(delivered[0].name, "42");
+  assert.equal(delivered[0].message.eventType, "kicks.gifted");
+  assert.equal(delivered[0].message.body, body);
+  assert.equal((await post({}, "channel.followed")).status, 400, "another event under the follow type");
+});
+
+test("extra events are subscribed beside follows and only those made here are removed", async () => {
+  const env = { KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret", KICK_WEBHOOK_EVENTS: "kicks.gifted" };
+  const row = (id, event) => ({ id, event, version: 1, broadcaster_user_id: 42, method: "webhook" });
+  let list = [row("theirs", "channel.followed")];
+  const posted = [];
+  const deleted = [];
+  const upstream = async (url, init) => {
+    if (url === KICK_URL) return Response.json({ access_token: "app" });
+    if (init.method === "GET") return Response.json({ data: list });
+    if (init.method === "DELETE") {
+      deleted.push(new URL(url).searchParams.getAll("id"));
+      return new Response(null, { status: 204 });
+    }
+    const { events } = JSON.parse(init.body);
+    posted.push(events.map((e) => e.name));
+    return Response.json({ data: events.map((e) => ({ ...e, subscription_id: "made-" + e.name })) });
+  };
+  const first = await subscribe(env, 42, upstream);
+  assert.deepEqual(first, { id: "theirs", owned: false, extra: ["made-kicks.gifted"] });
+  assert.deepEqual(posted, [["kicks.gifted"]]);
+  list = [...list, row("made-kicks.gifted", "kicks.gifted")];
+  assert.deepEqual(await subscribe(env, 42, upstream, first), first, "still ours on the next connection");
+  assert.deepEqual(await subscribe({ ...env, KICK_WEBHOOK_EVENTS: "" }, 42, upstream, first), first,
+    "no longer asked for, still ours to remove");
+  assert.equal(posted.length, 1);
+
+  const storage = memoryStorage();
+  await storage.put("subscription", first);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = upstream;
+  try {
+    await new KickFollows({ storage, getWebSockets: () => [] }, env).alarm();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(deleted, [["made-kicks.gifted"]]);
 });
 
 test("the follow feed needs the account feature and the desktop's own Kick channel", async () => {

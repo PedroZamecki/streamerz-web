@@ -211,12 +211,19 @@ function cleanStringArray(value, maxItems = 8, maxLen = 40) {
 // What the desktop may use, read once when it needs it (before a sign-in opens the browser).
 // A helper counts only with its switch on and both halves of its app set, so the desktop never
 // sends a user through a provider login whose exchange can only fail here.
+// Where the Kick webhook relay on its own server lives, when there is one (vps-relay/).
+function relayOrigin(value) {
+  const url = URL.parse(value?.trim() ?? "");
+  return url?.protocol === "https:" && url.href === url.origin + "/" ? url.origin : null;
+}
+
 export function capabilities(env) {
   const set = (value) => typeof value === "string" && value.trim() !== "";
   const helper = (prefix) =>
     env[`${prefix}_ENABLED`] === "true" && set(env[`${prefix}_CLIENT_ID`]) && set(env[`${prefix}_CLIENT_SECRET`]);
   return {
     version: 1,
+    ...(relayOrigin(env.KICK_RELAY_VPS_URL) && { kickRelayOrigin: relayOrigin(env.KICK_RELAY_VPS_URL) }),
     account: !!pilotSettings(env)?.enabled && env.DESKTOP_ENABLED === "true",
     kickFollows: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && followsEnabled(env),
     setupBackup: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && setupEnabled(env),

@@ -3,7 +3,13 @@
 export const hook = "/api/v1/kick/events";
 export const feed = "/api/v1/desktop/kick/follows/";
 const api = "https://api.kick.com/public/v1";
-const event = "channel.followed";
+const follow = "channel.followed";
+// What KICK_WEBHOOK_EVENTS may add to the follows, for a relay that passes more than follows.
+const optional = [
+  "livestream.status.updated", "livestream.metadata.updated", "channel.subscription.new",
+  "channel.subscription.renewal", "channel.subscription.gifts", "moderation.banned", "kicks.gifted",
+  "chat.message.sent",
+];
 const ulid = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 const integer = (n) => Number.isSafeInteger(n) && n > 0;
 const bytes = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -14,6 +20,11 @@ const options = () => ({ redirect: "manual", signal: AbortSignal.timeout(6000) }
 export function followsEnabled(env) {
   return env.KICK_FOLLOWS_ENABLED === "true" && !!env.KICK_FOLLOWS &&
     !!env.KICK_CLIENT_ID?.trim() && !!env.KICK_CLIENT_SECRET?.trim();
+}
+
+export function webhookEvents(env) {
+  const wanted = (env.KICK_WEBHOOK_EVENTS ?? "").split(",").map((name) => name.trim());
+  return [follow, ...optional.filter((name) => wanted.includes(name))];
 }
 
 let cachedKey;
@@ -33,18 +44,22 @@ export async function kickEvent(request, env, upstream, readJsonBody) {
   if (!followsEnabled(env)) return empty(404);
   if (request.method !== "POST") return empty(405);
   const h = request.headers;
-  if (h.get("Kick-Event-Type") !== event || h.get("Kick-Event-Version") !== "1") return empty(204);
+  const eventType = h.get("Kick-Event-Type");
+  const eventVersion = h.get("Kick-Event-Version");
+  if (!webhookEvents(env).includes(eventType) || eventVersion !== "1") return empty(204);
   const id = h.get("Kick-Event-Message-Id");
   const time = h.get("Kick-Event-Message-Timestamp");
   const signature = h.get("Kick-Event-Signature");
   if (!ulid.test(id) || !(Math.abs(Date.now() - Date.parse(time)) < 300000) ||
       !/^[A-Za-z0-9+/]{300,700}={0,2}$/.test(signature)) return empty(403);
-  const parsed = await readJsonBody(request, 16384, true);
+  const parsed = await readJsonBody(request, eventType === follow ? 16384 : 65536, true);
   if (parsed.error) return empty(parsed.status);
   const { broadcaster, follower } = parsed.data;
   const uid = broadcaster?.user_id;
-  if (!integer(uid) || !integer(follower?.user_id) || follower.is_anonymous ||
-      typeof follower.username !== "string" || !follower.username.trim() || follower.username.length > 100) return empty(400);
+  if (!integer(uid)) return empty(400);
+  // Kick doesn't sign the type header: a follow has to look like one.
+  if (eventType === follow && (!integer(follower?.user_id) || follower.is_anonymous ||
+      typeof follower.username !== "string" || !follower.username.trim() || follower.username.length > 100)) return empty(400);
   try {
     const key = await publicKey(upstream);
     if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, bytes(signature),
@@ -55,7 +70,7 @@ export async function kickEvent(request, env, upstream, readJsonBody) {
     // The desktop checks Kick's signature itself, so it gets the message exactly as Kick signed it.
     const room = env.KICK_FOLLOWS.getByName(String(uid));
     return await room.fetch("https://internal/deliver", { method: "POST",
-      body: JSON.stringify({ id, time, signature, body: parsed.raw }) });
+      body: JSON.stringify({ id, time, signature, eventType, eventVersion, body: parsed.raw }) });
   } catch {
     return empty(503);
   }
@@ -116,17 +131,34 @@ async function subscriptions(env, upstream) {
   };
 }
 
-export async function subscribe(env, uid, upstream = fetch) {
+// The follow subscription as `id` and `owned`; `extra` lists the other events' ones made here.
+export async function subscribe(env, uid, upstream = fetch, old) {
   const call = await subscriptions(env, upstream);
   const list = await call("GET", "?broadcaster_user_id=" + uid);
-  const found = list.find((s) => s.event === event && s.version === 1 && s.broadcaster_user_id === uid && s.method === "webhook");
-  if (found?.id) return { id: found.id, owned: false };
-  const rows = await call("POST", "", {
-    method: "webhook", broadcaster_user_id: uid, events: [{ name: event, version: 1 }],
-  });
-  const created = rows.find((s) => s.name === event && s.version === 1 && !s.error);
-  if (!created?.subscription_id) throw new Error("kick_refused");
-  return { id: created.subscription_id, owned: true };
+  const mine = new Set([old?.owned && old.id, ...old?.extra ?? []]);
+  const ids = new Map();
+  for (const name of webhookEvents(env)) {
+    const found = list.find((s) => s.event === name && s.version === 1 && s.broadcaster_user_id === uid && s.method === "webhook");
+    if (found?.id) ids.set(name, found.id);
+  }
+  const made = new Map();
+  const missing = webhookEvents(env).filter((name) => !ids.has(name));
+  if (missing.length) {
+    const rows = await call("POST", "", {
+      method: "webhook", broadcaster_user_id: uid, events: missing.map((name) => ({ name, version: 1 })),
+    });
+    for (const row of rows) {
+      if (row.version === 1 && !row.error && row.subscription_id && missing.includes(row.name)) {
+        made.set(row.name, row.subscription_id);
+      }
+    }
+  }
+  const id = ids.get(follow) ?? made.get(follow);
+  if (!id) throw new Error("kick_refused");
+  // Ones made earlier stay ours, even for an event no longer asked for, so they still get removed.
+  const extra = [...new Set([...list.map((s) => s.id).filter((other) => mine.has(other)), ...made.values()])]
+    .filter((other) => other !== id);
+  return { id, owned: made.has(follow) || mine.has(id), ...(extra.length && { extra }) };
 }
 
 // Missed follows stay a day, at most `cap` per broadcaster (oldest out first), in arrival order:
@@ -165,9 +197,7 @@ export class KickFollows {
       return await this.state.blockConcurrencyWhile(async () => {
         if (!this.state.getWebSockets().length) {
           const old = await storage.get("subscription");
-          const active = await subscribe(this.env, uid);
-          if (active.id === old?.id) active.owned = old.owned;
-          await storage.put("subscription", active);
+          await storage.put("subscription", await subscribe(this.env, uid, fetch, old));
           await storage.setAlarm(Date.now() + 300000);
         }
         const pair = new WebSocketPair();
@@ -225,10 +255,11 @@ export class KickFollows {
     if (!sockets.length && !this.state.getWebSockets().length) {
       const active = await storage.get("subscription");
       if (active) {
-        if (active.owned) {
+        const owned = [...(active.owned ? [active.id] : []), ...active.extra ?? []];
+        if (owned.length) {
           try {
             const call = await subscriptions(this.env, fetch);
-            await call("DELETE", "?id=" + encodeURIComponent(active.id));
+            await call("DELETE", "?" + new URLSearchParams(owned.map((id) => ["id", id])));
           } catch {
             await storage.setAlarm(now + 300000);
             return;

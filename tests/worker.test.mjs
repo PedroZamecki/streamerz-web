@@ -455,6 +455,11 @@ test("capabilities report a helper only when its switch and whole app are set", 
     KICK_FOLLOWS: {}, KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret",
   });
   assert.equal(follows.kickFollows, true);
+  assert.equal((await read({ KICK_RELAY_VPS_URL: "https://relay.example.org/" })).kickRelayOrigin, "https://relay.example.org");
+  for (const bad of ["", "relay.example.org", "http://relay.example.org", "wss://relay.example.org",
+    "https://relay.example.org/path", "https://relay.example.org/?a=1", "https://user@relay.example.org"]) {
+    assert.ok(!("kickRelayOrigin" in await read({ KICK_RELAY_VPS_URL: bad })), bad);
+  }
   const post = await handle(request("/api/v1/capabilities", "POST"), {});
   assert.equal(post.status, 405);
 });
