@@ -18,7 +18,7 @@
     "test:relay": "node --test vps-relay/test.mjs",
     "test:db": "supabase test db",
     "test:integration": "node --test tests/supabase.integration.test.mjs",
-    "test:browser": "npm run build && TMPDIR=/tmp playwright test tests/site.spec.mjs",
+    "test:browser": "npm run build && TMPDIR=/tmp playwright test tests/site.spec.mjs tests/studio.spec.mjs",
     "test:e2e:supabase": "TMPDIR=/tmp playwright test --config playwright.supabase.config.mjs",
     "check": "node dev/check.mjs",
     "verify": "node dev/check.mjs",

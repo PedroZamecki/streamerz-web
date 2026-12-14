@@ -174,7 +174,7 @@ for (const width of [375, 1280]) {
     const selectTemplate = (kind) => page.locator(`#template-tabs button[data-kind="${kind}"]`).click();
     await page.getByLabel("Name", { exact: true }).fill("My stream clock");
     await selectTemplate("goal");
-    await expect(page.locator("#pv-goal")).toBeVisible();
+    await expect(page.locator("#stage-render")).toHaveClass("ov ov-goal");
     await expect(page.locator('#st-preset option[value="neon"]')).toHaveAttribute("hidden", "");
     await page.getByLabel("Style").selectOption("broadcast");
     await selectTemplate("starting-soon");
@@ -183,7 +183,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("My stream clock");
     await page.goto("/studio/?template=goal");
     await expect(page.getByLabel("Style")).toHaveValue("broadcast");
-    await expect(page.locator("#pv-goal")).toHaveAttribute("data-preset", "broadcast");
+    await expect(page.locator("#stage-render")).toHaveAttribute("data-style", "broadcast");
     await page.locator("#open-manifest").click();
     await expect(page.locator("#manifest-dialog")).toHaveAttribute("open", "");
     await expect(page.locator("#manifest-preview")).toContainText('"format": 1');
@@ -194,7 +194,13 @@ for (const width of [375, 1280]) {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.streamerz$/);
     const files = unzipSync(new Uint8Array(await readFile(await download.path())));
-    expect(Object.keys(files).sort()).toEqual(["actions.json", "files/index.html", "template.json"]);
+    expect(Object.keys(files).sort()).toEqual([
+      "actions.json",
+      "files/index.html",
+      "files/overlay.css",
+      "files/overlay.js",
+      "template.json",
+    ]);
     expect(JSON.parse(strFromU8(files["template.json"])).format).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
