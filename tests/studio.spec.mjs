@@ -148,20 +148,21 @@ for (const width of [375, 1280]) {
     await expect(page.locator("#palette-name")).toHaveText("Liquid Glass");
     await page.getByRole("button", { name: "Broadcast Clean" }).click();
     await expect(swatch("primary")).toHaveText("#1748BE");
-    await expect(page.locator("#contrast-text")).toHaveText("Contrast passes");
+    await expect(page.locator("#contrast-text")).toContainText("Contrast passes");
+    await expect(page.locator("#contrast-text")).toHaveText(/\d+\.\d+:1/);
     await page.getByRole("button", { name: "Undo palette" }).click();
     await expect(swatch("primary")).toHaveText("#A78BFA");
     await page.getByRole("button", { name: "Edit Text #FAFAFA" }).click();
     await page.getByLabel("Hex code").fill("#333333");
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(page.locator("#palette-name")).toHaveText("Custom");
-    await expect(page.locator("#contrast-text")).toHaveText("Low contrast");
+    await expect(page.locator("#contrast-text")).toContainText("Low contrast");
     await page.locator("#contrast summary").click();
     await expect(page.locator("#contrast-list li").first()).toContainText("Text on Surface");
     await page.getByRole("button", { name: "Fix contrast" }).click();
     await expect(page.locator("#confirm-dialog")).toBeVisible();
     await page.locator("#confirm-ok").click();
-    await expect(page.locator("#contrast-text")).toHaveText("Contrast passes");
+    await expect(page.locator("#contrast-text")).toContainText("Contrast passes");
 
     // A local image: proposed first, applied only when asked, and bad files change nothing.
     const png = await page.evaluate(() => {

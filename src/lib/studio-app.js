@@ -279,7 +279,10 @@ function paintContrast(colors) {
   const [icon, label] = VERDICTS[report.state];
   el("contrast").dataset.state = report.state;
   el("contrast-icon").replaceChildren(iconEl(icon, 16));
-  el("contrast-text").textContent = t(label);
+  const summaryRatio = report.worst
+    ? `${t(label)} (${t(ROLE_NAMES[report.worst.role])}/${t(ROLE_NAMES[report.worst.base])} ${ratioText(report.worst.ratio)})`
+    : t(label);
+  el("contrast-text").textContent = summaryRatio;
   el("contrast-worst").textContent = report.worst
     ? t("Weakest pair: {pair}", { pair: pairText(report.worst) })
     : t("Parts of this design sit directly on your video, so no ratio can be promised.");

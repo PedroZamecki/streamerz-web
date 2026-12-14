@@ -126,10 +126,13 @@
     .simulator { display: flex; flex-wrap: wrap; align-items: center; }
     .simulator-head, .sim-status { flex-basis: 100%; }
     .sim-ratio { display: flex; }
-    .sim-samples { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .sim-samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1 1 100%; gap: 0.5rem; }
   }
 
   #studio-form fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+  #studio-form :is(input:not([type="checkbox"]):not([type="range"]), select, textarea) {
+    border-color: color-mix(in oklab, var(--ink) 46%, transparent);
+  }
 
   /* Palette: five role swatches that fold when the strip they sit in is narrow. */
   .palette h3 { flex-wrap: wrap; }
@@ -328,6 +331,8 @@
     #template-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(132px, 50% - 0.25rem), 1fr)); }
     #template-tabs > :last-child { grid-column: 1 / -1; }
     #template-tabs .tab-chip { font-size: 0.82rem; padding-inline: 0.35rem; }
+    .outputs { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .outputs > :is(.btn, .icon-btn) { inline-size: 100%; justify-content: center; }
   }
 
   @media (forced-colors: active) {

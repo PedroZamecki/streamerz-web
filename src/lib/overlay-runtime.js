@@ -70,7 +70,7 @@ export const OVERLAY_CSS = `.ov {
 .ov-countdown { font-size: 16cqmin; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; color: var(--ov-accent, #22d3ee); }
 
 .ov-alert-card { align-content: center; }
-.ov-alert { inline-size: 100%; block-size: 100%; display: flex; align-items: center; gap: 22px; padding: 22px 28px; background: var(--ov-surface, #27272a); border-radius: 22px; border-block-end: 5px solid var(--ov-primary, #a78bfa); }
+.ov-alert { inline-size: 100%; block-size: 100%; display: flex; align-items: center; gap: 22px; padding: 22px 28px; background: var(--ov-surface, #27272a); border: 1px solid color-mix(in srgb, var(--ov-text, #fafafa) 22%, transparent); border-radius: 22px; border-block-end: 5px solid var(--ov-primary, #a78bfa); box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); }
 .ov-alert > svg { color: var(--ov-primary, #a78bfa); }
 .ov-alert-words { flex: 1; min-inline-size: 0; display: grid; gap: 4px; }
 .ov-alert-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 38px; font-weight: 800; }
