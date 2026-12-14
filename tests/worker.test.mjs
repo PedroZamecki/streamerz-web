@@ -448,7 +448,13 @@ test("capabilities report a helper only when its switch and whole app are set", 
   });
   assert.equal(on.helpers.streamlabs, true);
   assert.equal(on.account, true);
+  assert.equal(on.kickFollows, false, "the relay needs its switch, binding and Kick app");
   assert.ok(!JSON.stringify(on).includes("secret"));
+  const follows = await read({
+    ...config, DESKTOP_ENABLED: "true", SUPABASE_SECRET_KEY: "sb_secret_fixture", KICK_FOLLOWS_ENABLED: "true",
+    KICK_FOLLOWS: {}, KICK_CLIENT_ID: "id", KICK_CLIENT_SECRET: "secret",
+  });
+  assert.equal(follows.kickFollows, true);
   const post = await handle(request("/api/v1/capabilities", "POST"), {});
   assert.equal(post.status, 405);
 });

@@ -52,17 +52,31 @@ export async function kickEvent(request, env, upstream, readJsonBody) {
       if (Date.now() - cachedKey.since > 60000) cachedKey = undefined;
       return empty(403);
     }
+    // The desktop checks Kick's signature itself, so it gets the message exactly as Kick signed it.
     const room = env.KICK_FOLLOWS.getByName(String(uid));
-    return await room.fetch("https://internal/deliver", { method: "POST", body: JSON.stringify({
-      id, time, broadcaster: uid, user_id: follower.user_id, username: follower.username,
-      slug: typeof follower.channel_slug === "string" ? follower.channel_slug : undefined,
-    }) });
+    return await room.fetch("https://internal/deliver", { method: "POST",
+      body: JSON.stringify({ id, time, signature, body: parsed.raw }) });
   } catch {
     return empty(503);
   }
 }
 
-export async function desktopFollows({ request, path, env, session, json }) {
+// Only the channel of the Kick login on that desktop: Kick says whose token it is.
+async function kickOwner(request, upstream) {
+  const authorization = request.headers.get("Kick-Authorization") ?? "";
+  if (authorization.length > 4096 || !/^Bearer [\w.~+/-]+=*$/.test(authorization)) return { status: 401 };
+  try {
+    const response = await upstream(api + "/users", { ...options(), headers: { Authorization: authorization } });
+    if (response.status === 401 || response.status === 403) return { status: 401 };
+    if (!response.ok) return { status: 503 };
+    const user = (await response.json())?.data?.[0]?.user_id;
+    return integer(user) ? { user } : { status: 503 };
+  } catch {
+    return { status: 503 };
+  }
+}
+
+export async function desktopFollows({ request, path, env, session, json, upstream }) {
   if (!path.startsWith(feed)) return null;
   if (!followsEnabled(env)) return json({ error: "kick_follows_disabled" }, 404);
   const id = path.slice(feed.length);
@@ -70,8 +84,14 @@ export async function desktopFollows({ request, path, env, session, json }) {
   if (!integer(Number(id)) || String(Number(id)) !== id || (cursor && !ulid.test(cursor))) return empty(400);
   if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
       request.headers.has("Origin")) return empty(400);
+  // Turned on by hand per account, later by plan.
+  if (!session.features?.includes("kick_follows")) return json({ error: "kick_follows_not_enabled" }, 403);
   if (env.KICK_EDGE_LIMIT && !(await env.KICK_EDGE_LIMIT.limit({ key: "follow:" + session.account_id })).success) return empty(429);
-  // Never pass the desktop credential to the room.
+  const owner = await kickOwner(request, upstream);
+  if (owner.status === 401) return json({ error: "kick_sign_in_required" }, 401);
+  if (owner.status) return json({ error: "kick_unavailable" }, 503);
+  if (owner.user !== Number(id)) return json({ error: "kick_channel_not_yours" }, 403);
+  // Never pass the desktop or Kick credentials to the room.
   return env.KICK_FOLLOWS.getByName(id).fetch("https://internal/" + id + (cursor ? "?after=" + cursor : ""),
     { headers: { Upgrade: "websocket" } });
 }
@@ -109,7 +129,12 @@ export async function subscribe(env, uid, upstream = fetch) {
   return { id: created.subscription_id, owned: true };
 }
 
-// Cloudflare hibernates idle sockets. Keep a short replay window for interrupted connections.
+// Missed follows stay a day, at most `cap` per broadcaster (oldest out first), in arrival order:
+// "e:<seq>" holds the message, "id:<message id>" its seq for repeats and `?after=`.
+export const keep = 86400000;
+export const cap = 5000;
+const seqKey = (n) => "e:" + String(n).padStart(12, "0");
+
 export class KickFollows {
   constructor(state, env) {
     this.state = state;
@@ -120,17 +145,18 @@ export class KickFollows {
     const url = new URL(request.url);
     const { storage } = this.state;
     if (url.pathname === "/deliver") {
-      const item = await request.json();
+      const data = await request.text();
+      const { id } = JSON.parse(data);
       return this.state.blockConcurrencyWhile(async () => {
-      if (!await storage.get("subscription")) return empty(204);
-      const key = "event:" + item.id;
-      if (await storage.get(key)) return empty(204);
-      const data = JSON.stringify(item);
-      await storage.put(key, data);
-      for (const ws of this.state.getWebSockets()) {
-        try { ws.send(data); } catch { ws.close(1011, "Reconnect"); }
-      }
-      return empty(204);
+        if (!await storage.get("subscription")) return empty(204);
+        if (await storage.get("id:" + id)) return empty(204);
+        const seq = (await storage.get("seq") ?? 0) + 1;
+        await storage.put({ seq, [seqKey(seq)]: data, ["id:" + id]: seq });
+        if (seq > cap) await this.drop(await storage.list({ prefix: "e:", end: seqKey(seq - cap + 1) }));
+        for (const ws of this.state.getWebSockets()) {
+          try { ws.send(data); } catch { ws.close(1011, "Reconnect"); }
+        }
+        return empty(204);
       });
     }
     const uid = Number(url.pathname.slice(1));
@@ -148,14 +174,26 @@ export class KickFollows {
         this.state.acceptWebSocket(pair[1]);
         pair[1].serializeAttachment(Date.now());
         if (cursor) {
-          const entries = await storage.list({ prefix: "event:", startAfter: "event:" + cursor });
-          for (const data of entries.values()) pair[1].send(data);
+          // An unknown cursor is older than everything kept: send it all.
+          const after = await storage.get("id:" + cursor);
+          let from = after ? seqKey(after) : undefined;
+          for (;;) {
+            const page = await storage.list({ prefix: "e:", ...(from && { startAfter: from }), limit: 256 });
+            for (const [key, data] of page) { pair[1].send(data); from = key; }
+            if (page.size < 256) break;
+          }
         }
         return new Response(null, { status: 101, webSocket: pair[0] });
       });
     } catch {
       return empty(503);
     }
+  }
+
+  async drop(entries) {
+    const keys = [];
+    for (const [key, data] of entries) keys.push(key, "id:" + JSON.parse(data).id);
+    while (keys.length) await this.state.storage.delete(keys.splice(0, 128));
   }
 
   webSocketMessage(ws) { ws.close(1008, "Receive only"); }
@@ -170,24 +208,37 @@ export class KickFollows {
     for (const socket of sockets) {
       if (now - socket.deserializeAttachment() >= 900000) socket.close(1000, "Renew");
     }
-    const expired = [];
-    for (const [key, value] of await storage.list({ prefix: "event:" })) {
-      if (Date.parse(JSON.parse(value).time) <= now - 300000) expired.push(key);
+    // Arrival order is time order (Kick's timestamp is checked on arrival), so stop at the first kept one.
+    let oldest;
+    for (;;) {
+      const page = await storage.list({ prefix: "e:", limit: 128 });
+      const expired = new Map();
+      for (const [key, data] of page) {
+        const time = Date.parse(JSON.parse(data).time);
+        if (time > now - keep) { oldest = time; break; }
+        expired.set(key, data);
+      }
+      await this.drop(expired);
+      if (oldest || page.size < 128) break;
     }
-    while (expired.length) await storage.delete(expired.splice(0, 128));
-    // Keep the subscription and replay buffer until the next alarm when the last socket renews.
+    // Keep the subscription until the next alarm when the last socket renews.
     if (!sockets.length && !this.state.getWebSockets().length) {
       const active = await storage.get("subscription");
-      if (active?.owned) {
-        try {
-          const call = await subscriptions(this.env, fetch);
-          await call("DELETE", "?id=" + encodeURIComponent(active.id));
-        } catch {
-          await storage.setAlarm(now + 300000);
-          return;
+      if (active) {
+        if (active.owned) {
+          try {
+            const call = await subscriptions(this.env, fetch);
+            await call("DELETE", "?id=" + encodeURIComponent(active.id));
+          } catch {
+            await storage.setAlarm(now + 300000);
+            return;
+          }
         }
+        await storage.delete("subscription");
       }
-      await storage.deleteAll();
+      // No new follows arrive without a subscription. Keep the missed ones for a returning desktop.
+      if (oldest) await storage.setAlarm(oldest + keep);
+      else await storage.deleteAll();
       return;
     }
     await storage.setAlarm(now + 300000);
