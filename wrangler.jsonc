@@ -48,6 +48,7 @@
       "!/ui.js",
       "!/theme.js",
       "!/language.js",
+      "!/view-transition.css",
       "!/robots.txt",
       "!/sitemap.xml"
     ],
