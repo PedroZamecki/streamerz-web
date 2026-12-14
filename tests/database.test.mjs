@@ -21,6 +21,7 @@ async function bootDb(t) {
     "20261128000002_platform_mvp.sql",
     "20261204000003_desktop_sessions.sql",
     "20261213000006_setup_backups.sql",
+    "20261213000007_account_features.sql",
   ]) {
     const sql = await readFile(
       new URL("../supabase/migrations/" + file, import.meta.url),
@@ -67,7 +68,7 @@ test("desktop session functions are private and consume codes and rotated refres
   assert.equal((await query(exchange, exchangeArgs)).ok, true);
   assert.equal((await query(exchange, exchangeArgs)).reason, "invalid_grant");
   assert.deepEqual(await query("public.desktop_session_account($1)", [access]), {
-    account_id: alice, device_id: device, display_name: "alice@example.org",
+    account_id: alice, device_id: device, display_name: "alice@example.org", features: [],
   });
   const rotate = "public.desktop_session_refresh($1,$2,$3)";
   assert.equal((await query(rotate, [refresh, nextAccess, nextRefresh])).ok, true);
@@ -75,6 +76,55 @@ test("desktop session functions are private and consume codes and rotated refres
   assert.equal((await query("public.desktop_session_account($1)", [nextAccess])).account_id, alice);
   assert.equal((await query(rotate, [refresh, nextAccess, nextRefresh])).reason, "invalid_grant");
   assert.equal(await query("public.desktop_session_account($1)", [nextAccess]), null);
+});
+
+test("account features are granted by the service role only and reach the desktop session", async (t) => {
+  const db = await bootDb(t);
+  const query = async (sql, args) => (await db.query("select " + sql + " as result", args)).rows[0].result;
+  const device = "67000000-0000-4000-8000-000000000001";
+  const access = "5".repeat(64);
+  await db.query("insert into auth.users values ($1, 'Alice@Example.org'), ($2, 'bob@example.org')", [alice, bob]);
+  await db.query(`insert into private.desktop_devices(id, owner_id, device_name, platform, app_version, pairing_fingerprint)
+    values ($1, $2, 'Rig', 'linux', '1.15.0', 'test-features')`, [device, alice]);
+  await db.query(`insert into private.desktop_sessions(device_id, access_digest, access_expires_at, refresh_digest, refresh_expires_at)
+    values ($1, $2, now() + interval '1 hour', repeat('6', 64), now() + interval '1 day')`, [device, access]);
+
+  for (const role of ["anon", "authenticated"]) {
+    await db.exec("reset role; set role " + role);
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [alice]);
+    await assert.rejects(query("public.grant_account_feature($1,'kick_follows')", [alice]), /permission denied/);
+    await assert.rejects(query("public.revoke_account_feature($1,'kick_follows')", [alice]), /permission denied/);
+    await assert.rejects(query("public.list_account_features()"), /permission denied/);
+    await assert.rejects(db.query("insert into private.account_features(user_id, feature) values ($1,'kick_follows')", [alice]),
+      /permission denied/);
+  }
+
+  await db.exec("reset role; set role service_role");
+  assert.deepEqual((await query("public.desktop_session_account($1)", [access])).features, []);
+  assert.deepEqual(await query("public.grant_account_feature($1,'kick_follows','pilot')", ["alice@example.org"]),
+    { user_id: alice, features: ["kick_follows"] }, "an email finds the account, case ignored");
+  assert.deepEqual((await query("public.grant_account_feature($1,'kick_follows')", [alice])).features, ["kick_follows"],
+    "granting twice keeps one row");
+  await assert.rejects(query("public.grant_account_feature($1,'everything')", [alice]), /account_features_feature_check/);
+  await assert.rejects(query("public.grant_account_feature('nobody@example.org','kick_follows')"), /no account/);
+  assert.deepEqual((await query("public.desktop_session_account($1)", [access])).features, ["kick_follows"]);
+  const listed = await query("public.list_account_features()");
+  assert.deepEqual(listed.map(({ user_id, email, feature, note }) => ({ user_id, email, feature, note })),
+    [{ user_id: alice, email: "Alice@Example.org", feature: "kick_follows", note: "pilot" }]);
+  assert.deepEqual(await query("public.list_account_features($1)", [bob]), []);
+
+  await db.exec("reset role; set role authenticated");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [alice]);
+  assert.deepEqual((await db.query("select feature from private.account_features")).rows, [{ feature: "kick_follows" }],
+    "owners read their own features");
+  await assert.rejects(db.query("delete from private.account_features"), /permission denied/);
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [bob]);
+  assert.equal((await db.query("select * from private.account_features")).rows.length, 0, "others see none");
+
+  await db.exec("reset role; set role service_role");
+  assert.deepEqual((await query("public.revoke_account_feature($1,'kick_follows')", [alice])).features, []);
+  assert.deepEqual((await query("public.desktop_session_account($1)", [access])).features, []);
+  await db.exec("reset role");
 });
 
 test("setup backups keep sealed parts per owner, rotate snapshots and enforce plans", async (t) => {

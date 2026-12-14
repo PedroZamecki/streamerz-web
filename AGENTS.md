@@ -13,6 +13,7 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 | `npm run test:db` | Real PostgreSQL 17 pgTAP suite (`supabase/tests/rls_and_rpc.sql`) |
 | `npm run test:integration` | Real HTTP -> Worker -> GoTrue + Mailpit OTP -> PostgREST -> Postgres 17 integration tests |
 | `npm run test:e2e:supabase` | Real Playwright browser E2E logging in via live Mailpit OTP emails |
+| `npm run feature -- grant\|revoke\|list <email or id> kick_follows` | Turn an account feature on or off by hand. Uses `SUPABASE_URL` + `SUPABASE_SECRET_KEY` from the shell (hosted project: set them only in that shell, never commit them), else the local stack |
 | `npm run supabase:check` | Non-destructive security & PostgREST exposure audit for local or hosted Supabase |
 | `npm run check` | Complete verification: `npm test` + MCP + `legacy-scan` + Astro + Playwright + Wrangler dry-run (+ all real Supabase suites when `db:start` is active) |
 
@@ -41,6 +42,7 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 
 - **Static first:** Public pages, Studio `.streamerz` export, and the 24 official overlays must work with `PILOT_ENABLED=false` and zero credentials.
 - **RLS everywhere:** Every table lives in `private` with RLS enabled and `auth.uid()` ownership. `private.oauth_credentials` has zero `anon`/`authenticated` grants. Backups cap at 100 KB and block tokens, secrets, JWTs, and cookies.
+- **Account features:** `private.account_features` holds what the owner turns on by hand (`kick_follows`); only the service role writes it (`npm run feature`), its owner reads it, and the desktop gets it as `features` in `GET /api/v1/desktop/account`.
 - **Real tests:** Never fake Supabase Auth or PostgREST with hand-rolled mocks. Every migration needs SQL RLS tests (`tests/database.test.mjs`) and real PostgreSQL 17 pgTAP tests (`supabase/tests/rls_and_rpc.sql`), every API route needs real Supabase + Mailpit integration coverage (`tests/supabase.integration.test.mjs`) and Worker unit validation (`tests/worker.test.mjs`), and every UI flow must pass Playwright at 375px and 1280px with zero page or console errors. Run `npm run check` before committing.
 
 ## CI/CD and merging

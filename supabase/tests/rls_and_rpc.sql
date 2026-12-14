@@ -2,7 +2,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(35);
 
 -- Ensure dedicated test users exist inside this rolled-back transaction.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
@@ -236,6 +236,44 @@ select is((select plan from private.setup_plans), 'plus300', 'owners read their 
 
 select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000003', true);
 select is((select count(*)::int from private.setup_accounts), 0, 'others see no setup rows');
+
+-- 29-35. Account features: granted by the service role, read by their owner, sent to the desktop
+reset role;
+select is(
+  (select relrowsecurity from pg_class where oid = 'private.account_features'::regclass),
+  true,
+  'account features use RLS'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'public.grant_account_feature(text,text,text)', 'execute')
+    and not has_function_privilege('anon', 'public.grant_account_feature(text,text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.revoke_account_feature(text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.list_account_features(text,text)', 'execute')
+    and not has_table_privilege('authenticated', 'private.account_features', 'insert')
+    and not has_table_privilege('anon', 'private.account_features', 'select'),
+  'browsers cannot grant or list features'
+);
+
+set local role service_role;
+select is(public.desktop_session_account(repeat('e', 64))->'features', '[]'::jsonb, 'accounts start without features');
+
+select is(
+  public.grant_account_feature('TAP-BOB@streamerz.test', 'kick_follows', 'tap')->'features',
+  '["kick_follows"]'::jsonb,
+  'the service role grants a feature by email'
+);
+
+select is(public.desktop_session_account(repeat('e', 64))->'features', '["kick_follows"]'::jsonb,
+  'the desktop session carries its features');
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000003', true);
+select is((select count(*)::int from private.account_features), 0, 'others see no features');
+
+select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000002', true);
+select is((select feature from private.account_features), 'kick_follows', 'owners read their own features');
 
 reset role;
 select * from finish();
