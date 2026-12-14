@@ -35,9 +35,7 @@
       "simple": { "limit": 120, "period": 60 }
     }
   ],
-  // Sealed online setup backups (private, no public URL). Create it before deploying:
-  // npx wrangler r2 bucket create streamerz-setup-backups
-  "r2_buckets": [{ "binding": "SETUP_BACKUPS", "bucket_name": "streamerz-setup-backups" }],
+  // Online setup backups stay disabled until a private bucket is bound. See PLAN.md.
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

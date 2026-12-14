@@ -160,9 +160,16 @@ repository's `PLAN.md` ("Online setup backup contract (v1, both repositories)").
 
 ### Turning it on (owner)
 
-1. Create the private bucket before this branch is deployed (`wrangler.jsonc` binds it, so a deploy
-   without it fails): `npx wrangler r2 bucket create streamerz-setup-backups`. No public access, no
-   custom domain.
+Version 1.15.0 ships without an R2 binding. Local desktop setup backups remain available.
+The Worker reports `setupBackup: false` even if the feature flag was previously enabled.
+
+1. When online storage is approved, enable R2 and create a private bucket with
+   `npx wrangler r2 bucket create streamerz-setup-backups`. Keep public access off.
+   Add this top-level setting to `wrangler.jsonc` and deploy the Worker:
+
+   ```json
+   "r2_buckets": [{ "binding": "SETUP_BACKUPS", "bucket_name": "streamerz-setup-backups" }]
+   ```
 2. Push the migration to the hosted project: `npm run db:push` (or `supabase db push`).
 3. Set `SETUP_BACKUP_ENABLED=true` on the Worker (with `DESKTOP_ENABLED` and the secret key already
    set). Set it back to `false` to turn the feature off at once; stored data is kept.
