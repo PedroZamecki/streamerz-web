@@ -5,7 +5,7 @@ import { join, extname } from "node:path";
 import { ICONS } from "../src/lib/icons.js";
 
 const CHECK_EXTS = new Set([".astro", ".js", ".mjs", ".css", ".md", ".html", ".sql"]);
-const ROOTS = ["src", "service", "dev", "AGENTS.md", "README.md", "PLAN.md"];
+const ROOTS = ["src", "service", "dev", "vps-relay", "AGENTS.md", "README.md", "PLAN.md"];
 
 async function walk(target, list = []) {
   const full = join(process.cwd(), target);

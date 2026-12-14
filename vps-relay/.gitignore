@@ -1,0 +1,3 @@
+data/
+# The root ignores .env.*; this one only names the variables.
+!.env.example
