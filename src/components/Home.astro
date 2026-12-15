@@ -7,7 +7,7 @@ import DownloadLink from "./DownloadLink.astro";
 import Dialog from "./Dialog.astro";
 import Icon from "./Icon.astro";
 import LinkRow from "./LinkRow.astro";
-import { downloads, manual, repo, manualRelease } from "../lib/release.js";
+import { downloads } from "../lib/release.js";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
@@ -34,16 +34,21 @@ const screenshots = [
 ] as const;
 
 const desktop = [
+  { icon: "radio", title: t("Stream Studio"), description: t("Control OBS scenes, dual 16:9 and 9:16 canvases, audio mixer and vertical HUD cutouts."), href: "/guides/integrations/" },
   { icon: "zap", title: t("Automations"), description: t("Build actions from triggers, steps and hotkeys."), href: "/guides/automation/" },
-  { icon: "message-square", title: t("Chat"), description: t("Read chat from all four platforms in one window."), href: manual + "docs/CHAT.md" },
+  { icon: "message-square", title: t("Chat"), description: t("Read chat from all four platforms in one window."), href: "/guides/chat/" },
   { icon: "layers", title: t("OBS overlays"), description: t("Add alerts, chat, goals and timers to a scene."), href: "/guides/overlays/" },
-  { icon: "server", title: t("Streamer.bot compatibility"), description: t("Import actions and connect your existing tools."), href: manual + "docs/INTEGRATIONS.md" },
-  { icon: "puzzle", title: t("Plugins"), description: t("Extend Streamerz with WASM plugins."), href: repo + "/blob/" + manualRelease + "/PLUGINS.md" },
+  { icon: "bot", title: t("AI & MCP"), description: t("Ask local AI agents with full page context or automate Streamerz over MCP."), href: "/guides/mcp/" },
+  { icon: "server", title: t("Streamer.bot compatibility"), description: t("Import actions and connect your existing tools."), href: "/guides/integrations/" },
+  { icon: "puzzle", title: t("Plugins"), description: t("Extend Streamerz with WASM plugins."), href: "/guides/plugins/" },
 ];
 
 const web = [
-  { icon: "palette", title: t("Overlay Studio"), description: t("Design an overlay and export it to Streamerz for OBS."), href: "/studio/" },
+  { icon: "palette", title: t("Overlay Studio"), description: t("Extract brand colors, test seven templates live and export .streamerz packs."), href: "/studio/" },
   { icon: "store", title: t("Marketplace"), description: t("Browse 24 built-in overlays and packs from creators."), href: "/marketplace/" },
+  { icon: "globe", title: t("Browser Bridge"), description: t("Connect TikTok LIVE and moderation tabs with the Streamerz Bridge extension."), href: "/guides/tiktok/" },
+  { icon: "server", title: t("Kick Webhook Relay"), description: t("Self-host Kick webhooks on your own VPS for follows, subs and gifts."), href: "https://github.com/PedroZamecki/streamerz-web/tree/main/vps-relay" },
+  { icon: "book-open", title: t("Guides"), description: t("Setup guides and full trigger, sub-action and MCP reference docs."), href: "/guides/" },
   { icon: "user", title: t("Account"), description: t("Manage backups, connected channels and devices."), href: "/account/" },
 ];
 ---
@@ -101,17 +106,17 @@ const web = [
 
   <section class="section home-section">
     <div class="container stack-lg">
-      <h2>{t("Coming soon")}</h2>
+      <h2>{t("Built for modern streams")}</h2>
       <div class="card-grid-2">
         <section class="liquid-panel upcoming">
           <Icon name="hard-drive" size={24} />
           <h3>{t("Live setup backup")}</h3>
-          <p>{t("Save Streamerz and your OBS scenes, profiles and media in one archive. Restore it on any Linux distribution or operating system.")}</p>
+          <p>{t("Save Streamerz and your OBS scenes, profiles and media locally or in sealed cloud snapshots. Restore cleanly on Windows or Linux.")}</p>
         </section>
         <section class="liquid-panel upcoming">
           <Icon name="wand" size={24} />
-          <h3>{t("AI overlays")}</h3>
-          <p>{t("Describe an overlay or share a screenshot. An assistant builds and tests it through the Streamerz MCP server. Cameras and captures always use placeholders.")}</p>
+          <h3>{t("AI overlays & page assistant")}</h3>
+          <p>{t("Extract your stream palette, ask local AI agents from any page and test overlays through MCP. Cameras and captures always use placeholders.")}</p>
         </section>
       </div>
     </div>
