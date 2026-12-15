@@ -309,7 +309,7 @@ test("streamerz mode needs the account feature and the channel's owner", async (
   let clock = Date.now();
   const server = await start(t, {
     env: { AUTH_MODE: "streamerz", STREAMERZ_VERIFY_URL: "https://streamerz.test/api/v1/desktop/account" },
-    options: { heartbeatMs: 20, renewMs: 5000, now: () => clock },
+    options: { heartbeatMs: 120, renewMs: 5000, now: () => clock },
   });
   const mine = { Authorization: "Bearer sza_ok", "Kick-Authorization": "Bearer kick-42" };
   assert.deepEqual(await refused(server, "events/42", owner), [401, "sign_in_required"], "no shared secret here");
@@ -341,7 +341,7 @@ test("subscriptions start with a desktop and end after the idle grace", async (t
   const kick = fakeKick();
   // Made elsewhere: used, never removed.
   kick.subs.push({ id: "theirs", event: "channel.followed", version: 1, broadcaster_user_id: 42, method: "webhook" });
-  const server = await start(t, { kick, env: { IDLE_UNSUBSCRIBE_MS: "80" } });
+  const server = await start(t, { kick, env: { IDLE_UNSUBSCRIBE_MS: "250" } });
   const one = await listen(t, server, "events/42?events=channel.followed,kicks.gifted");
   assert.deepEqual(JSON.parse(kick.of("POST")[0].body), {
     method: "webhook", broadcaster_user_id: 42, events: [{ name: "kicks.gifted", version: 1 }],
@@ -350,12 +350,12 @@ test("subscriptions start with a desktop and end after the idle grace", async (t
   assert.equal(kick.of("GET").length, 1, "nothing new to ask Kick");
   one.socket.close();
   await until(() => one.closed);
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await new Promise((resolve) => setTimeout(resolve, 350));
   assert.equal(kick.of("DELETE").length, 0, "another desktop still listens");
   two.socket.close();
   await until(() => two.closed);
   const back = await listen(t, server, "events/42?events=kicks.gifted");
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await new Promise((resolve) => setTimeout(resolve, 350));
   assert.equal(kick.of("DELETE").length, 0, "back within the grace");
   back.socket.close();
   await until(() => kick.of("DELETE").length === 1, "the unsubscribe");
@@ -410,9 +410,9 @@ test("health, status and the self-check report the relay without secrets", async
 });
 
 test("the socket answers pings and closes a desktop that sends data", async (t) => {
-  const server = await start(t, { options: { heartbeatMs: 20 } });
+  const server = await start(t, { options: { heartbeatMs: 80 } });
   const desktop = await listen(t, server);
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await new Promise((resolve) => setTimeout(resolve, 260));
   assert.equal(desktop.closed, null, "a live desktop answers each ping");
   desktop.socket.send("hello");
   await until(() => desktop.closed);

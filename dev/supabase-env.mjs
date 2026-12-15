@@ -34,7 +34,7 @@ export function readLocalSupabaseStatus() {
     const stdout = execFileSync(cmd, ["status", "-o", "json"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: 8000,
+      timeout: 20000,
     });
     const data = JSON.parse(stdout);
     const apiUrl = data.API_URL || data.api_url;
