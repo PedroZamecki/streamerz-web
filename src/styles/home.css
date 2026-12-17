@@ -79,3 +79,31 @@
     .showcase-frame .tab-chip .ui-icon { display: none; }
   }
 }
+
+@layer components {
+  #canvases { scroll-margin-block-start: 5rem; }
+  #canvases .tab-chip { padding: .55rem .85rem; }
+  #canvases [data-trace] { margin-inline-start: auto; }
+  .canvas-pair { margin: 0; }
+  .pair-grid { display: grid; grid-template-columns: 256fr 81fr; gap: clamp(.6rem, 1.4vw, 1.2rem); }
+  .pair-shot { position: relative; overflow: hidden; border-radius: .875rem; }
+  .pair-shot img { display: block; inline-size: 100%; block-size: auto; }
+  .pair-shot span {
+    position: absolute;
+    opacity: 0;
+    border-radius: .35rem;
+    box-shadow: inset 0 0 0 2px #7df6ff, inset 0 0 0 3px #101725, 0 0 12px #0009;
+  }
+  .pair-shot span + span { box-shadow: inset 0 0 0 2px #ffdc76, inset 0 0 0 3px #101725, 0 0 12px #0009; }
+  #canvases:has([data-trace][aria-pressed="true"]) .pair-shot span { opacity: 1; }
+  .canvas-pair figcaption { margin-block-start: 1rem; font-weight: 600; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pair-shot span { transition: opacity .22s; }
+    .pair-shot + .pair-shot span { transition-delay: .18s; }
+  }
+  @media (width < 42rem) {
+    .pair-grid { grid-template-columns: 100%; justify-items: center; }
+    .pair-shot + .pair-shot { max-inline-size: min(76%, 19rem); }
+    #canvases [data-trace] { margin-inline-start: 0; }
+  }
+}

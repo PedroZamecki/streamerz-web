@@ -2,6 +2,8 @@
 
 ## What is ready today
 
+- [x] Compare landscape and portrait OBS scenes with matching HUD crop highlights for the minimap, champion, health bar and hotbar.
+
 - [x] Dark-first liquid-glass website built to Chrome Modern Web Guidance (`@layer`, `light-dark()`, `<meta name="color-scheme">`, native `<dialog>`, `[popover]`, `::details-content`, `@view-transition`, container queries, zero legacy findings).
 - [x] Full desktop showcase (`actions`, `overlays`, `servers`, `settings` screenshots with modal zoom), auto-latest Windows/Linux downloads, install/overlay/automation guides, and Markdown automation export.
 - [x] Multi-template Overlay Studio (`Clock`, `Goal bar`, `Now playing`, `Starting soon`) with live OBS scene backdrops, manifest inspector, and client-side `.streamerz` ZIP export (works with zero account).

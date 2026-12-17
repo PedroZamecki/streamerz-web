@@ -1,5 +1,7 @@
 # Streamerz Kick relay
 
+See [Accounts and Kick](ACC.md) to choose between the existing Worker and a VPS.
+
 Kick sends follows, subscriptions, gifts and the rest as signed webhooks, which need a public HTTPS
 address. This relay is that address: it checks each webhook, keeps it for a day and passes it to your
 desktop over a WebSocket. The desktop checks Kick's signature again, so the relay can't make events up.

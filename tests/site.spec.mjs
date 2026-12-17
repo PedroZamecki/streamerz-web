@@ -666,3 +666,31 @@ test("a guide refreshes from GitHub when a newer release is out", async ({ page 
   await expect(page.locator("[data-guide-body]")).toContainText("<script>alert(1)</script>");
   expect(errors).toEqual([]);
 });
+
+for (const width of [375, 1280]) {
+  test("inspect landscape and portrait HUD crops at " + width, async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#canvases");
+    const demo = page.locator("#canvases");
+    await demo.getByRole("button", { name: "Highlight crops" }).click();
+    for (const game of ["League of Legends", "Minecraft"]) {
+      await demo.getByRole("button", { name: game }).click();
+      const visible = demo.locator("figure:visible");
+      await expect(visible).toHaveCount(1);
+      await expect(visible.locator("span").last()).toHaveCSS("opacity", "1");
+      for (const [index, ratio] of ["16:9", "9:16"].entries()) {
+        const image = visible.getByRole("img", { name: game + " " + ratio });
+        await image.scrollIntoViewIfNeeded();
+        await expect.poll(() => image.evaluate(el => [el.naturalWidth, el.naturalHeight]))
+          .toEqual(index ? [1080,1920] : [1920,1080]);
+      }
+    }
+    await demo.getByRole("button", { name: "Highlight crops" }).click();
+    await expect(demo.locator("figure:visible span").first()).toHaveCSS("opacity", "0");
+    expect(await demo.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}

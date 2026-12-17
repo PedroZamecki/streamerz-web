@@ -21,6 +21,15 @@ export function translator(locale) {
 }
 
 const portuguese = {
+  "Keep the HUD in portrait": "Mantenha o HUD na vertical",
+  "OBS layouts": "Layouts do OBS",
+  "Highlight crops": "Destacar recortes",
+  "Champion and abilities": "Campeão e habilidades",
+  "Minimap": "Minimapa",
+  "Hotbar": "Barra de itens",
+  "Keep the fight centered. Move the minimap, champion and health bar into reach.": "Centralize a luta. Deixe o minimapa, o campeão e a barra de vida ao alcance dos olhos.",
+  "Zoom in on the world. Keep all nine hotbar slots in view.": "Aproxime a câmera e mantenha os nove espaços da barra de itens à vista.",
+  "OBS previews with sample images. Select a scene to see it at full size.": "Prévias do OBS com imagens de exemplo. Selecione uma cena para ver em tamanho real.",
   "Page not found": "Página não encontrada",
   "The link may be out of date.": "O link pode estar desatualizado.",
   "Private beta": "Beta privado",
