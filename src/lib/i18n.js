@@ -27,7 +27,7 @@ const portuguese = {
   "Champion and abilities": "Campeão e habilidades",
   "Minimap": "Minimapa",
   "Hotbar": "Barra de itens",
-  "Keep the fight centered. Move the minimap, champion and health bar into reach.": "Centralize a luta. Deixe o minimapa, o campeão e a barra de vida ao alcance dos olhos.",
+  "Keep the fight centered. Keep the champion and abilities in view.": "Centralize a luta. Mantenha o campeão e as habilidades à vista.",
   "Zoom in on the world. Keep all nine hotbar slots in view.": "Aproxime a câmera e mantenha os nove espaços da barra de itens à vista.",
   "OBS previews with sample images. Select a scene to see it at full size.": "Prévias do OBS com imagens de exemplo. Selecione uma cena para ver em tamanho real.",
   "Page not found": "Página não encontrada",
