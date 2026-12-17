@@ -2,6 +2,10 @@
 
 See [Accounts and Kick](ACC.md) to choose between the existing Worker and a VPS.
 
+For a VPS, prefer [streamerz-relay](https://github.com/PedroZamecki/streamerz-relay): the same relay in
+Rust, with the same routes and data folder. It is a single binary using about 5 MB of RAM, has a
+one-command installer for free servers, and includes a stress test.
+
 Kick sends follows, subscriptions, gifts and the rest as signed webhooks, which need a public HTTPS
 address. This relay is that address: it checks each webhook, keeps it for a day and passes it to your
 desktop over a WebSocket. The desktop checks Kick's signature again, so the relay can't make events up.

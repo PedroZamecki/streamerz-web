@@ -18,6 +18,6 @@ For sustained traffic, compare paid Workers with a small VPS using signed test t
 
 ## When a VPS makes sense
 
-- For one owner, follow the [relay setup](README.md) with `RELAY_DOMAIN=relay.streamerz.app` and `AUTH_MODE=shared_secret`. Give it its own Kick app. Select Custom VPS relay in Streamerz, enter the HTTPS origin and relay secret and use Test relay. Anyone with this secret can listen to all subscribed channels.
+- For one owner, install [streamerz-relay](https://github.com/PedroZamecki/streamerz-relay) (or the Node [relay setup](README.md)) with `RELAY_DOMAIN=relay.streamerz.app` and `AUTH_MODE=shared_secret`. Give it its own Kick app. Select Custom VPS relay in Streamerz, enter the HTTPS origin and relay secret and use Test relay. Anyone with this secret can listen to all subscribed channels.
 - For multiple accounts, use `AUTH_MODE=streamerz`, `STREAMERZ_VERIFY_URL=https://streamerz.streamerz-web.workers.dev/api/v1/desktop/account` and `STREAMERZ_REQUIRED_FEATURE=kick_follows`. The relay validates account access and Kick channel ownership. Keep Caddy on public ports 80 and 443 and keep the relay port private.
 - Before moving the hosted webhook, route the hosted WebSocket feed to that same relay through a trusted, fixed endpoint. The Worker can advertise `kickRelayOrigin`, but installed desktops still use the account origin. Setting `KICK_RELAY_VPS_URL` alone cannot move those connections. Never forward desktop or Kick credentials to an arbitrary advertised URL. Keep the old receiver ready during cutover.
