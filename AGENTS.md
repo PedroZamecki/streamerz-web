@@ -45,6 +45,16 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 - **Account features:** `private.account_features` holds what the owner turns on by hand (`kick_follows`); only the service role writes it (`npm run feature`), its owner reads it, and the desktop gets it as `features` in `GET /api/v1/desktop/account`.
 - **Real tests:** Never fake Supabase Auth or PostgREST with hand-rolled mocks. Every migration needs SQL RLS tests (`tests/database.test.mjs`) and real PostgreSQL 17 pgTAP tests (`supabase/tests/rls_and_rpc.sql`), every API route needs real Supabase + Mailpit integration coverage (`tests/supabase.integration.test.mjs`) and Worker unit validation (`tests/worker.test.mjs`), and every UI flow must pass Playwright at 375px and 1280px with zero page or console errors. Run `npm run check` before committing.
 
+## Recovery
+
+Everything recovers by itself (the full rules: `docs/RECOVERY.md` in `streamerz`). For every change ask what happens when it
+drops halfway, never answers, is refused or runs twice.
+
+- Every `fetch` to another service has a time limit, and its failure an answer the desktop can tell apart: one that passes (`502`, `503`, `429` with `Retry-After`) or one that needs a person.
+- Writes can be asked for twice: use keys, upserts or a transaction, never a half-finished state.
+- A page says what failed and lets the person try again without losing what they typed. It works again when the network is back.
+- Each way of failing gets a test.
+
 ## CI/CD and merging
 
 - **Pull requests only:** `main` takes no direct commits. Its ruleset requires a pull request whose `ci-ok` gate passed (unit, SQL RLS, static E2E and Wrangler dry-run; real Supabase pgTAP, integration and browser E2E; `npm audit --omit=dev`; conventional commits), merged with a merge commit, no force pushes.
