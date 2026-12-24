@@ -1,0 +1,61 @@
+// Copies the desktop's full overlay sets into public/sets, where the home page runs the real ones.
+//   node dev/sync-sets.mjs [path to the streamerz repository]
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { ICONS } from "../src/lib/icons.js";
+import { SETS } from "../src/lib/sets.js";
+
+const repo = path.resolve(process.argv[2] ?? "../streamerz");
+const out = path.resolve("public/sets");
+const examples = path.join(repo, "assets/examples");
+const PAGES = ["background", "starting", "brb", "ending", "frame", "labels", "alerts", "chat"];
+
+const fonts = {};
+await mkdir(path.join(out, "fonts"), { recursive: true });
+await mkdir(path.join(out, "icons"), { recursive: true });
+for (const { slug } of SETS) {
+  const to = path.join(out, slug);
+  await rm(to, { recursive: true, force: true });
+  await mkdir(to);
+  for (const from of [path.join(examples, "kit"), path.join(examples, "theme-" + slug, "files")]) {
+    for (const file of await readdir(from)) {
+      if (!["page.html", "CREDITS.txt"].includes(file)) await cp(path.join(from, file), path.join(to, file));
+    }
+  }
+  const template = JSON.parse(await readFile(path.join(examples, "theme-" + slug, "template.json"), "utf8"));
+  const settings = Object.fromEntries(template.meta.variables.filter((v) => "default" in v).map((v) => [v.name, v.default]));
+  await writeFile(path.join(to, "settings.json"), JSON.stringify(settings));
+  fonts[slug] = ["display", "text", "hand"].map((key) => settings[key]).filter(Boolean);
+
+  const page = (await readFile(path.join(examples, "kit/page.html"), "utf8"))
+    .replace('<link rel="stylesheet" href="kit.css">', '<link rel="stylesheet" href="../fonts.css">\n<link rel="stylesheet" href="kit.css">')
+    .replace('<script src="kit.js">', '<script src="../streamerz.js"></script>\n<script src="kit.js">');
+  for (const name of PAGES) for (const tall of ["", "-vertical"]) await writeFile(path.join(to, `${name}${tall}.html`), page);
+}
+
+// The League and Minecraft overlay the home page's live streams wear.
+const studio = path.join(examples, "studio/files"), live = path.join(out, "studio");
+await rm(live, { recursive: true, force: true });
+await mkdir(live);
+for (const file of await readdir(studio)) if (!["alerts.html", "chat.html", "frame.html", "CREDITS.txt"].includes(file)) await cp(path.join(studio, file), path.join(live, file));
+await writeFile(path.join(live, "index.html"), (await readFile(path.join(studio, "index.html"), "utf8"))
+  .replace('<link rel="stylesheet" href="style.css">', '<link rel="stylesheet" href="../fonts.css">\n<link rel="stylesheet" href="style.css">')
+  .replace('<script src="studio.js">', '<script src="../streamerz.js"></script>\n<script src="studio.js">'));
+fonts.studio = ["Fraunces", "IM Fell English", "Grenze Gotisch", "Jersey 10"];
+
+// The fonts these sets use, by the names their settings give.
+const css = [];
+for (const name of new Set(Object.values(fonts).flat())) {
+  const file = name.toLowerCase().replaceAll(" ", "-");
+  await cp(path.join(repo, `assets/overlays/fonts/${file}.woff2`), path.join(out, `fonts/${file}.woff2`));
+  css.push(`@font-face{font-family:"${name}";src:url(fonts/${file}.woff2);font-weight:${["DynaPuff", "Nunito", "Grenze Gotisch", "Fraunces"].includes(name) ? "400 900" : "400"}}`);
+}
+await writeFile(path.join(out, "fonts.css"), css.join("\n") + "\n");
+await cp(path.join(repo, "assets/overlays/fonts/LICENSES.txt"), path.join(out, "fonts/LICENSES.txt"));
+await cp(path.join(repo, "assets/icons/twitch.svg"), path.join(out, "icons/twitch.svg"));
+for (const name of ["heart", "star", "gem", "hand-coins"]) {
+  const shapes = ICONS[name].map(([tag, values]) => `<${tag} ${Object.entries(values).map(([key, value]) => `${key}="${value}"`).join(" ")}/>`);
+  await writeFile(path.join(out, `icons/${name}.svg`),
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes.join("")}</svg>\n`);
+}
+console.log("sets:", SETS.map(({ slug }) => slug).join(", "), "| fonts:", css.length);

@@ -4,8 +4,8 @@
 import Page from "../layouts/Page.astro";
 import Icon from "./Icon.astro";
 import { localeFor, translator } from "../lib/i18n.js";
-import { blobUrl, guideRoute, isReferencePage, rawUrl } from "../lib/guides.js";
-import { renderDoc } from "../lib/markdown.js";
+import { GUIDE_DOCS, blobUrl, guideRoute, isReferencePage, rawUrl } from "../lib/guides.js";
+import { renderDoc, shorten } from "../lib/markdown.js";
 import { loadDocs, readDoc } from "../lib/guide-source.js";
 
 interface Props {
@@ -17,10 +17,18 @@ const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
 const source = await loadDocs();
 const doc = readDoc(source, path, locale)!;
-const { html, title, description } = renderDoc(doc.markdown, { path, tag: source.tag });
+const { html, title, sections } = renderDoc(doc.markdown, { path, tag: source.tag });
+
+// What a search result says. A reference page is named after its group and lists what is in it.
+const listed = GUIDE_DOCS.find((item) => item.path === path);
+const group = title.replace(/\s*\((?:triggers|sub-actions)\)\s*$/i, "").replace(/^Integrations \/ /, "").replaceAll(" / ", " ");
+const pageTitle = listed ? t(listed.title)
+  : t(path.includes("/triggers/") ? "{name}: triggers for stream automation" : "{name}: actions for stream automation", { name: group });
+const description = listed ? t(listed.text) : shorten(sections.join(", ") + ".");
 const github = doc.bundled ? blobUrl(source.tag, path) : blobUrl(source.tag, doc.file);
 const raw = doc.bundled ? null : rawUrl(source.tag, doc.file);
-const untranslated = locale !== "en" && doc.lang === "en";
+const translated = readDoc(source, path, "pt-BR")!.lang === "pt-BR";
+const untranslated = locale !== "en" && !translated;
 
 // The reference index lists every trigger and sub-action page of the release.
 const reference = path === "docs/reference/README.md"
@@ -38,7 +46,7 @@ const reference = path === "docs/reference/README.md"
   : [];
 ---
 
-<Page title={title || t("Guides")} description={description || t("Guides")}>
+<Page title={pageTitle} {description} {translated}>
   <article
     class="prose guide"
     data-guide

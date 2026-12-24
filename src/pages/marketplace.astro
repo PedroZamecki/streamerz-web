@@ -5,32 +5,32 @@ import "../styles/marketplace.css";
 import Dialog from "../components/Dialog.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
+import { readFile } from "node:fs/promises";
 import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
+import { pictureSize } from "../lib/picture-size.js";
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
-const categoryIcons = {
-  alerts: "bell", chat: "message-square", clocks: "clock", goals: "target",
-  music: "music", interactive: "gamepad", docks: "layout-grid", screens: "tv",
-} as const;
-
-
+const sets = BUILTIN_OVERLAYS.filter(({ category }) => category === "sets");
+const singles = BUILTIN_OVERLAYS.filter(({ category }) => category !== "sets");
+const sizes = new Map(await Promise.all(BUILTIN_OVERLAYS.map(async ({ slug }) => {
+  const picture = await readFile(`public/images/overlays/${slug}.webp`);
+  return [slug, pictureSize(picture)] as const;
+})));
+const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t(item.summary)} ${item.name} ${item.summary}`;
 ---
 
 <Page
-  title={t("Marketplace")}
-  description={t("Browse all 24 official Streamerz OBS overlays and creator packs with private unlocks.")}
+  title={t("OBS overlays for Twitch, YouTube, Kick and TikTok")}
+  description={t("Free OBS overlays: full stream sets, alerts, chat, goals, timers, polls and docks. All of them come with Streamerz.")}
 >
-  <section class="section-tight">
+  <PageHeader title={t("Marketplace")}>
+    <div class="btn-row">
+      <a class="btn btn-primary" href="/studio/"><Icon name="palette" size={16} /><span>{t("Build in Studio")}</span></a>
+    </div>
+  </PageHeader>
+
+  <section class="section">
     <div class="container stack-md">
-      <PageHeader title={t("Marketplace")} description={t("Find overlays for your OBS scenes.")}>
-        <div class="btn-row">
-          <a class="btn btn-primary" href="/studio/">
-            <Icon name="palette" size={15} /><span>{t("Build in Studio")}</span>
-          </a>
-
-        </div>
-      </PageHeader>
-
       <div class="filter-bar">
         <div class="search-wrap">
           <Icon name="search" size={16} />
@@ -51,38 +51,30 @@ const categoryIcons = {
         <button type="button" id="mk-clear" class="btn btn-ghost" hidden>{t("Clear filters")}</button>
       </div>
 
-      <section class="stack-md" id="official-section">
-        <h2>{t("Built into Streamerz")}</h2>
-        <div class="card-grid" id="official-grid">
-          {BUILTIN_OVERLAYS.map((item) => (
-            <article class="liquid-card stack-sm" data-official-card data-category={item.category}
-              data-search={`${t(item.name)} ${t(item.summary)} ${item.name} ${item.summary}`}>
-              <h3 class="section-title-row"><Icon name={categoryIcons[item.category as keyof typeof categoryIcons]} size={19} />{t(item.name)}</h3>
-              <p>{t(item.summary)}</p>
-              <div class="card-footer">
-                <span>{item.platforms.join(" / ")}</span>
-                <div class="btn-row">
-                  {item.studioKind && (
-                    <a class="btn btn-ghost" href={`/studio/?template=${item.studioKind}`}>
-                      <Icon name="wand" size={15} /> {t("Customize")}
-                    </a>
-                  )}
-                  <button type="button" class="btn" data-inspect-official={item.slug} aria-label={t("Details for {name}", { name: t(item.name) })}>
-                    {t("Details")}
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+      <div id="official-section">
+        {[["sets", t("Full sets"), sets], ["singles", t("Overlays"), singles]].map(([id, title, items]) => (
+          <section class="shelf" data-shelf>
+            <h2>{title}</h2>
+            <div class="wall" data-wall={id}>
+              {(items as typeof BUILTIN_OVERLAYS).map((item) => (
+                <article data-official-card data-category={item.category} data-search={search(item)}>
+                  <div class="print">
+                    <img src={`/images/overlays/${item.slug}.webp`} alt="" width={sizes.get(item.slug)!.width} height={sizes.get(item.slug)!.height} loading="lazy" decoding="async" />
+                  </div>
+                  <h3><button type="button" data-inspect-official={item.slug} aria-label={t("Details for {name}", { name: t(item.name) })}>{t(item.name)}</button></h3>
+                </article>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
 
       <section class="stack-md" id="community-section" hidden>
         <h2>{t("Creator packs")}</h2>
         <p class="muted" id="community-empty" hidden>{t("No matching creator packs.")}</p>
         <div class="card-grid" id="community-grid"></div>
         <template id="community-card">
-          <article class="liquid-card stack-sm">
+          <article class="card stack-sm">
             <div class="card-top"><h3></h3><span class="badge"></span></div>
             <p></p>
             <div class="card-footer">
@@ -119,6 +111,8 @@ const categoryIcons = {
   let communityListings: any[] = [];
   let communityEnabled = false;
 
+  const PLACES = { twitch: "Twitch", kick: "Kick", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify", obs: "OBS" };
+
   function makeCloseBtn() {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -134,34 +128,42 @@ const categoryIcons = {
     const body = el("pack-dialog-body");
     body.replaceChildren();
 
-    const meta = document.createElement("div");
-    meta.className = "btn-row";
-    const tags = [item.category, ...item.platforms, ...item.permissions];
-    if (item.hasActions) tags.push("Includes actions");
-    for (const tag of new Set(tags)) {
-      const b = document.createElement("span");
-      b.className = "badge";
-      b.textContent = tag;
-      meta.appendChild(b);
-    }
+    const print = document.createElement("div");
+    print.className = "print";
+    const picture = new Image();
+    picture.src = `/images/overlays/${item.slug}.webp`;
+    picture.alt = "";
+    print.append(picture);
     const p = document.createElement("p");
     p.textContent = t(item.summary);
+    const where = document.createElement("p");
+    where.className = "field-hint";
+    where.textContent = t("Works with {places}", { places: item.platforms.map((id) => PLACES[id as keyof typeof PLACES]).filter(Boolean).join(", ") || "OBS" });
     const how = document.createElement("p");
     how.className = "field-hint";
-    how.textContent = t("Desktop: Overlays > Examples > {name} > Add", { name: item.name });
-    body.append(meta, p, how);
+    how.textContent = t("In Streamerz: Overlays > Examples > {name} > Add", { name: item.name });
+    body.append(print, p, where, how);
 
     const actions = el("pack-dialog-actions");
     actions.replaceChildren();
     if (item.studioKind) {
       const link = document.createElement("a");
       link.className = "btn btn-primary";
-      link.href = `/studio/?template=${item.studioKind}`;
-      link.append(iconEl("wand", 16), document.createTextNode(t("Studio")));
+      link.href = `/studio/#template=${item.studioKind}`;
+      link.append(iconEl("wand", 16), document.createTextNode(t("Customize")));
       actions.appendChild(link);
     }
     actions.appendChild(makeCloseBtn());
-    dialog.showModal();
+
+    // The picture grows out of its tile into the dialog.
+    const tile = document.querySelector<HTMLElement>(`[data-official-card] img[src$="/${item.slug}.webp"]`);
+    if (!tile || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return dialog.showModal();
+    tile.style.viewTransitionName = "overlay";
+    document.startViewTransition(() => {
+      tile.style.viewTransitionName = "";
+      picture.style.viewTransitionName = "overlay";
+      dialog.showModal();
+    }).finished.finally(() => { picture.style.viewTransitionName = ""; });
   }
 
   function openCommunityModal(item: any) {
@@ -200,15 +202,19 @@ const categoryIcons = {
     const actions = el("pack-dialog-actions");
     actions.replaceChildren();
 
-    const doDownload = () => {
-      downloadOverlayZip({
-        id: item.id,
-        template_kind: item.template_kind,
-        title: item.title,
-        author: "@" + item.creator_handle,
-        config: item.config || {},
-      });
-      modalStatus.textContent = t("Downloaded .streamerz.");
+    const doDownload = async () => {
+      try {
+        await downloadOverlayZip({
+          id: item.id,
+          template_kind: item.template_kind,
+          title: item.title,
+          author: "@" + item.creator_handle,
+          config: item.config || {},
+        });
+        modalStatus.textContent = t("Downloaded .streamerz.");
+      } catch {
+        modalStatus.textContent = t("Export failed. Check your connection and try again.");
+      }
     };
 
     if (item.template_kind === "pack" && (item.unlocked || item.owned)) {
@@ -289,6 +295,10 @@ const categoryIcons = {
       if (!card.hidden) officialVisible++;
     }
 
+    for (const shelf of document.querySelectorAll<HTMLElement>("[data-shelf]")) {
+      shelf.hidden = !shelf.querySelector("[data-official-card]:not([hidden])");
+    }
+
     el("official-section").hidden = source === "community" || officialVisible === 0;
     const total = (source === "official" ? 0 : rows.length) + (source === "community" ? 0 : officialVisible);
     el("mk-clear").hidden = total > 0 || !(q || cat || source !== "all");
@@ -301,6 +311,15 @@ const categoryIcons = {
       if (item) openOfficialModal(item);
     });
   }
+
+  // A search result points at one overlay.
+  function openLinked() {
+    const item = BUILTIN_OVERLAYS.find(({ slug }) => slug === location.hash.slice(1));
+    if (item && !dialog.open) openOfficialModal(item);
+  }
+  addEventListener("hashchange", openLinked);
+  openLinked();
+  dialog.addEventListener("close", () => { if (location.hash) history.replaceState(null, "", location.pathname); });
 
   el("mk-clear").onclick = () => {
     searchInput.value = catSelect.value = "";

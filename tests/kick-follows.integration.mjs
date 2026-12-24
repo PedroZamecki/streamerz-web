@@ -114,7 +114,7 @@ export async function kickFollowJourney(env, token) {
     assert.equal(JSON.parse((await replay).body).follower.username, "Fan16");
     // What the desktop does: check Kick's signature over the message as received.
     for (const item of delivered) {
-      assert.deepEqual(Object.keys(item), ["id", "time", "signature", "body"]);
+      assert.deepEqual(Object.keys(item), ["id", "time", "signature", "eventType", "eventVersion", "body"]);
       assert.ok(verify("sha256", Buffer.from(item.id + "." + item.time + "." + item.body), publicKey,
         Buffer.from(item.signature, "base64")), "Kick's signature verifies on the desktop");
     }

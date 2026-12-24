@@ -1,0 +1,4 @@
+/* Cross-document transitions: its own sheet, so pages opt in as soon as they are parsed. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}

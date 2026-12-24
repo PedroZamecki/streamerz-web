@@ -1,6 +1,6 @@
 // Language negotiation shared by the Worker (production) and Astro's dev middleware.
-// URLs never carry the language: a cookie set from the language menu wins, else the browser's
-// Accept-Language. Translated pages are built under /pt-br/ and served at the plain URL.
+// People stay at the plain URL: a cookie set from the language menu wins, else the browser's
+// Accept-Language. Translated pages are built under /pt-br/, and answer there for search engines too.
 
 export const LANGUAGE_COOKIE = "streamerz-language";
 export const LOCALES = ["en", "pt-BR"];

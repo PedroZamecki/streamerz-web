@@ -21,6 +21,9 @@ KICK_ENABLED=false
 KICK_CLIENT_ID=
 KICK_CLIENT_SECRET=
 KICK_REDIRECT_URIS=http://127.0.0.1:45563/callback
+# Origin of a self-hosted Kick webhook relay (vps-relay/), e.g. https://relay.example.com. HTTPS, no path.
+# When set, GET /api/v1/capabilities advertises it to the desktop as kickRelayOrigin.
+KICK_RELAY_VPS_URL=
 # Opt in to the stateless Streamlabs OAuth token helper (works signed out, stores no tokens).
 # Set STREAMLABS_CLIENT_SECRET with `wrangler secret put STREAMLABS_CLIENT_SECRET` in production.
 STREAMLABS_ENABLED=false

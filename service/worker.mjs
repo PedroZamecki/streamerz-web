@@ -211,12 +211,19 @@ function cleanStringArray(value, maxItems = 8, maxLen = 40) {
 // What the desktop may use, read once when it needs it (before a sign-in opens the browser).
 // A helper counts only with its switch on and both halves of its app set, so the desktop never
 // sends a user through a provider login whose exchange can only fail here.
+// Where the Kick webhook relay on its own server lives, when there is one (vps-relay/).
+function relayOrigin(value) {
+  const url = URL.parse(value?.trim() ?? "");
+  return url?.protocol === "https:" && url.href === url.origin + "/" ? url.origin : null;
+}
+
 export function capabilities(env) {
   const set = (value) => typeof value === "string" && value.trim() !== "";
   const helper = (prefix) =>
     env[`${prefix}_ENABLED`] === "true" && set(env[`${prefix}_CLIENT_ID`]) && set(env[`${prefix}_CLIENT_SECRET`]);
   return {
     version: 1,
+    ...(relayOrigin(env.KICK_RELAY_VPS_URL) && { kickRelayOrigin: relayOrigin(env.KICK_RELAY_VPS_URL) }),
     account: !!pilotSettings(env)?.enabled && env.DESKTOP_ENABLED === "true",
     kickFollows: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && followsEnabled(env),
     setupBackup: !!pilotSettings(env)?.enabled && !!desktopSecret(env) && setupEnabled(env),
@@ -755,6 +762,12 @@ export async function handle(request, env, upstream = fetch) {
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
+    // The same page over http would be a second copy of the site to a search engine.
+    if (url.protocol === "http:" && url.origin === siteOrigin.replace("https:", "http:")) {
+      url.protocol = "https:";
+      const status = request.method === "GET" || request.method === "HEAD" ? 301 : 308;
+      return new Response(null, { status, headers: { Location: url.href } });
+    }
     if (url.pathname === "/account/" || url.pathname === "/account") {
       const pair = url.searchParams.get("pair");
       // Existing desktop releases validate the old host before opening the browser.
@@ -778,15 +791,14 @@ export async function servePage(request, env) {
   const url = new URL(request.url);
   const built = splitLocalePath(url.pathname);
   if (built.locale !== "en") {
-    // An old or shared /pt-br/ link picks that language and drops the prefix from the URL.
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: built.path + url.search,
-        "Set-Cookie": `${LANGUAGE_COOKIE}=${built.locale}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`,
-        "Cache-Control": "no-store",
-      },
-    });
+    // Search engines read Portuguese at /pt-br/. A person who lands there keeps that language at the plain URLs.
+    const found = await env.ASSETS.fetch(request);
+    if (found.status === 404) return Response.redirect(new URL(built.path + url.search, url).href, 302);
+    const page = new Response(found.body, found);
+    page.headers.append("Set-Cookie", `${LANGUAGE_COOKIE}=${built.locale}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`);
+    page.headers.set("Content-Language", built.locale);
+    if (url.hostname.endsWith(".workers.dev")) page.headers.set("X-Robots-Tag", "noindex");
+    return page;
   }
 
   const locale = negotiateLocale(request.headers.get("Cookie"), request.headers.get("Accept-Language"));
@@ -806,6 +818,7 @@ export async function servePage(request, env) {
   if (!(response.headers.get("Content-Type") ?? "").startsWith("text/html")) return response;
 
   const page = new Response(response.body, response);
+  if (url.hostname.endsWith(".workers.dev")) page.headers.set("X-Robots-Tag", "noindex");
   page.headers.append("Vary", "Accept-Language, Cookie");
   page.headers.set("Content-Language", served);
   return page;

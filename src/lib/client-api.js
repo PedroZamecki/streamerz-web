@@ -1,6 +1,6 @@
 // Shared browser client for Streamerz Web API, optional Supabase Auth, and .streamerz downloads.
 import { translator } from "./i18n.js";
-import { packageOverlay } from "./templates.js";
+import { FONT_FILES, packageOverlay } from "./templates.js";
 
 let pilotPromise = null;
 let authPromise = null;
@@ -61,8 +61,22 @@ export async function apiJson(path, { method = "GET", token = null, body = undef
   return data;
 }
 
-export function downloadOverlayZip(design) {
-  const bytes = packageOverlay(design);
+let fontsPromise = null;
+function studioFonts() {
+  fontsPromise ??= Promise.all(FONT_FILES.map(async (name) => {
+    const res = await fetch("/studio-fonts/" + name, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error("font_unavailable");
+    return [name, new Uint8Array(await res.arrayBuffer())];
+  })).then(Object.fromEntries).catch((error) => {
+    // The next export tries again.
+    fontsPromise = null;
+    throw error;
+  });
+  return fontsPromise;
+}
+
+export async function downloadOverlayZip(design) {
+  const bytes = packageOverlay(design, await studioFonts());
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
   const safeName =
     (design.title || design.template_kind || "overlay")

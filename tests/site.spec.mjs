@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
+import { BUILTIN_OVERLAYS } from "../src/lib/catalog.js";
+import { FONT_FILES } from "../src/lib/templates.js";
 
 test.describe("theme without JavaScript", () => {
   test.use({ javaScriptEnabled: false, colorScheme: "light" });
@@ -18,7 +20,7 @@ test.describe("theme without JavaScript", () => {
 for (const width of [375, 1280]) {
   test("production CSS preserves component styles at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    for (const [theme, ink] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(20, 35, 56)"]]) {
+    for (const [theme, ink] of [["light", "rgb(250, 250, 250)"], ["dark", "rgb(24, 24, 27)"]]) {
       await page.emulateMedia({ colorScheme: theme });
       for (const route of ["/studio/", "/marketplace/"]) {
         await page.goto(route);
@@ -30,15 +32,17 @@ for (const width of [375, 1280]) {
           ? page.locator("#st-export")
           : page.getByRole("link", { name: "Build in Studio" });
         await expect(action).toHaveCSS("color", ink);
-        await expect(action).toHaveCSS("font-weight", "650");
+        await expect(action).toHaveCSS("font-weight", "500");
       }
     }
   });
 
-  test("public site, liquid glass, official logo, theme popover, Studio, Marketplace & guides at " + width + "px", async ({
+  test("public site, official logo, theme popover, Studio, Marketplace & guides at " + width + "px", async ({
     page,
     request,
   }) => {
+    // It walks through every page, and a machine without a graphics card draws the wide ones slowly.
+    test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });
     const systemTheme = width === 375 ? "light" : "dark";
     await page.emulateMedia({ colorScheme: systemTheme });
@@ -59,27 +63,7 @@ for (const width of [375, 1280]) {
     expect(await page.locator('script[type="application/ld+json"]').textContent()).toContain('"SoftwareApplication"');
     await expect(page.locator("html")).toHaveAttribute("data-theme", systemTheme);
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute("content", "light dark");
-    await expect(page.locator("#liquid-glass-lens")).toHaveCount(1);
-    await expect(page.locator("#liquid-glass-pill")).toHaveCount(1);
-
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Stream automation");
-
-    await expect(page.getByRole("heading", { name: "Live setup backup" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "AI overlays" })).toBeVisible();
-
-    // Screenshot switcher + native <dialog> lightbox
-    const shot = page.locator("#shot-img");
-    await expect(shot).toBeVisible();
-    expect(await shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBeTruthy();
-    await page.locator('#shot-picker button[data-shot-id="overlays"]').click();
-    await expect(shot).toHaveAttribute("src", "/images/overlays.webp");
-    await page.locator('#shot-picker button[data-shot-id="servers"]').click();
-    await expect(shot).toHaveAttribute("src", "/images/servers.webp");
-
-    await page.locator("#zoom-trigger").click();
-    await expect(page.locator("#shot-lightbox")).toHaveAttribute("open", "");
-    await page.locator('#shot-lightbox button[aria-label="Close"]').click();
-    await expect(page.locator("#shot-lightbox")).not.toHaveAttribute("open", "");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Automate your stream.");
 
     // Theme follows the system, persists overrides, and stays centered under its button.
     const trigger = page.locator("#theme-trigger");
@@ -174,16 +158,13 @@ for (const width of [375, 1280]) {
     const selectTemplate = (kind) => page.locator(`#template-tabs button[data-kind="${kind}"]`).click();
     await page.getByLabel("Name", { exact: true }).fill("My stream clock");
     await selectTemplate("goal");
-    await expect(page.locator("#pv-goal")).toBeVisible();
-    await expect(page.locator('#st-preset option[value="neon"]')).toHaveAttribute("hidden", "");
-    await page.getByLabel("Style").selectOption("broadcast");
+    await expect(page.locator("#stage-render")).toHaveClass("ov ov-goal");
+    await page.locator('[data-style-name="comic"]').click();
     await selectTemplate("starting-soon");
-    await expect(page.getByLabel("Style")).toBeHidden();
     await selectTemplate("clock");
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("My stream clock");
     await page.goto("/studio/?template=goal");
-    await expect(page.getByLabel("Style")).toHaveValue("broadcast");
-    await expect(page.locator("#pv-goal")).toHaveAttribute("data-preset", "broadcast");
+    await expect(page.locator("#stage-render")).toHaveAttribute("data-style", "comic");
     await page.locator("#open-manifest").click();
     await expect(page.locator("#manifest-dialog")).toHaveAttribute("open", "");
     await expect(page.locator("#manifest-preview")).toContainText('"format": 1');
@@ -194,19 +175,23 @@ for (const width of [375, 1280]) {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.streamerz$/);
     const files = unzipSync(new Uint8Array(await readFile(await download.path())));
-    expect(Object.keys(files).sort()).toEqual(["actions.json", "files/index.html", "template.json"]);
+    expect(Object.keys(files).sort()).toEqual([
+      "actions.json",
+      ...["index.html", "overlay.css", "overlay.js", ...FONT_FILES].map((name) => "files/" + name).sort(),
+      "template.json",
+    ]);
     expect(JSON.parse(strFromU8(files["template.json"])).format).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // Marketplace: 24 official overlays searchable & inspectable
+    // Marketplace: every official overlay searchable & inspectable
     await page.goto("/marketplace/");
-    await expect(page.locator("[data-official-card]")).toHaveCount(24);
+    await expect(page.locator("[data-official-card]")).toHaveCount(BUILTIN_OVERLAYS.length);
     await expect(page.locator("#community-section")).toBeHidden();
     await expect(page.locator("#mk-source")).toBeHidden();
     await page.locator("#mk-search").fill("not-an-overlay-12345");
     await expect(page.locator("#official-section")).toBeHidden();
     await page.getByRole("button", { name: "Clear filters" }).click();
-    await expect(page.locator("[data-official-card]:visible")).toHaveCount(24);
+    await expect(page.locator("[data-official-card]:visible")).toHaveCount(BUILTIN_OVERLAYS.length);
     await page.locator("#mk-search").fill("subathon");
     await expect(page.locator("[data-official-card]:visible")).toHaveCount(1);
     await page.locator('[data-inspect-official="subathon"]').click();
@@ -248,7 +233,7 @@ for (const width of [375, 1280]) {
     await page.getByRole("link", { name: "Try a clock overlay" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Add a clock overlay");
     await page.goto("/guides/");
-    await page.getByRole("link", { name: /^Build an automation/ }).click();
+    await page.getByRole("main").getByRole("link", { name: "Automations" }).click();
     await expect(page).toHaveURL(/\/guides\/automation\/$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Build an automation");
     await expect(page.getByRole("link", { name: "Edit on GitHub" })).toHaveAttribute(
@@ -304,16 +289,14 @@ for (const [platform, architecture, bitness, userAgent, download] of [
       });
     }, { platform, architecture, bitness, userAgent });
     await page.goto("/");
-    const link = page.locator("main [data-download]");
-    const options = page.getByRole("link", { name: "Other options" });
+    const link = page.locator("main [data-download]").first();
     if (download) {
       await expect(link).toHaveAttribute("href", `https://github.com/PedroZamecki/streamerz/releases/latest/download/${download}`);
       await expect(link).toHaveAccessibleName(`Download for ${platform}`);
-      await options.click();
+      await page.goto("/guides/install/");
       await expect(page.locator(`[data-install-platform="${platform.toLowerCase()}"]`)).toHaveClass(/btn-primary/);
     } else {
       await expect(link).toHaveAttribute("href", "/guides/install/");
-      await expect(options).toBeHidden();
     }
   });
 }
@@ -575,11 +558,11 @@ for (const width of [375, 1280]) {
     // The browser's language picks Portuguese with no prefix in the URL.
     await page.goto("/");
     expect(path()).toBe("/");
-    await expect(page.locator("main [data-release-version]")).toContainText("v1.12.3");
+    await expect(page.locator("footer [data-release-version]")).toContainText("v1.12.3");
     await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Automatize suas transmissões no computador");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://streamerz.app/");
-    await expect(page.locator("link[hreflang]")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Automatize sua live.");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://streamerz.app/pt-br/");
+    await expect(page.locator('link[hreflang="en"]')).toHaveAttribute("href", "https://streamerz.app/");
 
     await expect(page.locator("#theme-trigger .theme-glyph-system")).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -626,9 +609,9 @@ for (const width of [375, 1280]) {
     await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
     expect(path()).toBe("/guides/install/?from=account#flatpak-cmd");
 
-    // Old /pt-br/ links choose Portuguese and drop the prefix.
+    // The address search engines list answers in Portuguese and keeps the choice.
     await page.goto("/pt-br/terms/");
-    expect(path()).toBe("/terms/");
+    expect(path()).toBe("/pt-br/terms/");
     await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
     expect((await context.cookies()).find((cookie) => cookie.name === "streamerz-language")?.value).toBe("pt-BR");
     expect(errors).toEqual([]);
@@ -659,4 +642,191 @@ test("a guide refreshes from GitHub when a newer release is out", async ({ page 
   await expect(page.locator("[data-guide-body] script")).toHaveCount(0);
   await expect(page.locator("[data-guide-body]")).toContainText("<script>alert(1)</script>");
   expect(errors).toEqual([]);
+});
+
+/** Page and console errors, gathered while a test runs. */
+function troubles(page) {
+  const found = [];
+  page.on("pageerror", (error) => found.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") found.push(`${message.text()} ${message.location().url}`); });
+  return found;
+}
+
+for (const width of [375, 1280]) {
+  test(`the home page answers its chat, deck and camera at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errors = troubles(page);
+    await page.goto("/");
+    // The particles took over the headline, which is still there for whoever reads the page another way.
+    await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    await expect(page.locator("h1")).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    await expect(page.locator("h1")).toHaveAttribute("data-held", "");
+
+    const picture = () => page.locator("#field").screenshot({ animations: "disabled" });
+    const headline = await picture();
+    await page.getByRole("textbox", { name: "Say something in chat" }).fill("hello");
+    await expect.poll(async () => (await picture()).equals(headline)).toBe(false);
+    await page.getByRole("button", { name: "!raid" }).click();
+
+    // A camera that is refused leaves the page as it was.
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
+    await page.getByRole("button", { name: "!cam" }).click();
+
+    // Lines from every platform keep arriving in one list.
+    const last = () => page.locator("#feed li").last().textContent();
+    await page.locator("#feed").scrollIntoViewIfNeeded();
+    const line = await last();
+    await expect.poll(last).not.toBe(line);
+    await expect(page.locator("#feed li")).toHaveCount(5);
+
+    // The points build a stream, then a running one takes their place and gets an alert.
+    const streams = page.locator("#streams");
+    await streams.scrollIntoViewIfNeeded();
+    await expect(streams.locator(".stream.sharp")).toHaveCount(1, { timeout: 20_000 });
+    await expect(streams.locator(".stream").frameLocator("iframe").locator("body")).toContainText("GrumpyWaffle");
+
+    const deck = page.locator("#sets");
+    await deck.scrollIntoViewIfNeeded();
+    await expect(deck.locator("[data-screen=wide] iframe")).toHaveCount(5);
+    await deck.getByRole("button", { name: "Arcana" }).click();
+    await expect(deck.locator('[data-screen=wide] iframe[src^="/sets/arcana/"]')).toHaveCount(5);
+    await deck.getByRole("button", { name: "Break" }).click();
+    await expect(deck.locator("[data-screen=wide] .camera")).toBeHidden();
+    await deck.getByRole("button", { name: "Your camera" }).click();
+    await expect(deck.getByRole("button", { name: "Your camera" })).toHaveAttribute("aria-pressed", "false");
+    await deck.getByLabel("Your channel").fill("moss_garden");
+    await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="brb"]').locator("body")).toContainText("moss_garden");
+    await deck.getByRole("button", { name: "Raid" }).click();
+    await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="alerts"]').locator("body")).toContainText("250");
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`every moment and every request on the home page really happens at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errors = troubles(page);
+    await page.goto("/");
+    const machine = page.locator("#machine");
+    await machine.scrollIntoViewIfNeeded();
+    const overlay = machine.locator(".stream > iframe").contentFrame().locator("body");
+    const props = machine.locator(".props");
+    const made = {
+      raid: () => expect(overlay).toContainText("GrumpyWaffle"),
+      gift: () => expect(props).toContainText("x50"),
+      song: () => expect(overlay).toContainText("Playing Midnight Toast"),
+      // The spam was on the stream, and the overlay took it away.
+      spam: () => expect(overlay).not.toContainText("CHEAP VIEWERS"),
+      poll: () => expect(props.locator(".option.won")).toContainText("51%"),
+      ai: () => expect(props.locator(".deaths b")).toHaveText("3"),
+      heart: () => expect(props.locator(".heart b")).toHaveText("141"),
+      brb: () => expect(props.locator("iframe").last().contentFrame().locator("body")).toContainText("Be right back"),
+    };
+    expect(await machine.locator("[data-moment]").evaluateAll((keys) => keys.map((key) => key.dataset.moment))).toEqual(Object.keys(made));
+    for (const [id, check] of Object.entries(made)) {
+      await machine.locator(`[data-moment="${id}"]`).click();
+      await expect(machine.locator(`[data-moment="${id}"]`)).toHaveAttribute("aria-pressed", "true");
+      await expect(machine.locator(".chain li:not(.when):not(.done)")).toHaveCount(0);
+      await check();
+      // The two pages of the break cover the whole stream, one over the other.
+      for (const box of await props.locator("iframe").evaluateAll((all) => all.map((one) => one.offsetTop + one.offsetLeft))) expect(box).toBe(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // Asked in plain words: the request is written out, its steps are made, and the stream has it.
+    const ask = page.locator("#ask");
+    await ask.scrollIntoViewIfNeeded();
+    const paper = ask.locator("iframe.notes").contentFrame().locator("body");
+    const got = {
+      chat: () => expect(ask.locator("iframe.notes")).toHaveCSS("opacity", "1"),
+      crown: () => expect(ask.locator(".crown img")).toHaveCount(11),
+      butterflies: () => expect(ask.locator(".butterfly")).toHaveCount(11),
+      lights: () => expect(paper).toContainText("!light blue"),
+      raven: () => expect(ask.locator(".caw")).toContainText("Nobody"),
+    };
+    expect(await ask.locator("[data-ask]").evaluateAll((keys) => keys.map((key) => key.dataset.ask))).toEqual(Object.keys(got));
+    for (const [id, check] of Object.entries(got)) {
+      const key = ask.locator(`[data-ask="${id}"]`);
+      await key.click();
+      await expect(ask.locator(`.ask-box[data-done="${id}"]`)).toBeVisible();
+      await expect(ask.locator(".typed")).toHaveText(await key.getAttribute("title"));
+      await expect(ask.locator(".step")).toHaveCount(id === "chat" ? 1 : 2);
+      await check();
+    }
+    // The paper is on the stream itself, not pushed out at its side.
+    expect(await ask.locator("iframe.notes").evaluate((frame) => frame.getBoundingClientRect().left - frame.parentElement.getBoundingClientRect().left)).toBeLessThan(60);
+    // Earlier requests stay, and the first one starts over.
+    await expect(ask.locator(".crown img")).toHaveCount(11);
+    await ask.locator('[data-ask="chat"]').click();
+    await expect(ask.locator(".crown")).toHaveCount(0);
+
+    // The names that go by stay inside the page, and the word between them stays in its middle.
+    const middle = await page.locator(".find .numbers").evaluate((el) => { const box = el.getBoundingClientRect(); return box.left + box.width / 2 - document.documentElement.clientWidth / 2; });
+    expect(Math.abs(middle)).toBeLessThan(2);
+    expect(await page.locator(".wall-row a").count()).toBeGreaterThan(80);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+test("the home page reads well where the particles can't run", async ({ page }) => {
+  const errors = troubles(page);
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await page.goto("/");
+  await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator("#prompt")).toBeHidden();
+  for (const scene of await page.locator("[data-field][data-pictures]").all()) await expect(scene.locator("img").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+for (const locale of ["en-US", "pt-BR"]) {
+  test(`search finds pages, triggers and overlays in ${locale}`, async ({ browser }) => {
+    const context = await browser.newContext({ locale });
+    const page = await context.newPage();
+    let down = true;
+    await page.route("**/search/*.json", (route) => (down ? route.abort() : route.continue()));
+    await page.goto("/guides/");
+    await page.keyboard.press("Control+k");
+    const box = page.getByRole("combobox");
+    await expect(box).toBeFocused();
+    // A failed download says so, and the next key tries again.
+    await expect(page.locator("[data-search-note]")).toBeVisible();
+    down = false;
+    await box.fill("play sound");
+    await expect(page.getByRole("option").first()).toContainText("Play Sound");
+    await expect(page.locator("[data-search-note]")).toBeHidden();
+    await box.fill("zzzzqqq");
+    await expect(page.locator("[data-search-note]")).toBeVisible();
+    await box.fill("subathon");
+    await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+    await box.fill("goal");
+    await expect(page.getByRole("option").nth(1)).toBeVisible();
+    await box.press("ArrowDown");
+    await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+    await box.press("ArrowUp");
+    await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+    await box.fill("subathon");
+    await expect(page.getByRole("option").first()).toContainText("Subathon");
+    await box.press("Enter");
+    await expect(page).toHaveURL(/\/marketplace\/#subathon$/);
+    await expect(page.locator("#pack-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/marketplace\/$/);
+    await context.close();
+  });
+}
+
+test("search engines get both languages and no private pages", async ({ request }) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("<loc>https://streamerz.app/pt-br/</loc>");
+  expect(sitemap).toContain('hreflang="pt-BR" href="https://streamerz.app/pt-br/marketplace/"');
+  expect(sitemap).not.toMatch(/\/(account|pilot)\//);
+  expect(await (await request.get("/robots.txt")).text()).not.toContain("/pilot/");
+  expect((await request.get("/sets/doodles/chat")).headers()["x-robots-tag"]).toBe("noindex");
+  expect(await (await request.get("/account/")).text()).toContain('name="robots" content="noindex"');
 });

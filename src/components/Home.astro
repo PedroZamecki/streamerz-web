@@ -4,142 +4,197 @@ import { siteOrigin } from "../lib/site.js";
 import Page from "../layouts/Page.astro";
 import "../styles/home.css";
 import DownloadLink from "./DownloadLink.astro";
-import Dialog from "./Dialog.astro";
 import Icon from "./Icon.astro";
-import LinkRow from "./LinkRow.astro";
-import { downloads, manual, repo, manualRelease } from "../lib/release.js";
+import { SETS, SET_CAMERAS } from "../lib/sets.js";
+import { downloads, repo } from "../lib/release.js";
+import { someAbilities } from "../lib/guide-source.js";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
+const wall = await someAbilities(locale, 4, 26);
+const description = t("Free stream automation for Twitch, YouTube, Kick and TikTok: alerts, one chat, commands, overlays and OBS control, in one small app.");
 
-const siteUrl = new URL("/", siteOrigin).href;
-const softwareSchema = {
+const schema = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "Streamerz",
-  applicationCategory: "MultimediaApplication",
-  operatingSystem: "Windows, Linux",
-  url: siteUrl,
-  downloadUrl: downloads,
-  description: t("Stream automation, unified chat, and OBS overlays for Twitch, Kick, YouTube, and TikTok."),
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  license: "https://opensource.org/licenses/MIT",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      name: "Streamerz",
+      applicationCategory: "MultimediaApplication",
+      operatingSystem: "Windows, Linux",
+      url: new URL("/", siteOrigin).href,
+      image: new URL("/images/og-card.png", siteOrigin).href,
+      downloadUrl: downloads,
+      description,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      license: "https://opensource.org/licenses/MIT",
+    },
+    { "@type": "WebSite", name: "Streamerz", url: new URL("/", siteOrigin).href },
+  ],
 };
 
-const screenshots = [
-  ["actions", "Actions", "zap"],
-  ["overlays", "Overlays", "layers"],
-  ["servers", "Servers", "server"],
-  ["settings", "Settings", "settings"],
-] as const;
+const platforms = ["twitch", "kick", "youtube", "tiktok"].map((name) => `/images/platforms/${name}.svg`).join(" ");
+const streams = ["rift", "overworld", "beach"].flatMap((name) => [`/images/${name}-16x9.webp`, `/images/${name}-9x16.webp`]);
+const scenes = [["starting", t("Starting"), "timer"], ["chatting", t("Live"), "radio"], ["brb", t("Break"), "coffee"], ["ending", t("The end"), "moon"]] as const;
+const alerts = [["follow", t("Follow"), "heart"], ["sub", t("Sub"), "star"], ["cheer", t("Bits"), "gem"], ["raid", t("Raid"), "users"]] as const;
 
-const desktop = [
-  { icon: "zap", title: t("Automations"), description: t("Build actions from triggers, steps and hotkeys."), href: "/guides/automation/" },
-  { icon: "message-square", title: t("Chat"), description: t("Read chat from all four platforms in one window."), href: manual + "docs/CHAT.md" },
-  { icon: "layers", title: t("OBS overlays"), description: t("Add alerts, chat, goals and timers to a scene."), href: "/guides/overlays/" },
-  { icon: "server", title: t("Streamer.bot compatibility"), description: t("Import actions and connect your existing tools."), href: manual + "docs/INTEGRATIONS.md" },
-  { icon: "puzzle", title: t("Plugins"), description: t("Extend Streamerz with WASM plugins."), href: repo + "/blob/" + manualRelease + "/PLUGINS.md" },
+// What happens, and what Streamerz does about it. machine.js runs each step for real on the stream beside it.
+const moments = [
+  { id: "raid", icon: "users", name: t("Raid"), platform: "twitch", who: "GrumpyWaffle", text: t("is raiding with 250"),
+    steps: [["lightbulb", t("Turn the lights purple")], ["bell", t("Show the alert")], ["megaphone", t("Shout them out")], ["video", t("Save a clip")]],
+    words: { answer: t("Go follow GrumpyWaffle!"), clip: t("Clip saved") } },
+  { id: "gift", icon: "gift", name: t("Gift"), platform: "tiktok", who: "lampgoblin", text: t("sent 50 roses"),
+    steps: [["heart", t("Count the combo")], ["sparkles", t("Rain roses")], ["volume-2", t("Say thanks out loud")], ["target", t("Fill the goal")]],
+    words: { gift: t("sent roses"), voice: t("Fifty roses! Thank you, lampgoblin."), goal: t("Rose goal") } },
+  { id: "song", icon: "music", name: t("Song"), platform: "kick", who: "kiwi.exe", text: "!song midnight toast",
+    steps: [["terminal", t("Read the command")], ["music", t("Play it on Spotify")], ["message-square", t("Answer in chat")]],
+    words: { answer: t("Playing Midnight Toast for kiwi.exe") } },
+  { id: "spam", icon: "shield-check", name: t("Spam"), platform: "twitch", who: "fr33_v1ews", text: t("CHEAP VIEWERS >>>"),
+    steps: [["message-square", t("Read every message")], ["shield-check", t("Spot the link")], ["trash-2", t("Delete it")], ["clock", t("Time them out")]],
+    words: { out: t("out for 10 minutes") } },
+  { id: "poll", icon: "chart-column", name: t("Poll"), platform: "youtube", who: "nyxhollow", text: t("!poll What's next?"),
+    steps: [["chart-column", t("Ask every chat")], ["users", t("Count the votes together")], ["trophy", t("Pick the winner")]],
+    words: { ask: t("What's next?"), options: [t("One more game"), t("Horror night"), t("Cooking")] } },
+  { id: "ai", icon: "bot", name: t("Ask AI"), platform: "", who: "nyxhollow", text: t("needs a death counter"),
+    steps: [["sparkles", t("Ask in your own words")], ["terminal", t("It makes the command")], ["layers", t("It makes the overlay")], ["message-square", t("Chat uses it")]],
+    words: { ask: t("Count my deaths when chat says !died"), deaths: t("Deaths") } },
+  { id: "heart", icon: "activity", name: t("Heart"), platform: "", who: "141 bpm", text: t("from your watch"),
+    steps: [["activity", t("Show the heartbeat")], ["zoom-in", t("Close in on the camera")], ["message-square", t("Tell the chat")]],
+    words: { answer: t("141 bpm. Somebody hold their hand") } },
+  { id: "brb", icon: "keyboard", name: t("Hotkey"), platform: "", who: "F9", text: t("time for a break"),
+    steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]] },
 ];
 
-const web = [
-  { icon: "palette", title: t("Overlay Studio"), description: t("Design an overlay and export it to Streamerz for OBS."), href: "/studio/" },
-  { icon: "store", title: t("Marketplace"), description: t("Browse 24 built-in overlays and packs from creators."), href: "/marketplace/" },
-  { icon: "user", title: t("Account"), description: t("Manage backups, connected channels and devices."), href: "/account/" },
+// Asked in plain words. ask.js makes each one happen on a stream that starts empty.
+const asks = [
+  { id: "chat", icon: "message-square", name: t("A chat"), text: t("Make me a chat on an old paper note"), made: [["layers", t("Overlay")]],
+    words: { lines: [["pickle_rick0", t("ooh what is this")], ["sandydune", t("is that real paper")], ["bento.box", t("I want one")]] } },
+  { id: "crown", picture: "/images/flowers/poppy.webp", name: t("Flowers"), text: t("When someone subscribes, put flowers in my hair"), made: [["bell", t("New sub")], ["layers", t("Flower crown")]] },
+  { id: "butterflies", picture: "/sets/naturalist/blue.webp", name: t("Butterflies"), text: t("Let butterflies in when chat says something kind"), made: [["message-square", t("Kind words")], ["sparkles", t("Butterflies")]], words: { kind: t("you make my week better") } },
+  { id: "lights", icon: "lightbulb", name: t("My room"), text: t("Let chat pick the colour of my room"), made: [["terminal", "!light"], ["lightbulb", t("Your lamps")]] },
+  { id: "raven", picture: "/sets/arcana/raven.webp", name: t("The raven"), text: t("If chat goes quiet, send in the raven"), made: [["clock", t("2 minutes of silence")], ["volume-2", t("A voice")]], words: { raven: t("So. Nobody, then?"), answer: t("WE ARE HERE") } },
 ];
+const starts = wall.flat().filter(({ href }) => href.includes("/triggers/")), acts = wall.flat().filter(({ href }) => href.includes("/subactions/"));
 ---
 
-<Page title="Streamerz" description={t("Stream automation, chat and OBS overlays for Twitch, Kick, YouTube and TikTok.")}>
-  <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(softwareSchema)} />
-  <section class="hero section">
-    <div class="container hero-grid">
-      <div class="stack-lg">
-        <div class="stack-md">
-          <div class="hero-label"><Icon name="radio" size={17} />{t("Free and open source")}</div>
-          <h1>{t("Stream automation for your desktop")}</h1>
-          <p class="hero-lead">{t("Build actions, read chat and manage OBS overlays for Twitch, Kick, YouTube and TikTok.")}</p>
+<Page title="Streamerz" fullTitle={t("Streamerz: stream automation, chat and OBS overlays")} {description}>
+  <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(schema)} />
+  <canvas id="field" aria-hidden="true"></canvas>
+
+  <section class="act hero">
+    <h1 data-field="text">{t("Automate your stream.")}</h1>
+    <div class="container dock">
+      <div class="btn-row">
+        <DownloadLink recommend label={t("Download")} />
+        <a class="btn" href={repo}><Icon name="github" size={16} />GitHub</a>
+      </div>
+      <form id="prompt" hidden autocomplete="off" data-raid={t("RAID")} data-clip={t("CLIPPED")} data-spin={t("HYDRATE!")}>
+        <input type="text" maxlength="24" placeholder="!raid" aria-label={t("Say something in chat")} enterkeyhint="send" />
+        {["!raid", "!cam", "!song", "!spin"].map((command) => <button type="button" data-say={command}>{command}</button>)}
+        <button class="send" aria-label={t("Send")}><Icon name="arrow-up" size={16} /></button>
+      </form>
+    </div>
+  </section>
+
+  <section class="act">
+    <div class="shape" data-field="logos" data-floor="true" data-pictures={platforms}>{platforms.split(" ").map((src) => <img {src} alt="" loading="lazy" />)}</div>
+    <h2>{t("One chat.")}</h2>
+    <ol id="feed" aria-hidden="true"></ol>
+  </section>
+
+  <section class="solid" id="machine" aria-labelledby="machine-title" data-moments={JSON.stringify(moments)}>
+    <div class="container">
+      <h2 id="machine-title">{t("When this, do that.")}</h2>
+      <div class="machine">
+        <div class="machine-stage" aria-hidden="true"><img src="/images/rift-16x9.webp" alt="" width="1920" height="1080" loading="lazy" /></div>
+        <ol class="chain">
+          <li class="when on"><span class="tile"><Icon name="users" size={20} /></span><span class="said"><strong>{moments[0].who}</strong><span>{moments[0].text}</span></span></li>
+          {moments[0].steps.map(([icon, label]) => <li class="on"><span class="tile"><Icon name={icon as any} size={20} /></span><span>{label}</span></li>)}
+        </ol>
+      </div>
+      <div class="deck" role="group" aria-label={t("Something happens")}>
+        {moments.map(({ id, icon, name }, i) => (
+          <button type="button" class="key" data-moment={id} aria-pressed={i === 0 ? "true" : "false"}><Icon name={icon as any} size={22} /><span>{name}</span></button>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="solid" id="ask" aria-labelledby="ask-title" data-asks={JSON.stringify(asks)}>
+    <div class="container">
+      <h2 id="ask-title">{t("Just ask.")}</h2>
+      <div class="ask-box" aria-hidden="true"><Icon name="sparkles" size={22} /><span class="typed">{asks[0].text}</span></div>
+      <div class="room" aria-hidden="true"><img src="/images/cameras/cozy.webp" alt="" width="1248" height="702" loading="lazy" /></div>
+      <div class="deck" role="group" aria-label={t("Ask for")}>
+        {asks.map(({ id, icon, picture, name, text }, i) => (
+          <button type="button" class="key" data-ask={id} title={text} aria-pressed={i === 0 ? "true" : "false"}>{picture ? <img src={picture} alt="" loading="lazy" /> : <Icon name={icon as any} size={22} />}<span>{name}</span></button>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="act">
+    <div class="shape" id="streams" data-field="picture" data-floor="true" data-pictures={streams.join(" ")}>{streams.map((src) => <img {src} alt="" loading="lazy" />)}</div>
+    <h2>{t("Wide and tall.")}</h2>
+  </section>
+
+  <section class="act">
+    <h2 class="numbers" data-field="text"><span>14 MB</span> <span>0% CPU</span></h2>
+    <p>{t("In the tray, OBS connected.")}</p>
+  </section>
+
+  <section class="solid" id="sets" aria-labelledby="sets-title">
+    <div class="container">
+      <h2 id="sets-title">{t("Press something.")}</h2>
+      <div class="console">
+        <div class="set-stage">
+          <div class="screen wide" data-screen="wide"><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+          <div class="screen tall" data-screen="tall"><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
         </div>
-        <div class="stack-sm">
-          <div class="btn-row">
-            <DownloadLink recommend label={t("Download options")} />
-            <a class="btn btn-ghost" data-download-options href="/guides/install/" hidden>{t("Other options")}</a>
+        <div class="deck">
+          <div role="group" aria-label={t("Overlay sets")}>
+            {SETS.map(({ slug, name }, i) => (
+              <button type="button" class="key" data-set={slug} aria-pressed={i === 0 ? "true" : "false"}>
+                <img src={`/images/overlays/theme-${slug}.webp`} alt="" loading="lazy" /><span>{name}</span>
+              </button>
+            ))}
           </div>
-          <small class="muted">{t("Windows and Linux (x86-64)")}<span data-release-version data-prefix=" / " hidden></span></small>
+          <div role="group" aria-label={t("Scene")}>
+            {scenes.map(([scene, label, icon]) => (
+              <button type="button" class="key" data-scene={scene} aria-pressed={scene === "chatting" ? "true" : "false"}><Icon name={icon} size={22} /><span>{label}</span></button>
+            ))}
+            <button type="button" class="key" data-own-camera aria-pressed="false" title={t("Stays on this page")}><Icon name="video" size={22} /><span>{t("Your camera")}</span></button>
+          </div>
+          <div role="group" aria-label={t("Alerts")}>
+            {alerts.map(([kind, label, icon]) => (
+              <button type="button" class="key" data-send={kind}><Icon name={icon} size={22} /><span>{label}</span></button>
+            ))}
+          </div>
+          <input id="set-name" type="text" maxlength="24" autocomplete="off" placeholder={t("Your channel")} aria-label={t("Your channel")} />
         </div>
       </div>
-
-      <figure class="showcase-frame liquid-panel">
-        <div class="showcase-stage">
-          <img id="shot-img" src="/images/actions.webp" width="1100" height="800" fetchpriority="high" alt={t("Streamerz Actions editor")} />
-          <button type="button" class="icon-btn showcase-zoom" command="show-modal" commandfor="shot-lightbox"
-            id="zoom-trigger" aria-label={t("Inspect full size")} title={t("Inspect full size")}>
-            <Icon name="maximize-2" size={16} />
-          </button>
-        </div>
-        <figcaption class="showcase-tabs" id="shot-picker" role="group" aria-label={t("Desktop screenshots")}>
-          {screenshots.map(([id, label, icon], i) => (
-            <button type="button" class="tab-chip" data-shot-id={id} data-alt={t("Streamerz {name} view", { name: t(label) })} aria-pressed={i === 0 ? "true" : "false"}>
-              <Icon name={icon} size={14} /><span>{t(label)}</span>
-            </button>
-          ))}
-        </figcaption>
-      </figure>
     </div>
   </section>
 
-  <section class="section home-section">
-    <div class="container home-columns">
-      <div>
-        <h2>{t("On your desktop")}</h2>
-        {desktop.map((item) => <LinkRow {...item} />)}
-      </div>
-      <div>
-        <h2>{t("In your browser")}</h2>
-        {web.map((item) => <LinkRow {...item} />)}
-      </div>
-    </div>
+  <section class="act find">
+    <div class="wall-rows" aria-hidden="true">{wall.slice(0, 2).map((row) => <div class="wall-row"><div>{[0, 1].map(() => row.map(({ name, platform, href }) => <a {href} tabindex="-1">{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a>))}</div></div>)}</div>
+    <h2><span class="numbers" data-field="text">{t("Anything")}</span> <span>{t("you can imagine.")}</span></h2>
+    <div id="mix">{[starts[0], acts[0], acts[1]].map(({ name, platform, href }, i) => <>{i > 0 && <Icon name={i === 1 ? "arrow-right" : "plus"} size={18} />}<a {href}>{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a></>)}</div>
+    <button type="button" class="finder" data-search-open>
+      <Icon name="search" size={20} /><span>{t("Search")}</span><kbd>Ctrl K</kbd>
+    </button>
+    <div class="wall-rows" aria-hidden="true">{wall.slice(2).map((row) => <div class="wall-row"><div>{[0, 1].map(() => row.map(({ name, platform, href }) => <a {href} tabindex="-1">{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a>))}</div></div>)}</div>
   </section>
 
-  <section class="section home-section">
-    <div class="container stack-lg">
-      <h2>{t("Coming soon")}</h2>
-      <div class="card-grid-2">
-        <section class="liquid-panel upcoming">
-          <Icon name="hard-drive" size={24} />
-          <h3>{t("Live setup backup")}</h3>
-          <p>{t("Save Streamerz and your OBS scenes, profiles and media in one archive. Restore it on any Linux distribution or operating system.")}</p>
-        </section>
-        <section class="liquid-panel upcoming">
-          <Icon name="wand" size={24} />
-          <h3>{t("AI overlays")}</h3>
-          <p>{t("Describe an overlay or share a screenshot. An assistant builds and tests it through the Streamerz MCP server. Cameras and captures always use placeholders.")}</p>
-        </section>
-      </div>
-    </div>
+  <section class="act last">
+    <div class="shape" data-field="mark" data-pictures="/images/streamerz-light.svg"><img src="/images/streamerz.svg" alt="" loading="lazy" /></div>
+    <DownloadLink recommend label={t("Download")} />
   </section>
-
-  <section class="section home-section">
-    <div class="container stack-md">
-      <h2>{t("Common questions")}</h2>
-      <div class="accordion">
-        <details>
-          <summary>{t("Do I need an account?")}</summary>
-          <div class="details-body">{t("The desktop app and Studio export work without an account. Sign in for cloud backups, saved overlays and private packs.")}</div>
-        </details>
-        <details>
-          <summary>{t("Can I bring my Streamer.bot setup?")}</summary>
-          <div class="details-body">{t("You can import actions and connect through the same WebSocket (8080), HTTP (7474), UDP (4242) and Stream Deck (8059) ports.")}</div>
-        </details>
-        <details>
-          <summary>{t("Where does Streamerz store my logins?")}</summary>
-          <div class="details-body">{t("The desktop app uses Windows DPAPI or the Linux keyring. Cloud backups exclude tokens and cookies.")}</div>
-        </details>
-      </div>
-    </div>
-  </section>
-
-  <Dialog id="shot-lightbox" titleId="lightbox-title" title={t("Actions")} wide>
-    <div class="modal-body">
-      <img id="lightbox-img" src="/images/actions.webp" alt={t("Streamerz Actions editor")} width="1100" height="800" />
-    </div>
-  </Dialog>
 </Page>
+
+<script>
+  import "../lib/show.js";
+  import "../lib/machine.js";
+  import "../lib/ask.js";
+  import "../lib/sets-live.js";
+</script>

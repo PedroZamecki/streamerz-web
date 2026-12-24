@@ -5,26 +5,34 @@ import { translator } from "../lib/i18n.js";
 ---
 
 <Page title="Page not found" description="Return to Streamerz." noindex fallback>
+  <canvas id="field" aria-hidden="true"></canvas>
+  <p class="code" data-field="text" aria-hidden="true">404</p>
   {["en", "pt-BR"].map((locale) => {
     const t = translator(locale);
     return (
-      <article class="prose missing" data-missing={locale} hidden={locale !== "en"}>
-        <strong>404</strong>
+      <div class="missing" data-missing={locale} hidden={locale !== "en"}>
         <h1>{t("Page not found")}</h1>
-        <p>{t("The link may be out of date.")}</p>
         <div class="btn-row">
-          <a class="btn btn-primary" href="/"><Icon name="home" size={15} />{t("Home")}</a>
-          <a class="btn" href="/studio/"><Icon name="palette" size={15} />{t("Studio")}</a>
-          <a class="btn btn-ghost" href="/marketplace/"><Icon name="store" size={15} />{t("Marketplace")}</a>
+          <a class="btn btn-primary" href="/"><Icon name="home" size={16} />{t("Home")}</a>
+          <button type="button" class="btn" data-search-open><Icon name="search" size={16} />{t("Search")}</button>
         </div>
-      </article>
+      </div>
     );
   })}
 </Page>
 
+<script>
+  import { startField } from "../lib/field.js";
+  const canvas = document.getElementById("field") as HTMLCanvasElement;
+  const field = startField(canvas);
+  addEventListener("pointerdown", (event) => field?.shock(event.clientX, event.clientY, 1.6));
+</script>
+
 <style>
-  .missing { text-align: center; padding-block: 10vh; }
-  strong { font: 700 4rem var(--font-mono); color: var(--accent); }
-  p { margin-inline: auto; }
-  .btn-row { margin-block-start: 1.5rem; justify-content: center; }
+  #field { position: fixed; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; }
+  :global(main:has(> .code)) { display: grid; place-items: center; align-content: center; gap: 1.5rem; padding: 1.25rem; text-align: center; }
+  .code { font-size: clamp(8rem, 30vw, 24rem); font-weight: 800; line-height: 0.9; letter-spacing: -0.06em; }
+  :global(:root[data-live]) .code { color: transparent; }
+  .missing { display: grid; justify-items: center; gap: 1.25rem; }
+  .missing h1 { font-size: 1.5rem; }
 </style>

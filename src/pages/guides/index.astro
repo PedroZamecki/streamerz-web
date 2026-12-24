@@ -4,15 +4,14 @@ import Page from "../../layouts/Page.astro";
 import LinkRow from "../../components/LinkRow.astro";
 import PageHeader from "../../components/PageHeader.astro";
 import { GUIDE_DOCS, blobUrl, guideRoute } from "../../lib/guides.js";
-import { renderDoc } from "../../lib/markdown.js";
-import { loadDocs, readDoc } from "../../lib/guide-source.js";
+import { loadDocs } from "../../lib/guide-source.js";
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
 const source = await loadDocs();
 
 const firstSteps = [
-  { href: "/guides/install/", icon: "download", title: t("Install"), description: t("Get Streamerz running on Windows or Linux.") },
-  { href: "/guides/overlays/", icon: "layers", title: t("OBS Overlays"), description: t("Add your first overlay to an OBS scene.") },
+  { href: "/guides/install/", icon: "download", title: t("Install") },
+  { href: "/guides/overlays/", icon: "layers", title: t("OBS Overlays") },
 ];
 
 const sections = [
@@ -22,49 +21,38 @@ const sections = [
   ["reference", t("Reference")],
 ] as const;
 
-// Titles and summaries come from each doc, in the visitor's language when it is translated.
-const entries = GUIDE_DOCS.map((doc) => {
-  const page = source.tag ? readDoc(source, doc.path, locale) : null;
-  if (!page) return { ...doc, href: blobUrl("main", doc.path), title: doc.slug, description: undefined };
-  const { title, description } = renderDoc(page.markdown, { path: doc.path, tag: source.tag });
-  return { ...doc, href: guideRoute(doc.path)!, title, description: page.lang === locale ? description : undefined };
-});
+const entries = GUIDE_DOCS.map((doc) => ({
+  ...doc,
+  href: source.tag && source.files.has(doc.path) ? guideRoute(doc.path)! : blobUrl("main", doc.path),
+  title: t(doc.name),
+}));
 ---
 
-<Page title={t("Guides")} description={t("Install Streamerz, add OBS overlays, and build automations.")}>
-  <section class="section-tight">
-    <div class="container stack-lg">
-      <PageHeader
-        title={t("Guides")}
-        description={source.tag ? t("Instructions for Streamerz {version}.", { version: source.tag }) : undefined}
-      />
-      <section class="liquid-panel guide-start">
-          <h2>{t("Get started")}</h2>
-          {firstSteps.map((guide) => <LinkRow {...guide} />)}
-      </section>
-      <div class="guides-grid">
-        {sections.map(([section, heading]) => (
-          <div>
-            <h2>{heading}</h2>
+<Page title={t("Guides for streamers")} description={t("How to set up alerts, chat commands, overlays, OBS and song requests with Streamerz, step by step.")}>
+  <PageHeader title={t("Guides")} />
+  <section class="section">
+    <div class="container guides">
+      <h2>{t("Get started")}</h2>
+      <div class="links">{firstSteps.map((guide) => <LinkRow {...guide} />)}</div>
+      {sections.map(([section, heading]) => (
+        <>
+          <h2>{heading}</h2>
+          <div class="links">
             {entries.filter((entry) => entry.section === section).map((entry) =>
-              <LinkRow href={entry.href} icon={entry.icon} title={entry.title} description={entry.description} />)}
+              <LinkRow href={entry.href} icon={entry.icon} title={entry.title} />)}
           </div>
-        ))}
-      </div>
+        </>
+      ))}
     </div>
   </section>
 </Page>
 
 <style>
-  .guide-start, .guides-grid {
-    display: grid;
-    column-gap: 2rem;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  }
-  .guide-start h2 { grid-column: 1 / -1; }
-  .guide-start :global(.link-row) { border: 0; }
-  .guides-grid {
-    row-gap: 1.5rem;
-  }
-  .guides-grid h2 { margin-block-end: 0.5rem; }
+  .guides { display: grid; gap: 0.9rem; }
+  .guides h2:not(:first-child) { margin-block-start: 1.75rem; }
+  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 0.6rem; }
+  .links :global(.link-row) { align-items: center; padding: 0.95rem 1rem; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--surface); }
+  .links :global(.link-row:hover) { background: var(--surface-2); }
+  .links :global(.link-row .ui-icon) { margin: 0; }
+  .links :global(.link-row strong) { font-size: 0.9375rem; font-weight: 500; text-decoration: none; color: inherit; }
 </style>
