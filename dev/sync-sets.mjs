@@ -33,12 +33,22 @@ for (const { slug } of SETS) {
   for (const name of PAGES) for (const tall of ["", "-vertical"]) await writeFile(path.join(to, `${name}${tall}.html`), page);
 }
 
+// The League and Minecraft overlay the home page's live streams wear.
+const studio = path.join(examples, "studio/files"), live = path.join(out, "studio");
+await rm(live, { recursive: true, force: true });
+await mkdir(live);
+for (const file of await readdir(studio)) if (!["alerts.html", "chat.html", "frame.html", "CREDITS.txt"].includes(file)) await cp(path.join(studio, file), path.join(live, file));
+await writeFile(path.join(live, "index.html"), (await readFile(path.join(studio, "index.html"), "utf8"))
+  .replace('<link rel="stylesheet" href="style.css">', '<link rel="stylesheet" href="../fonts.css">\n<link rel="stylesheet" href="style.css">')
+  .replace('<script src="studio.js">', '<script src="../streamerz.js"></script>\n<script src="studio.js">'));
+fonts.studio = ["Fraunces", "IM Fell English", "Grenze Gotisch", "Jersey 10"];
+
 // The fonts these sets use, by the names their settings give.
 const css = [];
 for (const name of new Set(Object.values(fonts).flat())) {
   const file = name.toLowerCase().replaceAll(" ", "-");
   await cp(path.join(repo, `assets/overlays/fonts/${file}.woff2`), path.join(out, `fonts/${file}.woff2`));
-  css.push(`@font-face{font-family:"${name}";src:url(fonts/${file}.woff2);font-weight:${["DynaPuff", "Nunito", "Grenze Gotisch"].includes(name) ? "400 900" : "400"}}`);
+  css.push(`@font-face{font-family:"${name}";src:url(fonts/${file}.woff2);font-weight:${["DynaPuff", "Nunito", "Grenze Gotisch", "Fraunces"].includes(name) ? "400 900" : "400"}}`);
 }
 await writeFile(path.join(out, "fonts.css"), css.join("\n") + "\n");
 await cp(path.join(repo, "assets/overlays/fonts/LICENSES.txt"), path.join(out, "fonts/LICENSES.txt"));
