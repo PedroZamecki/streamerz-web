@@ -4,8 +4,8 @@
 
 - [x] Compare landscape and portrait OBS scenes with matching HUD crop highlights for the minimap, champion, health bar and hotbar.
 
-- [x] Dark-first liquid-glass website built to Chrome Modern Web Guidance (`@layer`, `light-dark()`, `<meta name="color-scheme">`, native `<dialog>`, `[popover]`, `::details-content`, `@view-transition`, container queries, zero legacy findings).
-- [x] Full desktop showcase (`actions`, `overlays`, `servers`, `settings` screenshots with modal zoom), auto-latest Windows/Linux downloads, install/overlay/automation guides, and Markdown automation export.
+- [x] Website in the app's zinc look with a WebGL2 particle home page, live overlays, search and both languages open to search engines, built to Chrome Modern Web Guidance (`@layer`, `light-dark()`, `<meta name="color-scheme">`, native `<dialog>`, `[popover]`, `::details-content`, `@view-transition`, container queries, zero legacy findings).
+- [x] Auto-latest Windows/Linux downloads, install/overlay/automation guides, and Markdown automation export.
 - [x] Multi-template Overlay Studio (`Clock`, `Goal bar`, `Now playing`, `Starting soon`) with live OBS scene backdrops, manifest inspector, and client-side `.streamerz` ZIP export (works with zero account).
 - [x] Overlay Studio 1.16: seven designs (adds `Alert card`, `Multi-chat box`, `Camera / vertical frame`), five
   color roles with curated palettes, local image sampling and WCAG contrast checks, a 16:9 or 9:16 preview
@@ -13,7 +13,7 @@
   share one renderer (`src/lib/overlay-runtime.js`).
 - [ ] Cloud save and publish for the three new designs (Worker kinds, SQL constraints and tests); until then
   they export locally.
-- [x] Marketplace cataloging all 24 official desktop overlays alongside PostgreSQL-backed creator packs, free claims, private creator grants by `@handle`, paid listing config masking, and transparent 90/10 revenue split display.
+- [x] Marketplace cataloging all 32 official desktop overlays alongside PostgreSQL-backed creator packs, free claims, private creator grants by `@handle`, paid listing config masking, and transparent 90/10 revenue split display.
 - [x] Consolidated PostgreSQL schema (`20261127000001_backup_interest.sql`, `20261128000002_platform_mvp.sql`) with Row Level Security, per-account limits, a server-only `oauth_credentials` table, 100 KB backup snapshots, profile handles, and revocable device records.
 - [x] Production hardening: API security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Cache-Control: no-store`), zero mock auth/OAuth code in production Worker or UI, configurable `PILOT_OPEN_SIGNUPS` toggle, Open Graph & Twitter preview card, `sitemap.xml`, `robots.txt`, `SoftwareApplication` JSON-LD, `/privacy/` & `/terms/` pages, MIT `LICENSE`, and GitHub Actions CI + Cloudflare Workers deploy workflows.
 - [x] Official Supabase CLI local stack (`supabase/config.toml`, `supabase/seed.sql`, real PostgreSQL 17 pgTAP tests in `supabase/tests/rls_and_rpc.sql`), real GoTrue + Mailpit OTP integration and Playwright E2E suites, and live hosted audit script (`npm run supabase:check`).

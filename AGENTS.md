@@ -19,28 +19,31 @@ Short, concrete rules for humans and agents working on `streamerz-web`.
 
 ## Repo map
 
-- `src/layouts/Page.astro`: Root layout, Streamerz logo, floating liquid-glass nav, theme popover, `<GlassFilter />`.
+- `src/layouts/Page.astro`: Root layout: logo, header, theme and language popovers, search dialog.
+- `src/components/Home.astro`, `src/styles/home.css`: The home page, one idea per screen. `src/lib/field.js` is the WebGL2 particle engine behind it: an element with `data-field` (`text`, `logos`, `picture`, `mark`) is a shape the points build. `show.js` is the chat box (`!raid`, `!cam`, `!song`, `!clip`, `!spin`) and the streams, `sets-live.js` the running overlays, `camera.js` the visitor's camera.
+- `src/lib/search.js`, `src/pages/search/[locale].json.ts`: Search over pages, guides, overlays, triggers and sub-actions (Ctrl K or `/`).
 - `src/components/Icon.astro` & `src/lib/icons.js`: Single Lucide icon registry for SSR and client DOM (`iconEl()`). Never hand-write raw SVG paths or `innerHTML` for icons.
-- `src/components/GlassFilter.astro`: GPU SVG optical displacement filters (`#liquid-glass-lens`, `#liquid-glass-pill`) with automatic frosted/solid CSS fallbacks.
-- `src/styles/site.css`: Shared layered CSS. Home, Studio, and Marketplace import their own route styles.
+- `src/styles/site.css`: Shared layered CSS and the zinc colours. Home, Studio, and Marketplace import their own route styles.
 - `src/pages/`: `index.astro`, `studio.astro`, `marketplace.astro`, `account.astro`, `pilot.astro`, `guides/`, `privacy.astro`, `terms.astro`, `sitemap.xml.ts`, `robots.txt.ts`, `404.astro`.
-- `src/lib/locale.js`: language negotiation shared by `servePage()` in the Worker and `dev/language-plugin.mjs`. URLs never carry the language; translated builds live under `src/pages/pt-br/`.
+- `src/lib/locale.js`: language negotiation shared by `servePage()` in the Worker and `dev/language-plugin.mjs`. People keep one URL per page in any language. Translated builds live under `src/pages/pt-br/` and also answer at `/pt-br/...`, so search engines find both languages (`hreflang` and the sitemap name them).
 - `src/lib/guides.js`, `guide-source.js`, `markdown.js`, `guide-live.js`: guides rendered from the desktop repository's Markdown at build time and refreshed in the browser on a newer release. Translations kept here go in `src/guides/` (`docs/NAME.pt-BR.md`).
 - `service/worker.mjs`: Pure, edge-compatible Cloudflare Worker API (`redirect: "manual"` + 3xx rejection). Zero mock auth or local dev backdoors.
 - `supabase/`: Official Supabase CLI config (`config.toml`), timestamped migrations (`migrations/`), local dev seed (`seed.sql`), and real PostgreSQL 17 pgTAP tests (`tests/rls_and_rpc.sql`).
-- `dev/`: `dev.mjs`, `api-server.mjs`, `start-local.mjs`, `supabase-env.mjs`, `supabase-check.mjs`, `check.mjs`.
+- `dev/`: `dev.mjs`, `api-server.mjs`, `start-local.mjs`, `supabase-env.mjs`, `supabase-check.mjs`, `check.mjs`. After the desktop's overlays change: `sync-sets.mjs` copies the full sets into `public/sets` (never edit them there), `overlay-pictures.mjs PORT` photographs every overlay for the Marketplace, and `og-card.mjs URL` the link preview.
 
-## UI, Icons & Liquid Glass rules
+## UI rules
 
-- **Icon-first, minimal copy:** Use Lucide icons (`<Icon />` / `iconEl()`) anywhere an icon communicates the action. Keep headlines punchy and descriptions to one short line. Never use em dashes or en dashes anywhere.
+- **The app's look:** zinc greys, Geist and Geist Mono, thin borders, small radii, like Streamerz itself. Colour comes from what is shown: overlays, streams and logos. Light and dark are both first class.
+- **Least text possible:** Show the thing working instead of describing it. A heading is a few words, a description one short line or nothing. Use Lucide icons (`<Icon />` / `iconEl()`) anywhere an icon communicates the action. Never use em dashes or en dashes anywhere.
+- **Technology is the decoration:** The home page's effects do something real (chat commands, live overlays, the visitor's camera). They keep 60 fps by drawing fewer points when slow, rest when the page is hidden, hold still with `prefers-reduced-motion`, and without WebGL2 the plain text and pictures are there.
+- **Overlays look made by hand:** real materials (museum pieces, prints, cloth, paper, drawn pixels) and a display font with character. No dark boxes with a coloured edge. Sample cameras are in `public/images/cameras`, matched to each set in `src/lib/sets.js`; sample viewers have made-up names, never a real person's.
 - **Branding:** Site favicon and header use the official Streamerz logo (`public/images/streamerz.svg` / `streamerz-light.svg`). Only T3 Code's project icon uses `public/images/t3-web-icon.svg` (Streamerz logo + `WEB` tag).
-- **Liquid glass with graceful fallback:** Use `.liquid-bar`, `.liquid-panel`, `.liquid-card`, `.liquid-pill`, `dialog.liquid-modal`, `.liquid-popover`. Chromium GPU gets SVG `feDisplacementMap` refraction (`backdrop-filter: url(#...)`), other browsers fall back to frosted blur, and `prefers-reduced-transparency: reduce` falls back to opaque surfaces.
 - **Chrome Modern Web Guidance:** Default to the system theme via `<meta name="color-scheme" content="light dark">` + `light-dark()` + `color-mix(in oklab, ...)`. Use native `<dialog>`, `[popover]`, `<details>::details-content`, `@view-transition`, `replaceChildren()` (never `innerHTML = ""`), declarative `command`/`commandfor`, `:focus-visible`, `prefers-reduced-motion`, and `@media (forced-colors: active)`. Keep `legacy-scan` at **0 findings**.
 - **Strict CSP (`script-src 'self'`):** Never rely on Astro inlining tiny `<script>` tags on pages with no imports. Put shared tiny DOM scripts in `public/ui.js` (`defer`) and FOUC theme init in `public/theme.js` (`blocking="render"`).
 
 ## Database, security & testing rules
 
-- **Static first:** Public pages, Studio `.streamerz` export, and the 24 official overlays must work with `PILOT_ENABLED=false` and zero credentials.
+- **Static first:** Public pages, Studio `.streamerz` export, and the 32 official overlays must work with `PILOT_ENABLED=false` and zero credentials.
 - **RLS everywhere:** Every table lives in `private` with RLS enabled and `auth.uid()` ownership. `private.oauth_credentials` has zero `anon`/`authenticated` grants. Backups cap at 100 KB and block tokens, secrets, JWTs, and cookies.
 - **Account features:** `private.account_features` holds what the owner turns on by hand (`kick_follows`); only the service role writes it (`npm run feature`), its owner reads it, and the desktop gets it as `features` in `GET /api/v1/desktop/account`.
 - **Real tests:** Never fake Supabase Auth or PostgREST with hand-rolled mocks. Every migration needs SQL RLS tests (`tests/database.test.mjs`) and real PostgreSQL 17 pgTAP tests (`supabase/tests/rls_and_rpc.sql`), every API route needs real Supabase + Mailpit integration coverage (`tests/supabase.integration.test.mjs`) and Worker unit validation (`tests/worker.test.mjs`), and every UI flow must pass Playwright at 375px and 1280px with zero page or console errors. Run `npm run check` before committing.

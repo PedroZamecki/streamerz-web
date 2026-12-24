@@ -1,8 +1,8 @@
 # Streamerz Web
 
-Public website, interactive Overlay Studio, 24-pack overlay catalog, Creator Marketplace, and account backend for Streamerz.
+Public website, interactive Overlay Studio, 32-overlay catalog, Creator Marketplace, and account backend for Streamerz.
 
-- **Public site (zero backend needed):** Homepage, desktop downloads, install/overlay/automation guides, all 24 official desktop overlays, and full multi-template Overlay Studio `.streamerz` export work with `PILOT_ENABLED=false` and zero credentials.
+- **Public site (zero backend needed):** Homepage, desktop downloads, install/overlay/automation guides, all 32 official desktop overlays, and full multi-template Overlay Studio `.streamerz` export work with `PILOT_ENABLED=false` and zero credentials.
 - **Real local database (`npm run db:start`):** Boots the official Supabase CLI stack in Docker (PostgreSQL 17, GoTrue Auth, PostgREST, Kong, Supabase Studio on `:54323`, and Mailpit on `:54324`), runs timestamped SQL migrations in `supabase/migrations/` with real Row Level Security, and seeds test users in `supabase/seed.sql`.
 - **Production architecture:** Static Astro output in `dist/` + Cloudflare Worker (`service/worker.mjs`) + hosted Supabase Auth and PostgreSQL (`private` schema outside PostgREST + `security invoker` RPCs). See [AGENTS.md](AGENTS.md) for engineering rules and [PLAN.md](PLAN.md) for the launch roadmap.
 
