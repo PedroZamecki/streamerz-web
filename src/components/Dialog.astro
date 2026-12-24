@@ -12,7 +12,7 @@ interface Props {
 const { id, title, titleId = `${id}-title`, wide } = Astro.props;
 ---
 
-<dialog id={id} class:list={["liquid-modal", { "modal-wide": wide }]} closedby="any" aria-labelledby={titleId}>
+<dialog id={id} class:list={["modal", { "modal-wide": wide }]} closedby="any" aria-labelledby={titleId}>
   <div class="modal-head">
     <h2 id={titleId}>{title}</h2>
     <button type="button" class="icon-btn" command="close" commandfor={id} aria-label={translator(localeFor(Astro.url.pathname))("Close")}>

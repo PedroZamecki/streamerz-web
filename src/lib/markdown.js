@@ -34,16 +34,25 @@ export function docHref(href, fromPath, tag) {
   return `https://github.com/${DOCS_REPO}/${kind}/${tag}/${target.path}${target.hash}`;
 }
 
-/** Renders one repository Markdown file. Returns { html, title, description }. */
+/** At most 160 letters, ending with a whole sentence or at least a whole word. */
+export function shorten(text) {
+  if (text.length <= 160) return text;
+  const sentence = /^.{40,159}[.!?](?=\s)/.exec(text)?.[0];
+  return sentence ?? text.slice(0, 157).replace(/[\s,;:(]+\S*$/, "") + "...";
+}
+
+/** Renders one repository Markdown file. Returns { html, title, description, sections } (the second-level headings). */
 export function renderDoc(markdown, { path, tag }) {
   const ids = new Map();
   let title = "";
   let description = "";
+  const sections = [];
 
   const marked = new Marked({
     gfm: true,
     walkTokens(token) {
       if (!title && token.type === "heading" && token.depth === 1) title = token.text;
+      if (token.type === "heading" && token.depth === 2) sections.push(token.text);
       if (!description && token.type === "paragraph") {
         description = token.text.replace(/[`*_]|\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
       }
@@ -80,5 +89,5 @@ export function renderDoc(markdown, { path, tag }) {
   });
 
   const html = marked.parse(markdown);
-  return { html, title, description: description.length > 160 ? description.slice(0, 157).trimEnd() + "..." : description };
+  return { html, title, description: shorten(description), sections };
 }

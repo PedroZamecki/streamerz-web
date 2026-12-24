@@ -19,8 +19,8 @@
   }
 
   async function recommendDownload() {
-    const link = document.querySelector("[data-download]");
-    if (!link && !document.querySelector("[data-install-platform]")) return;
+    const links = document.querySelectorAll("[data-download]");
+    if (!links.length && !document.querySelector("[data-install-platform]")) return;
     const { userAgent, userAgentData } = navigator;
     if (/Android|iPhone|iPad|iPod|CrOS/i.test(userAgent) || userAgentData?.mobile) return;
     const platform = userAgentData?.platform || userAgent;
@@ -35,41 +35,13 @@
     if (!(hints?.architecture === "x86" && hints.bitness === "64") && !legacy64 && !wow64) return;
 
     const name = os === "windows" ? "Windows" : "Linux";
-    if (link) {
+    for (const link of links) {
       link.href = link.dataset[os];
       link.querySelector("span").textContent = (link.dataset.downloadPrefix || "Download for ") + name;
-      document.querySelector("[data-download-options]")?.removeAttribute("hidden");
     }
     document.querySelector(`[data-install-platform="${os}"]`)?.classList.add("btn-primary");
   }
   recommendDownload();
-
-  // Homepage desktop screenshot switcher + lightbox sync
-  const picker = document.getElementById("shot-picker");
-  const img = document.getElementById("shot-img");
-  const lightImg = document.getElementById("lightbox-img");
-  const lightTitle = document.getElementById("lightbox-title");
-
-  if (picker && img) {
-    for (const btn of picker.querySelectorAll("button[data-shot-id]")) {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.shotId;
-        const label = btn.textContent.trim();
-        const alt = btn.dataset.alt || `Streamerz ${label} view`;
-        const src = `/images/${id}.webp`;
-        img.src = src;
-        img.alt = alt;
-        if (lightImg) {
-          lightImg.src = src;
-          lightImg.alt = alt;
-        }
-        if (lightTitle) lightTitle.textContent = label;
-        for (const other of picker.querySelectorAll("button[data-shot-id]")) {
-          other.setAttribute("aria-pressed", String(other === btn));
-        }
-      });
-    }
-  }
 
   // Copy-to-clipboard buttons
   for (const btn of document.querySelectorAll("[data-copy]")) {

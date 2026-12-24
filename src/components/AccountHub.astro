@@ -10,9 +10,9 @@ const t = translator(locale);
 const { heading = "Account", localOnly = false } = Astro.props;
 ---
 
-<section class="section-tight" data-local-account={localOnly ? "" : undefined}>
+<PageHeader title={heading} />
+<section class="section" data-local-account={localOnly ? "" : undefined}>
   <div class="container account-shell stack-md">
-    <PageHeader title={heading} description={t("Manage your Streamerz account.")} />
 
     <div class="account-status stack-sm">
       <noscript><p>{t("Enable JavaScript to sign in.")}</p></noscript>
@@ -23,7 +23,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
       </nav>
     </div>
 
-    <section id="desktop-approval" class="liquid-card stack-md" hidden>
+    <section id="desktop-approval" class="card stack-md" hidden>
       <div class="device-mark"><Icon name="laptop" size={32} /></div>
       <h2>{t("Connect Streamerz")}</h2>
       <p id="desktop-approval-account"></p>
@@ -38,7 +38,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
       </div>
     </section>
 
-    <section id="signin" class="liquid-panel account-signin stack-md" aria-labelledby="signin-title" hidden>
+    <section id="signin" class="panel account-signin stack-md" aria-labelledby="signin-title" hidden>
       <div class="stack-sm">
         <div class="section-title-row"><Icon name="lock" size={18} /><h2 id="signin-title">{t("Sign in")}</h2></div>
         <p id="signin-description" class="muted">{t("Use a one-time code sent to your email.")}</p>
@@ -71,7 +71,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
     </section>
 
     <section id="account" class="stack-md" hidden>
-      <header class="liquid-panel account-identity">
+      <header class="panel account-identity">
         <div class="account-person">
           <div class="account-avatar" aria-hidden="true">
             <span id="avatar-initial"></span>
@@ -112,7 +112,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
       </div>
 
       <div class="account-settings" data-panel="profile" hidden>
-        <div class="liquid-card stack-md">
+        <div class="card stack-md">
           <div class="section-title-row"><Icon name="user" size={17} /><h2>{t("Profile")}</h2></div>
           <form id="profile-form" class="field-grid">
             <div class="field-row">
@@ -144,7 +144,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
       </div>
 
       <div class="account-settings" data-panel="backups">
-        <div class="liquid-card stack-md">
+        <div class="card stack-md">
           <div class="showcase-chrome">
             <div class="section-title-row"><Icon name="cloud-upload" size={17} /><h2>{t("Cloud backups")}</h2></div>
             <span class="badge tabular" id="backup-quota-label">0 / 5</span>
@@ -179,7 +179,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
 
       <!-- TAB 2: Connected Channels -->
       <div class="stack-md" data-panel="connections" hidden>
-        <div class="status-banner liquid-pill">
+        <div class="status-banner slip">
           <span class="section-title-row"><Icon name="shield-check" size={16} /><span id="connections-banner-text">{t("Managed channel OAuth is rolling out next. Desktop app logins work directly today.")}</span></span>
         </div>
         <div class="card-grid" id="connections-grid"></div>
@@ -187,7 +187,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
 
       <!-- TAB 3: Desktop Devices -->
       <div class="card-grid-2" data-panel="devices" hidden>
-        <div class="liquid-card stack-md">
+        <div class="card stack-md">
           <div class="section-title-row"><Icon name="laptop" size={17} /><h2>{t("Pair desktop")}</h2></div>
           <p id="desktop-pair-instructions" hidden>{t("Open Streamerz and select Sign in from Accounts.")}</p>
           <form id="device-form" class="field-grid">
@@ -210,7 +210,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
           </form>
         </div>
 
-        <div class="liquid-card stack-md">
+        <div class="card stack-md">
           <div class="section-title-row"><Icon name="monitor" size={17} /><h2>{t("Paired devices")}</h2></div>
           <div id="devices-list" class="item-list"></div>
         </div>
@@ -229,7 +229,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
 
       <!-- TAB 5: Creator Listings & Unlocks -->
       <div class="card-grid-2" data-panel="marketplace" hidden>
-        <div class="liquid-card stack-md">
+        <div class="card stack-md">
           <div class="showcase-chrome">
             <div class="section-title-row"><Icon name="store" size={17} /><h2>{t("Published")}</h2></div>
             <a class="btn btn-ghost" href="/studio/"><Icon name="upload" size={14} /><span>{t("Publish")}</span></a>
@@ -237,7 +237,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
           <div id="published-list" class="item-list"></div>
         </div>
 
-        <div class="liquid-card stack-md">
+        <div class="card stack-md">
           <div class="showcase-chrome">
             <div class="section-title-row"><Icon name="unlock" size={17} /><h2>{t("Unlocked")}</h2></div>
             <a class="btn btn-ghost" href="/marketplace/"><Icon name="search" size={14} /><span>{t("Browse")}</span></a>
@@ -285,9 +285,8 @@ const { heading = "Account", localOnly = false } = Astro.props;
   .account-signin, #desktop-approval, .account-status:has(#public-tools:not([hidden])) {
     background: var(--surface);
     border: 1px solid var(--rule);
-    border-radius: 1.375rem;
+    border-radius: var(--radius-md);
     padding: clamp(1.25rem, 4vw, 2rem);
-    box-shadow: 0 12px 40px #0000000a;
   }
   .account-signin form { text-align: start; }
   #public-tools, #desktop-approval .btn-row { justify-content: center; }

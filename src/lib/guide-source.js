@@ -116,3 +116,11 @@ export function guidePaths(source) {
   const reference = [...source.files.keys()].filter(isReferencePage).sort();
   return [...listed, ...reference];
 }
+
+/** How many triggers and actions the release documents: one second-level heading each. */
+export async function countAbilities() {
+  const { files } = await loadDocs();
+  let count = 0;
+  for (const [path, text] of files) if (isReferencePage(path)) count += text.match(/^## \S/gm)?.length ?? 0;
+  return count;
+}

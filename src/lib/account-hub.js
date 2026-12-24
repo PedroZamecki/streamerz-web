@@ -7,6 +7,9 @@ import { translator } from "./i18n.js";
 
 const t = translator(document.documentElement.lang);
 const el = (id) => document.getElementById(id);
+const download = (design) => downloadOverlayZip(design)
+  .catch(() => notice(t("Export failed. Check your connection and try again.")));
+
 const notice = (text) => {
   const target = el("notice");
   if (target) target.textContent = text;
@@ -403,7 +406,7 @@ async function start() {
         const current = byProvider.get(`${provider.id}:broadcaster`);
         const isConnected = current?.status === "connected";
         const card = document.createElement("article");
-        card.className = "liquid-card stack-sm";
+        card.className = "card stack-sm";
 
         const top = document.createElement("div");
         top.className = "card-top";
@@ -542,7 +545,7 @@ async function start() {
       }
       for (const item of designs) {
         const row = document.createElement("div");
-        row.className = "liquid-card stack-sm";
+        row.className = "card stack-sm";
 
         const head = document.createElement("div");
         head.className = "showcase-chrome";
@@ -558,7 +561,7 @@ async function start() {
         const actions = document.createElement("div");
         actions.className = "btn-row";
         const dlBtn = iconButton("download", t("Download {name}", { name: item.title }), t("Download .streamerz"));
-        dlBtn.onclick = () => downloadOverlayZip(item);
+        dlBtn.onclick = () => download(item);
         actions.appendChild(dlBtn);
 
         if (item.owned) {
@@ -699,7 +702,7 @@ async function start() {
           }
           const dl = iconButton("download", t("Download {name}", { name: item.title }), t("Download .streamerz"));
           dl.onclick = () =>
-            downloadOverlayZip({
+            download({
               id: item.id,
               template_kind: item.template_kind,
               title: item.title,

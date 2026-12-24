@@ -32,7 +32,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",
-    "@fontsource-variable/dm-sans": "5.3.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@playwright/test": "1.65.1",
     "astro": "7.4.13",
     "supabase": "^3.5.0",
