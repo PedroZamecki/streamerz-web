@@ -671,11 +671,18 @@ for (const width of [375, 1280]) {
     await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
     await page.getByRole("button", { name: "!cam" }).click();
 
-    // The points build a stream, then its own picture takes their place.
+    // Lines from every platform keep arriving in one list.
+    const last = () => page.locator("#feed li").last().textContent();
+    await page.locator("#feed").scrollIntoViewIfNeeded();
+    const line = await last();
+    await expect.poll(last).not.toBe(line);
+    await expect(page.locator("#feed li")).toHaveCount(5);
+
+    // The points build a stream, then a running one takes their place and gets an alert.
     const streams = page.locator("#streams");
     await streams.scrollIntoViewIfNeeded();
-    await expect(streams.locator("img.sharp")).toHaveCount(1, { timeout: 20_000 });
-    await expect.poll(() => streams.locator("img.sharp").evaluate((image) => image.naturalWidth)).toBe(1920);
+    await expect(streams.locator(".stream.sharp")).toHaveCount(1, { timeout: 20_000 });
+    await expect(streams.locator(".stream").frameLocator("iframe").locator("body")).toContainText("GrumpyWaffle");
 
     const deck = page.locator("#sets");
     await deck.scrollIntoViewIfNeeded();
@@ -692,6 +699,47 @@ for (const width of [375, 1280]) {
     await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="alerts"]').locator("body")).toContainText("250");
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`every moment on the home page runs all of its steps at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errors = troubles(page);
+    await page.goto("/");
+    const machine = page.locator("#machine");
+    await machine.scrollIntoViewIfNeeded();
+    const overlay = machine.locator(".stream > iframe").contentFrame().locator("body");
+    const props = machine.locator(".props");
+    const made = {
+      raid: () => expect(overlay).toContainText("GrumpyWaffle"),
+      gift: () => expect(props).toContainText("x50"),
+      song: () => expect(overlay).toContainText("Playing Midnight Toast"),
+      // The spam was on the stream, and the overlay took it away.
+      spam: () => expect(overlay).not.toContainText("CHEAP VIEWERS"),
+      poll: () => expect(props.locator(".option.won")).toContainText("51%"),
+      ai: () => expect(props.locator(".deaths b")).toHaveText("3"),
+      heart: () => expect(props.locator(".heart b")).toHaveText("141"),
+      brb: () => expect(props.locator("iframe").last().contentFrame().locator("body")).toContainText("Be right back"),
+    };
+    expect(await machine.locator("[data-moment]").evaluateAll((keys) => keys.map((key) => key.dataset.moment))).toEqual(Object.keys(made));
+    for (const [id, check] of Object.entries(made)) {
+      await machine.locator(`[data-moment="${id}"]`).click();
+      await expect(machine.locator(`[data-moment="${id}"]`)).toHaveAttribute("aria-pressed", "true");
+      await expect(machine.locator(".chain li:not(.when):not(.done)")).toHaveCount(0);
+      await check();
+      // The two pages of the break cover the whole stream, one over the other.
+      for (const box of await props.locator("iframe").evaluateAll((all) => all.map((one) => one.offsetTop + one.offsetLeft))) expect(box).toBe(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // The names that go by stay inside the page, and the number between them stays in its middle.
+    const middle = await page.locator(".find .numbers").evaluate((el) => { const box = el.getBoundingClientRect(); return box.left + box.width / 2 - document.documentElement.clientWidth / 2; });
+    expect(Math.abs(middle)).toBeLessThan(2);
+    expect(await page.locator(".wall-row a").count()).toBeGreaterThan(80);
     expect(errors).toEqual([]);
     await context.close();
   });

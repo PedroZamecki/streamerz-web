@@ -7,11 +7,12 @@ import DownloadLink from "./DownloadLink.astro";
 import Icon from "./Icon.astro";
 import { SETS, SET_CAMERAS } from "../lib/sets.js";
 import { downloads, repo } from "../lib/release.js";
-import { countAbilities } from "../lib/guide-source.js";
+import { countAbilities, someAbilities } from "../lib/guide-source.js";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
 const abilities = await countAbilities();
+const wall = await someAbilities(locale, 4, 26);
 const description = t("Free stream automation for Twitch, YouTube, Kick and TikTok: alerts, one chat, commands, overlays and OBS control, in one small app.");
 
 const schema = {
@@ -37,6 +38,33 @@ const platforms = ["twitch", "kick", "youtube", "tiktok"].map((name) => `/images
 const streams = ["rift", "overworld", "beach"].flatMap((name) => [`/images/${name}-16x9.webp`, `/images/${name}-9x16.webp`]);
 const scenes = [["starting", t("Starting"), "timer"], ["chatting", t("Live"), "radio"], ["brb", t("Break"), "coffee"], ["ending", t("The end"), "moon"]] as const;
 const alerts = [["follow", t("Follow"), "heart"], ["sub", t("Sub"), "star"], ["cheer", t("Bits"), "gem"], ["raid", t("Raid"), "users"]] as const;
+
+// What happens, and what Streamerz does about it. machine.js runs each step for real on the stream beside it.
+const moments = [
+  { id: "raid", icon: "users", name: t("Raid"), platform: "twitch", who: "GrumpyWaffle", text: t("is raiding with 250"),
+    steps: [["lightbulb", t("Turn the lights purple")], ["bell", t("Show the alert")], ["megaphone", t("Shout them out")], ["video", t("Save a clip")]],
+    words: { answer: t("Go follow GrumpyWaffle!"), clip: t("Clip saved") } },
+  { id: "gift", icon: "gift", name: t("Gift"), platform: "tiktok", who: "lampgoblin", text: t("sent 50 roses"),
+    steps: [["heart", t("Count the combo")], ["sparkles", t("Rain roses")], ["volume-2", t("Say thanks out loud")], ["target", t("Fill the goal")]],
+    words: { gift: t("sent roses"), voice: t("Fifty roses! Thank you, lampgoblin."), goal: t("Rose goal") } },
+  { id: "song", icon: "music", name: t("Song"), platform: "kick", who: "kiwi.exe", text: "!song midnight toast",
+    steps: [["terminal", t("Read the command")], ["music", t("Play it on Spotify")], ["message-square", t("Answer in chat")]],
+    words: { answer: t("Playing Midnight Toast for kiwi.exe") } },
+  { id: "spam", icon: "shield-check", name: t("Spam"), platform: "twitch", who: "fr33_v1ews", text: t("CHEAP VIEWERS >>>"),
+    steps: [["message-square", t("Read every message")], ["shield-check", t("Spot the link")], ["trash-2", t("Delete it")], ["clock", t("Time them out")]],
+    words: { out: t("out for 10 minutes") } },
+  { id: "poll", icon: "chart-column", name: t("Poll"), platform: "youtube", who: "nyxhollow", text: t("!poll What's next?"),
+    steps: [["chart-column", t("Ask every chat")], ["users", t("Count the votes together")], ["trophy", t("Pick the winner")]],
+    words: { ask: t("What's next?"), options: [t("One more game"), t("Horror night"), t("Cooking")] } },
+  { id: "ai", icon: "bot", name: t("Ask AI"), platform: "", who: "nyxhollow", text: t("needs a death counter"),
+    steps: [["sparkles", t("Ask in your own words")], ["terminal", t("It makes the command")], ["layers", t("It makes the overlay")], ["message-square", t("Chat uses it")]],
+    words: { ask: t("Count my deaths when chat says !died"), deaths: t("Deaths") } },
+  { id: "heart", icon: "activity", name: t("Heart"), platform: "", who: "141 bpm", text: t("from your watch"),
+    steps: [["activity", t("Show the heartbeat")], ["zoom-in", t("Close in on the camera")], ["message-square", t("Tell the chat")]],
+    words: { answer: t("141 bpm. Somebody hold their hand") } },
+  { id: "brb", icon: "keyboard", name: t("Hotkey"), platform: "", who: "F9", text: t("time for a break"),
+    steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]] },
+];
 ---
 
 <Page title="Streamerz" fullTitle={t("Streamerz: stream automation, chat and OBS overlays")} {description}>
@@ -61,6 +89,25 @@ const alerts = [["follow", t("Follow"), "heart"], ["sub", t("Sub"), "star"], ["c
   <section class="act">
     <div class="shape" data-field="logos" data-floor="true" data-pictures={platforms}>{platforms.split(" ").map((src) => <img {src} alt="" loading="lazy" />)}</div>
     <h2>{t("One chat.")}</h2>
+    <ol id="feed" aria-hidden="true"></ol>
+  </section>
+
+  <section class="solid" id="machine" aria-labelledby="machine-title" data-moments={JSON.stringify(moments)}>
+    <div class="container">
+      <h2 id="machine-title">{t("When this, do that.")}</h2>
+      <div class="machine">
+        <div class="machine-stage" aria-hidden="true"><img src="/images/rift-16x9.webp" alt="" width="1920" height="1080" loading="lazy" /></div>
+        <ol class="chain">
+          <li class="when on"><span class="tile"><Icon name="users" size={20} /></span><span class="said"><strong>{moments[0].who}</strong><span>{moments[0].text}</span></span></li>
+          {moments[0].steps.map(([icon, label]) => <li class="on"><span class="tile"><Icon name={icon as any} size={20} /></span><span>{label}</span></li>)}
+        </ol>
+      </div>
+      <div class="deck" role="group" aria-label={t("Something happens")}>
+        {moments.map(({ id, icon, name }, i) => (
+          <button type="button" class="key" data-moment={id} aria-pressed={i === 0 ? "true" : "false"}><Icon name={icon as any} size={22} /><span>{name}</span></button>
+        ))}
+      </div>
+    </div>
   </section>
 
   <section class="act">
@@ -107,10 +154,12 @@ const alerts = [["follow", t("Follow"), "heart"], ["sub", t("Sub"), "star"], ["c
   </section>
 
   <section class="act find">
+    <div class="wall-rows" aria-hidden="true">{wall.slice(0, 2).map((row) => <div class="wall-row"><div>{[0, 1].map(() => row.map(({ name, platform, href }) => <a {href} tabindex="-1">{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a>))}</div></div>)}</div>
     <h2><span class="numbers" data-field="text">{abilities.toLocaleString(locale)}</span> <span>{t("things it can do.")}</span></h2>
     <button type="button" class="finder" data-search-open>
       <Icon name="search" size={20} /><span>{t("Search")}</span><kbd>Ctrl K</kbd>
     </button>
+    <div class="wall-rows" aria-hidden="true">{wall.slice(2).map((row) => <div class="wall-row"><div>{[0, 1].map(() => row.map(({ name, platform, href }) => <a {href} tabindex="-1">{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a>))}</div></div>)}</div>
   </section>
 
   <section class="act last">
@@ -121,5 +170,6 @@ const alerts = [["follow", t("Follow"), "heart"], ["sub", t("Sub"), "star"], ["c
 
 <script>
   import "../lib/show.js";
+  import "../lib/machine.js";
   import "../lib/sets-live.js";
 </script>

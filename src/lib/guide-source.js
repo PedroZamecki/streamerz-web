@@ -5,6 +5,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DOCS_REPO, GUIDE_DOCS, guideRoute, isReferencePage, translationPath } from "./guides.js";
+import { headingId, renderDoc } from "./markdown.js";
 
 const CACHE = path.resolve("node_modules/.cache/streamerz-docs");
 
@@ -115,6 +116,25 @@ export function guidePaths(source) {
   const listed = GUIDE_DOCS.map((doc) => doc.path).filter((docPath) => source.files.has(docPath));
   const reference = [...source.files.keys()].filter(isReferencePage).sort();
   return [...listed, ...reference];
+}
+
+/** `rows` rows of trigger and action names to look at, mixed so neighbours come from different pages. */
+export async function someAbilities(locale, rows, each) {
+  const source = await loadDocs();
+  const pages = [...source.files.keys()].filter(isReferencePage).sort().map((path) => {
+    const platform = /\/(twitch|kick|youtube|tiktok|spotify|discord|obsstudio)/.exec(path.replace("obs-studio", "obsstudio").replace("integrations-discord", "discord"))?.[1];
+    return { platform, href: guideRoute(path), names: renderDoc(readDoc(source, path, locale).markdown, { path, tag: source.tag }).sections.filter((name) => name.length < 30 && /\S \S/.test(name) && !/^(Get|Basic)\b/.test(name)) };
+  }).filter(({ names }) => names.length);
+  const found = [], seen = new Set();
+  for (let turn = 0; found.length < rows * each && turn < 40; turn += 1) {
+    for (const { platform, href, names } of pages) {
+      const name = names[(turn * 3) % names.length];
+      if (seen.has(name)) continue;
+      seen.add(name);
+      found.push({ name, platform, href: `${href}#${headingId(name)}` });
+    }
+  }
+  return Array.from({ length: rows }, (_, row) => found.filter((_, i) => i % rows === row).slice(0, each));
 }
 
 /** How many triggers and actions the release documents: one second-level heading each. */

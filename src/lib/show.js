@@ -2,6 +2,8 @@
 // side, a song moves the bars, a wheel spins. Left alone, it plays one by itself now and then.
 import { startField } from "./field.js";
 import { closeCamera, openCamera } from "./camera.js";
+import { STREAMS, stream } from "./stage.js";
+import "./feed.js";
 
 const canvas = document.getElementById("field");
 const field = canvas && startField(canvas);
@@ -177,25 +179,52 @@ if (field && form) {
   }, 9500);
 }
 
-// Three streams, each wide and then tall. The points build one, it turns sharp for a while, and they take it apart.
+// The lights of the stream below are the lights of the page.
+addEventListener("lights", ({ detail }) => field?.color(detail));
+
+// Three streams, each wide and then tall. The points build one, it comes alive for a while, and they take it apart.
 const streams = document.getElementById("streams");
 if (field && streams) {
-  const pictures = [...streams.children];
+  const pictures = streams.children.length;
   let turns = 0;
-  const sharp = (picture) => { for (const one of pictures) one.classList.toggle("sharp", one === picture); };
+  const order = Object.keys(STREAMS).flatMap((kind) => [[kind, "wide"], [kind, "tall"]]);
+  let on = null, coming = 0;
+  function leave() {
+    clearTimeout(coming);
+    const old = on?.root;
+    on = null;
+    if (!old) return;
+    old.classList.remove("sharp");
+    setTimeout(() => old.remove(), 400);
+  }
+  // Ready behind the points first, so nothing pops in once it shows.
+  function prepare(side) {
+    if (on) return;
+    const [kind, shape] = order[side];
+    on = stream(kind, shape);
+    streams.append(on.root);
+  }
+  function show(side) {
+    prepare(side);
+    if (on.root.classList.contains("sharp")) return;
+    on.root.classList.add("sharp");
+    const now = on;
+    coming = setTimeout(() => { if (on === now) now.alert(STREAMS[order[side][0]].alert); }, 900);
+  }
   setInterval(() => {
     if (document.hidden) return;
     if (field.shape !== streams) {
       turns = 0;
-      return sharp(null);
+      return leave();
     }
     turns += 1;
     const side = Number(streams.dataset.side ?? 0);
-    if (turns === 3) sharp(pictures[side]);
-    if (turns < 9 || field.still) return;
+    if (turns === 1) prepare(side);
+    if (turns === 3) show(side);
+    if (turns < 13 || field.still) return;
     turns = 0;
-    sharp(null);
-    streams.dataset.side = String((side + 1) % pictures.length);
+    leave();
+    streams.dataset.side = String((side + 1) % pictures);
     field.refresh();
   }, 600);
 }
