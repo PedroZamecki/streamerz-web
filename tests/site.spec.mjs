@@ -41,6 +41,8 @@ for (const width of [375, 1280]) {
     page,
     request,
   }) => {
+    // It walks through every page, and a machine without a graphics card draws the wide ones slowly.
+    test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });
     const systemTheme = width === 375 ? "light" : "dark";
     await page.emulateMedia({ colorScheme: systemTheme });
