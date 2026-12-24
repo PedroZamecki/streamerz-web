@@ -20,11 +20,8 @@ export function languageDevPlugin() {
 
         const built = splitLocalePath(url.pathname);
         if (built.locale !== "en") {
-          res.writeHead(302, {
-            Location: built.path + url.search,
-            "Set-Cookie": `${LANGUAGE_COOKIE}=${built.locale}; Path=/; Max-Age=31536000; SameSite=Lax`,
-          });
-          return res.end();
+          res.setHeader("Set-Cookie", `${LANGUAGE_COOKIE}=${built.locale}; Path=/; Max-Age=31536000; SameSite=Lax`);
+          return next();
         }
         const locale = negotiateLocale(req.headers.cookie, req.headers["accept-language"]);
         if (locale !== "en" && translated(url.pathname)) req.url = LOCALE_PREFIX[locale] + url.pathname + url.search;

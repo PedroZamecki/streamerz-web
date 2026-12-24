@@ -415,16 +415,39 @@ test("pages are served in the visitor's language at the same URL", async () => {
   assert.equal(await res.text(), "/dev/");
   assert.equal(res.headers.get("Content-Language"), "en");
 
+  // The Portuguese address answers by itself, for search engines, and the visitor keeps the language.
   res = await page("/pt-br/guides/chat/?x=1");
-  assert.equal(res.status, 302);
-  assert.equal(res.headers.get("Location"), "/guides/chat/?x=1");
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "/pt-br/guides/chat/");
+  assert.equal(res.headers.get("Content-Language"), "pt-BR");
   assert.match(res.headers.get("Set-Cookie"), /^streamerz-language=pt-BR; Path=\/;.*Secure/);
+  res = await page("/pt-br/dev/?x=1");
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get("Location"), "https://streamerz.app/dev/?x=1");
 
   // API routes never reach the asset fetch.
   seen.length = 0;
   res = await worker.fetch(new Request("https://streamerz.app/api/nope"), { ...env });
   assert.equal(res.status, 404);
   assert.deepEqual(seen, []);
+});
+
+test("search engines see one copy of each page", async () => {
+  const env = { ASSETS: { fetch: async () => new Response("page", { headers: { "Content-Type": "text/html" } }) } };
+  const visit = (url, init) => worker.fetch(new Request(url, init), env);
+  let res = await visit("http://streamerz.app/guides/?a=1");
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("Location"), "https://streamerz.app/guides/?a=1");
+  assert.equal((await visit("http://streamerz.app/api/health", { method: "POST" })).status, 308);
+  res = await visit("https://streamerz.app/guides/");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("X-Robots-Tag"), null);
+  for (const path of ["/", "/pt-br/"]) {
+    res = await visit("https://streamerz.streamerz-web.workers.dev" + path);
+    assert.equal(res.headers.get("X-Robots-Tag"), "noindex");
+  }
+  // A local server has no certificate and is left alone.
+  assert.equal((await visit("http://127.0.0.1:8787/")).status, 200);
 });
 
 test("capabilities report a helper only when its switch and whole app are set", async () => {

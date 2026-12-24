@@ -50,9 +50,16 @@
       : `${name}=${choice}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
   }
 
+  // A /pt-br/ address always answers in Portuguese, so another language is at the plain one.
+  function reload() {
+    const plain = location.pathname.replace(/^\/pt-br(?=\/|$)/, "") || "/";
+    if (plain === location.pathname) location.reload();
+    else location.replace(plain + location.search + location.hash);
+  }
+
   // A page restored from the back/forward cache may be in a language chosen since.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted && localeFor(savedChoice()) !== root.lang) location.reload();
+    if (event.persisted && localeFor(savedChoice()) !== root.lang) reload();
   });
 
   const trigger = document.getElementById("language-trigger");
@@ -73,7 +80,7 @@
       store(choice);
       mark(savedChoice());
       menu.hidePopover();
-      if (localeFor(choice) !== root.lang) location.reload();
+      if (localeFor(choice) !== root.lang) reload();
     });
   }
   document.addEventListener("focusin", ({ target }) => {

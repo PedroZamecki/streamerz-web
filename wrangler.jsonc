@@ -5,6 +5,8 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "routes": [{ "pattern": "streamerz.app", "custom_domain": true }],
+  // Locally the Worker sees streamerz.app too. Over https, as people arrive, so it doesn't redirect to itself.
+  "dev": { "upstream_protocol": "https" },
   "keep_vars": true,
   "durable_objects": { "bindings": [{ "name": "KICK_FOLLOWS", "class_name": "KickFollows" }] },
   "migrations": [{ "tag": "kick-follows-v1", "new_sqlite_classes": ["KickFollows"] }],
@@ -45,6 +47,8 @@
       "!/images/*",
       "!/licenses/*",
       "!/packs/*",
+      "!/sets/*",
+      "!/studio-fonts/*",
       "!/ui.js",
       "!/theme.js",
       "!/language.js",
