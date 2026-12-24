@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
+import { FONT_FILES } from "../src/lib/templates.js";
 
 const KINDS = ["clock", "goal", "now-playing", "starting-soon", "alert-card", "multi-chat", "camera-frame"];
 const SIZES = {
@@ -70,7 +71,7 @@ async function openOverlay(context, files, size) {
       position: (song) => song.positionMs,
     };
   }, settings);
-  const types = { html: "text/html", css: "text/css", js: "text/javascript" };
+  const types = { html: "text/html", css: "text/css", js: "text/javascript", woff2: "font/woff2" };
   await page.route("http://overlay.test/**", (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     const file = files["files/" + name];
@@ -117,9 +118,7 @@ for (const width of [375, 1280]) {
         const files = await exportPackage(page);
         expect(Object.keys(files).sort()).toEqual([
           "actions.json",
-          "files/index.html",
-          "files/overlay.css",
-          "files/overlay.js",
+          ...["index.html", "overlay.css", "overlay.js", ...FONT_FILES].map((name) => "files/" + name).sort(),
           "template.json",
         ]);
         expect(JSON.parse(strFromU8(files["template.json"])).format).toBe(1);
@@ -145,15 +144,15 @@ for (const width of [375, 1280]) {
     const swatch = (role) => page.locator(`.swatch[data-role="${role}"] .swatch-hex`);
 
     // Curated palettes, one undo, and a single role typed as hex.
-    await expect(page.locator("#palette-name")).toHaveText("Liquid Glass");
-    await page.getByRole("button", { name: "Broadcast Clean" }).click();
-    await expect(swatch("primary")).toHaveText("#1748BE");
+    await expect(page.locator("#palette-name")).toHaveText("Show Poster");
+    await page.getByRole("button", { name: "Sea Postcard" }).click();
+    await expect(swatch("primary")).toHaveText("#F28B50");
     await expect(page.locator("#contrast-text")).toContainText("Contrast passes");
     await expect(page.locator("#contrast-text")).toHaveText(/\d+\.\d+:1/);
     await page.getByRole("button", { name: "Undo palette" }).click();
-    await expect(swatch("primary")).toHaveText("#A78BFA");
-    await page.getByRole("button", { name: "Edit Text #FAFAFA" }).click();
-    await page.getByLabel("Hex code").fill("#333333");
+    await expect(swatch("primary")).toHaveText("#F0503A");
+    await page.getByRole("button", { name: "Edit Text #1B1464" }).click();
+    await page.getByLabel("Hex code").fill("#EEEEEE");
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(page.locator("#palette-name")).toHaveText("Custom");
     await expect(page.locator("#contrast-text")).toContainText("Low contrast");
@@ -252,15 +251,15 @@ for (const width of [375, 1280]) {
     await page.keyboard.press("Escape");
 
     // Companions take this palette; replacing an existing draft's colors is asked first.
-    await page.getByRole("button", { name: "Emerald" }).click();
+    await page.getByRole("button", { name: "Herbarium" }).click();
     await page.getByText("Smart Suggestions").click();
     await expect(page.locator(".suggestion")).toHaveCount(2);
     await page.locator('[data-use="multi-chat"]').click();
     await expect(page.locator("#confirm-dialog")).toBeHidden();
     await expect(page.locator("#editor-heading")).toBeFocused();
     await expect(page.locator("#editor-heading")).toHaveText("Multi-Chat Box");
-    await expect(swatch("primary")).toHaveText("#34D399");
-    await page.getByRole("button", { name: "Rose Gold" }).click();
+    await expect(swatch("primary")).toHaveText("#C4553B");
+    await page.getByRole("button", { name: "Matinee" }).click();
     await page.locator('[data-use="camera-frame"]').click();
     await expect(page.locator("#confirm-text")).toHaveText("Replace its colors and orientation?");
     await page.locator('#confirm-dialog button[value="cancel"]').click();
@@ -268,15 +267,15 @@ for (const width of [375, 1280]) {
     await page.locator('[data-use="camera-frame"]').click();
     await page.locator("#confirm-ok").click();
     await expect(page.locator("#editor-heading")).toHaveText("Camera / Vertical Frame");
-    await expect(swatch("primary")).toHaveText("#F5AD9B");
+    await expect(swatch("primary")).toHaveText("#E5533D");
 
     // Drafts survive a reload, and a reset of edited fields asks first.
     await page.reload();
     await expect(page.locator("#editor-heading")).toHaveText("Camera / Vertical Frame");
-    await expect(swatch("primary")).toHaveText("#F5AD9B");
+    await expect(swatch("primary")).toHaveText("#E5533D");
     await page.getByRole("button", { name: "Reset template" }).click();
     await page.locator("#confirm-ok").click();
-    await expect(swatch("primary")).toHaveText("#A78BFA");
+    await expect(swatch("primary")).toHaveText("#F0503A");
     await page.getByLabel("Name", { exact: true }).fill("");
     await page.locator("#st-export").click();
     await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
@@ -310,7 +309,7 @@ test("every exported overlay runs on its own page", async ({ browser }) => {
 
   const clock = await open("clock");
   await expect(clock.locator(".ov-clock-time")).toHaveText(/\d{1,2}:\d{2}/);
-  await expect(clock.locator(".ov-clock-label")).toHaveText("LOCAL TIME");
+  await expect(clock.locator(".ov-clock-label")).toHaveText("Local time");
   expect(await transparent(clock)).toBe(true);
 
   const goal = await open("goal");

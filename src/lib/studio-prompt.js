@@ -9,13 +9,13 @@ const INSTRUCTION = {
 
 // What each design does, by the setting names that mean it. Nothing else leaves the draft.
 const BEHAVIOR = {
-  clock: ["label", "size", "hours12", "seconds", "preset"],
-  goal: ["label", "current", "target", "unit", "showPercent", "preset"],
-  "now-playing": ["sampleTrack", "sampleArtist", "showProgress"],
-  "starting-soon": ["headline", "subtext", "minutes"],
-  "alert-card": ["showSubs", "showFollows", "showTips", "duration", "showAmount"],
-  "multi-chat": ["lines", "showPlatform", "showTime"],
-  "camera-frame": ["frameRatio", "stroke", "radius", "label"],
+  clock: ["preset", "label", "size", "hours12", "seconds"],
+  goal: ["preset", "label", "current", "target", "unit", "showPercent"],
+  "now-playing": ["preset", "sampleTrack", "sampleArtist", "showProgress"],
+  "starting-soon": ["preset", "headline", "subtext", "minutes"],
+  "alert-card": ["preset", "showSubs", "showFollows", "showTips", "duration", "showAmount"],
+  "multi-chat": ["preset", "lines", "showPlatform", "showTime"],
+  "camera-frame": ["preset", "frameRatio", "stroke", "radius", "label"],
 };
 
 export function studioDescription(design) {

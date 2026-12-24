@@ -2,6 +2,7 @@
 import { zipSync, strToU8 } from "fflate";
 import { ICONS } from "./icons.js";
 import { OVERLAY_CSS, bootOverlay, renderOverlay } from "./overlay-runtime.js";
+import { STYLES, STYLE_FONTS, fontFaces } from "./overlay-styles.js";
 import { DEFAULT_PALETTE, PALETTE_KEYS, ROLES, normalizeHex } from "./palette.js";
 
 const STUDIO_DRAFT_KEY = "streamerz.studio.v3";
@@ -15,35 +16,40 @@ const int = (value, min, max, step = 1) => ({ type: "int", value, min, max, step
 const bool = (value) => ({ type: "bool", value });
 const choice = (value, options) => ({ type: "choice", value, options });
 
+const style = choice(STYLES[0], STYLES);
+// Styles from before these six, and the nearest one now.
+const OLD_STYLES = { glass: "poster", broadcast: "poster", neon: "arcade", minimal: "film" };
+
 const KIND_RULES = {
   clock: {
-    label: text("LOCAL TIME", 60),
+    preset: style,
+    label: text("Local time", 60),
     size: int(64, 28, 128, 2),
     seconds: bool(false),
     hours12: bool(false),
-    preset: choice("glass", ["glass", "neon", "broadcast", "minimal"]),
   },
   goal: {
+    preset: style,
     label: text("Monthly Sub Goal", 60),
     current: int(68, 0, 1_000_000),
     target: int(100, 1, 1_000_000),
     unit: text("subs", 24),
-    preset: choice("glass", ["glass", "broadcast", "minimal"]),
     showPercent: bool(true),
   },
   "now-playing": {
-    preset: choice("glass", ["glass"]),
+    preset: style,
     showProgress: bool(true),
     sampleTrack: text("Midnight Signal", 60),
     sampleArtist: text("Kairo Wave", 60),
   },
   "starting-soon": {
+    preset: style,
     headline: text("Stream starts shortly", 60),
     subtext: text("Checking audio & scenes", 100),
     minutes: int(5, 1, 120),
-    preset: choice("glass", ["glass"]),
   },
   "alert-card": {
+    preset: style,
     showSubs: bool(true),
     showFollows: bool(true),
     showTips: bool(true),
@@ -51,14 +57,16 @@ const KIND_RULES = {
     showAmount: bool(true),
   },
   "multi-chat": {
+    preset: style,
     lines: int(6, 2, 12),
     showPlatform: bool(true),
     showTime: bool(false),
   },
   "camera-frame": {
+    preset: style,
     frameRatio: choice("auto", ["auto", "16:9", "9:16"]),
     stroke: int(6, 2, 24),
-    radius: int(24, 0, 96),
+    radius: int(0, 0, 96),
     label: text("", 40),
   },
 };
@@ -77,9 +85,9 @@ export const KINDS = Object.keys(KIND_RULES);
 export const CLOUD_KINDS = ["clock", "goal", "now-playing", "starting-soon"];
 
 const TITLES = {
-  clock: "Liquid Glass Clock",
+  clock: "Stream Clock",
   goal: "Monthly Sub Goal",
-  "now-playing": "Now Playing Glass",
+  "now-playing": "Now Playing",
   "starting-soon": "Starting Soon",
   "alert-card": "Alert Card",
   "multi-chat": "Multi-Chat Box",
@@ -105,7 +113,8 @@ export function normalizeConfig(kind, raw = {}) {
   const source = raw && typeof raw === "object" ? raw : {};
   const out = {};
   for (const [key, rule] of Object.entries(KIND_RULES[kind])) {
-    const value = Object.hasOwn(source, key) ? source[key] : undefined;
+    let value = Object.hasOwn(source, key) ? source[key] : undefined;
+    if (rule === style && Object.hasOwn(OLD_STYLES, value)) value = OLD_STYLES[value];
     out[key] = rule.value;
     if (rule.type === "bool" && typeof value === "boolean") out[key] = value;
     else if (rule.type === "choice" && rule.options.includes(value)) out[key] = value;
@@ -241,14 +250,12 @@ function variablesFor(kind, cfg) {
   const rule = KIND_RULES[kind];
   const of = (name, label, type, extra = {}) => ({ name, label, kind: type, default: cfg[name], ...extra });
   const slider = (name, label) => of(name, label, "slider", { min: rule[name].min, max: rule[name].max, step: rule[name].step });
-  const style = () => of("preset", "Style", "choice", { options: rule.preset.options });
   const own = {
     clock: () => [
       { name: "format", label: "Format", kind: "choice", default: cfg.hours12 ? "12 hours" : "24 hours", options: ["24 hours", "12 hours"] },
       of("seconds", "Show seconds", "boolean"),
       of("label", "Label", "text"),
       slider("size", "Size"),
-      style(),
     ],
     goal: () => [
       of("label", "Goal label", "text"),
@@ -256,7 +263,6 @@ function variablesFor(kind, cfg) {
       of("target", "Target", "integer"),
       of("unit", "Unit", "text"),
       of("showPercent", "Show percent", "boolean"),
-      style(),
     ],
     "now-playing": () => [
       of("showProgress", "Show progress bar", "boolean"),
@@ -287,10 +293,12 @@ function variablesFor(kind, cfg) {
     ],
   }[kind]();
   const colors = ROLES.map((role) => of(PALETTE_KEYS[role], role[0].toUpperCase() + role.slice(1) + " color", "color"));
-  return [...own, ...colors];
+  return [of("preset", "Style", "choice", { options: STYLES }), ...own, ...colors];
 }
 
-const PACKAGE_FILES = ["index.html", "overlay.css", "overlay.js"];
+const PAGE_FILES = ["index.html", "overlay.css", "overlay.js"];
+/** The lettering of the styles, which a package carries so the page looks the same anywhere. */
+export const FONT_FILES = STYLE_FONTS.map(([, file]) => file + ".woff2");
 
 export function buildManifest(design) {
   const kind = design.template_kind;
@@ -311,7 +319,7 @@ export function buildManifest(design) {
     meta: {
       description: info.description + " exported from Streamerz Overlay Studio.",
       variables: variablesFor(kind, cfg),
-      files: PACKAGE_FILES.map((file) => ({ name: file })),
+      files: [...PAGE_FILES, ...FONT_FILES].map((file) => ({ name: file })),
       ...(info.permissions ? { permissions: [...info.permissions] } : {}),
       template: {
         id: "streamerz.web." + design.id,
@@ -351,7 +359,8 @@ function pageFiles(kind, cfg) {
 </body>
 </html>
 `,
-    "overlay.css": `:root{${colors}}
+    "overlay.css": `${fontFaces("")}
+:root{${colors}}
 html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
 #root{width:100vw;height:100vh}
 ${OVERLAY_CSS}`,
@@ -361,7 +370,8 @@ ${OVERLAY_CSS}`,
   };
 }
 
-export function packageOverlay(design) {
+/** `fonts` holds the bytes of each of FONT_FILES by name. */
+export function packageOverlay(design, fonts) {
   const manifest = buildManifest(design);
   const kind = design.template_kind;
   const actions = {
@@ -376,7 +386,8 @@ export function packageOverlay(design) {
     {
       "template.json": strToU8(JSON.stringify(manifest, null, 2)),
       "actions.json": strToU8(JSON.stringify(actions, null, 2)),
-      ...Object.fromEntries(PACKAGE_FILES.map((name) => ["files/" + name, strToU8(files[name])])),
+      ...Object.fromEntries(PAGE_FILES.map((name) => ["files/" + name, strToU8(files[name])])),
+      ...Object.fromEntries(FONT_FILES.map((name) => ["files/" + name, fonts[name]])),
     },
     { level: 0 },
   );

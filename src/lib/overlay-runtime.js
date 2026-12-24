@@ -3,9 +3,7 @@
 //
 // renderOverlay and bootOverlay are copied into the package with Function#toString: each one must be
 // self-contained (no imports, nothing from module scope).
-import { GLASS_OPACITY, GLOW_OPACITY } from "./palette.js";
-
-const percent = (value) => Math.round(value * 100) + "%";
+import { STYLE_CSS } from "./overlay-styles.js";
 
 export const OVERLAY_CSS = `.ov {
   box-sizing: border-box;
@@ -15,87 +13,71 @@ export const OVERLAY_CSS = `.ov {
   overflow: hidden;
   container-type: size;
   display: grid;
-  color: var(--ov-text, #fafafa);
-  font-family: system-ui, -apple-system, sans-serif;
-  line-height: 1.25;
+  padding: 14px;
+  color: var(--ov-text);
+  font-family: var(--body), sans-serif;
+  line-height: 1.2;
   text-align: start;
   letter-spacing: normal;
 }
 .ov *, .ov *::before, .ov *::after { box-sizing: border-box; margin: 0; }
 .ov [hidden] { display: none; }
 .ov svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-.ov-panel {
-  inline-size: 100%;
-  block-size: 100%;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow: hidden;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--ov-surface, #27272a) ${percent(GLASS_OPACITY)}, transparent);
-  border: 1px solid color-mix(in srgb, var(--ov-text, #fafafa) 20%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
-  backdrop-filter: blur(16px) saturate(160%);
-}
-.ov[data-style="neon"] .ov-panel { background: var(--ov-background, #101012); border: 2px solid var(--ov-primary, #a78bfa); box-shadow: inset 0 0 24px color-mix(in srgb, var(--ov-primary, #a78bfa) 30%, transparent); }
-.ov[data-style="broadcast"] .ov-panel { background: var(--ov-background, #101012); border: 0; border-inline-start: 6px solid var(--ov-primary, #a78bfa); border-radius: 10px; backdrop-filter: none; box-shadow: none; }
-.ov[data-style="minimal"] .ov-panel { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; text-shadow: 0 2px 10px rgb(0 0 0 / 0.8); }
+.ov-panel { position: relative; isolation: isolate; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0; overflow: hidden; padding: 12px 24px; background: var(--ov-surface); }
+.ov-panel::before, .ov-sheet::before { z-index: -1; }
+.ov :is(.ov-clock-time, .ov-goal-title, .ov-goal-count, .ov-song-title, .ov-headline, .ov-countdown, .ov-alert-name, .ov-alert-amount, .ov-line-author, .ov-nameplate) { font-family: var(--title), sans-serif; font-weight: 400; }
 
-.ov-clock .ov-panel { display: grid; align-content: center; justify-items: center; gap: 6px; padding: 14px 24px; }
-.ov-clock-label { max-inline-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ov-accent, #22d3ee); font-size: 16px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-.ov-clock-time { font-size: min(var(--ov-size, 64px), calc(400px / var(--ov-chars, 3.4))); font-weight: 780; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-clock .ov-panel { display: grid; align-content: center; justify-items: center; gap: 4px; }
+.ov-clock-label { max-inline-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ov-accent); font-size: calc(20px * var(--body-size, 1)); }
+.ov-clock-time { font-size: min(var(--ov-size, 64px), calc(370px / var(--ov-chars, 3.4) / var(--wide, 1))); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.ov-goal .ov-panel { display: grid; align-content: center; gap: 14px; padding: 18px 24px; }
-.ov-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; font-weight: 700; }
-.ov-goal-title { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 22px; }
-.ov-goal-count { white-space: nowrap; font-size: 18px; font-variant-numeric: tabular-nums; }
-.ov progress { appearance: none; inline-size: 100%; block-size: 18px; border: 0; border-radius: 999px; overflow: hidden; background: var(--ov-surface, #27272a); }
-.ov progress::-webkit-progress-bar { background: var(--ov-surface, #27272a); border-radius: 999px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ov-text, #fafafa) 45%, transparent); }
-.ov progress::-webkit-progress-value { background: linear-gradient(90deg, var(--ov-primary, #a78bfa), var(--ov-accent, #22d3ee)); border-radius: 999px; }
-.ov progress::-moz-progress-bar { background: linear-gradient(90deg, var(--ov-primary, #a78bfa), var(--ov-accent, #22d3ee)); border-radius: 999px; }
+.ov-goal .ov-panel { display: grid; align-content: center; gap: 12px; }
+.ov-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.ov-goal-title { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(24px * var(--title-size, 1)); }
+.ov-goal-count { white-space: nowrap; font-size: calc(20px * var(--title-size, 1)); font-variant-numeric: tabular-nums; }
+.ov progress { appearance: none; inline-size: 100%; block-size: 22px; border: 0; overflow: hidden; background: color-mix(in srgb, var(--ov-text) 18%, var(--ov-surface)); }
+.ov progress::-webkit-progress-bar { background: none; }
+.ov progress::-webkit-progress-value { background: var(--ov-primary); }
+.ov progress::-moz-progress-bar { background: var(--ov-primary); }
 
-.ov-now-playing .ov-panel { display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
-.ov-art { inline-size: 72px; block-size: 72px; border-radius: 12px; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; background: var(--ov-primary, #a78bfa); color: var(--ov-background, #101012); }
+.ov-now-playing .ov-panel { display: flex; align-items: center; gap: 16px; padding-block: 8px; }
+.ov-art { inline-size: 70px; block-size: 70px; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; background: var(--ov-text); color: var(--ov-surface); }
 .ov-art img { inline-size: 100%; block-size: 100%; object-fit: cover; }
-.ov-song { flex: 1; min-inline-size: 0; display: grid; gap: 4px; }
+.ov-song { flex: 1; min-inline-size: 0; display: grid; gap: 3px; }
 .ov-song-title, .ov-song-artist { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ov-song-title { font-size: 22px; font-weight: 700; }
-.ov-song-artist { font-size: 17px; }
-.ov .ov-song progress { block-size: 7px; margin-block-start: 6px; }
-.ov .ov-song progress::-webkit-progress-value { background: var(--ov-accent, #22d3ee); }
-.ov .ov-song progress::-moz-progress-bar { background: var(--ov-accent, #22d3ee); }
+.ov-song-title { font-size: calc(23px * var(--title-size, 1)); line-height: 1.15; }
+.ov-song-artist { font-size: calc(18px * var(--body-size, 1)); }
+.ov.ov-now-playing .ov-song progress { block-size: 8px; margin-block-start: 3px; border-width: 1px; }
 
-.ov-starting-soon { align-content: center; justify-items: center; text-align: center; padding: 8cqmin; gap: 2.5cqmin; background: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--ov-primary, #a78bfa) ${percent(GLOW_OPACITY)}, transparent), transparent 70%), var(--ov-background, #101012); }
-.ov-headline { max-inline-size: 100%; font-size: 7.5cqmin; font-weight: 800; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-.ov-subtext { max-inline-size: 100%; font-size: 3.2cqmin; overflow-wrap: anywhere; }
-.ov-countdown { font-size: 16cqmin; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; color: var(--ov-accent, #22d3ee); }
+.ov-starting-soon { align-content: center; justify-items: center; text-align: center; padding: 8cqmin; }
+.ov-sheet { position: relative; isolation: isolate; display: grid; gap: 2.5cqmin; justify-items: inherit; max-inline-size: 100%; }
+.ov:is([data-style="comic"], [data-style="scrapbook"], [data-style="deco"]) .ov-sheet { padding: 7cqmin 10cqmin 8cqmin; background: var(--ov-surface); }
+.ov-headline { max-inline-size: 100%; font-size: 11cqmin; line-height: 1; overflow-wrap: anywhere; }
+.ov-subtext { max-inline-size: 100%; font-size: calc(5cqmin * var(--body-size, 1)); overflow-wrap: anywhere; }
+.ov-countdown { font-size: 12cqmin; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ov-accent); }
 
-.ov-alert-card { align-content: center; }
-.ov-alert { inline-size: 100%; block-size: 100%; display: flex; align-items: center; gap: 22px; padding: 22px 28px; background: var(--ov-surface, #27272a); border: 1px solid color-mix(in srgb, var(--ov-text, #fafafa) 22%, transparent); border-radius: 22px; border-block-end: 5px solid var(--ov-primary, #a78bfa); box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); }
-.ov-alert > svg { color: var(--ov-primary, #a78bfa); }
-.ov-alert-words { flex: 1; min-inline-size: 0; display: grid; gap: 4px; }
-.ov-alert-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 38px; font-weight: 800; }
-.ov-alert-event { font-size: 24px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.ov-alert-amount { color: var(--ov-accent, #22d3ee); font-size: 36px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (prefers-reduced-motion: no-preference) {
-  .ov-alert[data-new] { animation: ov-in 0.35s ease-out both; }
-}
-@keyframes ov-in { from { opacity: 0; transform: translateY(24px); } }
+.ov-alert { display: flex; align-items: center; gap: 22px; }
+.ov-alert > svg { color: var(--ov-primary); }
+.ov-alert-words { flex: 1; min-inline-size: 0; display: grid; gap: 6px; }
+.ov-alert-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(40px * var(--title-size, 1)); line-height: 1.12; }
+.ov-alert-event { font-size: calc(26px * var(--body-size, 1)); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ov-alert-amount { color: var(--ov-accent); font-size: calc(38px * var(--title-size, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.ov-multi-chat { align-content: end; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
-.ov-line { padding: 10px 14px; border-radius: 14px; background: var(--ov-surface, #27272a); font-size: 20px; overflow-wrap: anywhere; }
-.ov-line-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 16px; }
-.ov-line-author { min-inline-size: 0; color: var(--ov-accent, #22d3ee); font-size: 19px; font-weight: 800; overflow-wrap: anywhere; }
+.ov-multi-chat { align-content: end; grid-template-columns: minmax(0, 1fr); }
+.ov-multi-chat .ov-panel { display: flex; flex-direction: column; justify-content: flex-end; block-size: auto; max-block-size: calc(100cqb - 28px); }
+.ov-line { flex: none; padding-block: 9px; font-size: calc(21px * var(--body-size, 1)); overflow-wrap: anywhere; }
+.ov-line-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 0.8em; }
+.ov-line-author { min-inline-size: 0; color: var(--ov-accent); font-size: calc(21px * var(--title-size, 1)); overflow-wrap: anywhere; }
 .ov-line-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 
-.ov-camera-frame { overflow: hidden; }
-.ov-frame { position: absolute; inset: 0; border: var(--ov-stroke, 6px) solid var(--ov-primary, #a78bfa); border-radius: var(--ov-radius, 24px); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.65), inset 0 0 0 2px rgb(255 255 255 / 0.55); }
-.ov-corner { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 18cqmin; block-size: 18cqmin; border: var(--ov-stroke, 6px) solid var(--ov-accent, #22d3ee); border-block-end: 0; border-inline-start: 0; border-start-end-radius: var(--ov-radius, 24px); }
-.ov-nameplate { position: absolute; inset-inline-start: calc(var(--ov-stroke, 6px) + 14px); inset-block-end: calc(var(--ov-stroke, 6px) + 14px); max-inline-size: calc(100% - 2 * var(--ov-stroke, 6px) - 28px); padding: 8px 16px; border-radius: 10px; background: var(--ov-surface, #27272a); font-size: 22px; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ov-frame { position: absolute; inset: 14px; border: var(--ov-stroke, 6px) solid var(--ov-primary); border-radius: var(--ov-radius, 0); }
+.ov .ov-nameplate { position: absolute; inset-inline-start: 34px; inset-block-end: 4px; inline-size: fit-content; block-size: auto; max-inline-size: calc(100% - 68px); padding: 6px 18px; font-size: calc(24px * var(--title-size, 1)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ov[data-style="scrapbook"] .ov-nameplate { overflow: visible; }
 
 @media (forced-colors: active) {
   .ov progress { border: 1px solid CanvasText; }
 }
-`;
+${STYLE_CSS}`;
 
 /**
  * Draws one design into `root` and returns the CSS variables that depend on its settings.
@@ -141,7 +123,7 @@ export function renderOverlay(root, kind, settings, data, icons) {
   const number = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
   const vars = {};
   root.className = "ov ov-" + kind;
-  root.dataset.style = settings.preset || "glass";
+  root.dataset.style = settings.preset || "poster";
 
   if (kind === "clock") {
     const hours12 = settings.hours12 ?? settings.format === "12 hours";
@@ -183,17 +165,19 @@ export function renderOverlay(root, kind, settings, data, icons) {
     const remaining = Math.max(0, number(data.remaining, number(settings.minutes, 5) * 60));
     const clock =
       String(Math.floor(remaining / 60)).padStart(2, "0") + ":" + String(Math.floor(remaining % 60)).padStart(2, "0");
-    root.replaceChildren(
+    const sheet = el("div", "ov-sheet");
+    sheet.append(
       el("div", "ov-headline", settings.headline || ""),
       el("div", "ov-subtext", settings.subtext || ""),
       el("div", "ov-countdown", clock),
     );
+    root.replaceChildren(sheet);
   } else if (kind === "alert-card") {
     const alert = data.alert;
     if (!alert) {
       root.replaceChildren();
     } else {
-      const card = el("div", "ov-alert");
+      const card = el("div", "ov-panel ov-alert");
       if (alert.fresh) card.dataset.new = "";
       const words = el("div", "ov-alert-words");
       words.append(el("div", "ov-alert-name", alert.name), el("div", "ov-alert-event", alert.event));
@@ -203,23 +187,23 @@ export function renderOverlay(root, kind, settings, data, icons) {
     }
   } else if (kind === "multi-chat") {
     const most = Math.max(2, Math.min(12, number(settings.lines, 6)));
-    root.replaceChildren(
-      ...(data.lines || []).slice(-most).map((line) => {
-        const head = el("div", "ov-line-head");
-        if (settings.showPlatform !== false && line.platform) head.append(el("span", "ov-line-platform", line.platform));
-        head.append(el("span", "ov-line-author", line.user));
-        if (settings.showTime === true && line.time) head.append(el("span", "ov-line-time", line.time));
-        const row = el("div", "ov-line");
-        row.append(head, el("div", "ov-line-body", line.text));
-        return row;
-      }),
-    );
+    const lines = (data.lines || []).slice(-most).map((line) => {
+      const head = el("div", "ov-line-head");
+      if (settings.showPlatform !== false && line.platform) head.append(el("span", "ov-line-platform", line.platform));
+      head.append(el("span", "ov-line-author", line.user));
+      if (settings.showTime === true && line.time) head.append(el("span", "ov-line-time", line.time));
+      const row = el("div", "ov-line");
+      row.append(head, el("div", "ov-line-body", line.text));
+      return row;
+    });
+    if (lines.length) root.replaceChildren(panel(...lines));
+    else root.replaceChildren();
   } else if (kind === "camera-frame") {
     vars["--ov-stroke"] = number(settings.stroke, 6) + "px";
-    vars["--ov-radius"] = number(settings.radius, 24) + "px";
-    const nameplate = el("div", "ov-nameplate", settings.label || "");
+    vars["--ov-radius"] = number(settings.radius, 0) + "px";
+    const nameplate = el("div", "ov-panel ov-nameplate", settings.label || "");
     nameplate.hidden = !settings.label;
-    root.replaceChildren(el("div", "ov-frame"), el("div", "ov-corner"), nameplate);
+    root.replaceChildren(el("div", "ov-frame"), nameplate);
   }
   return vars;
 }

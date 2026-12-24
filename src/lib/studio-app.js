@@ -112,7 +112,8 @@ function newOverlay(kind) {
 const memory = {};
 const draftFor = (kind) => memory[kind] ?? readStudioDraft(kind);
 
-const requested = new URLSearchParams(location.search).get("template");
+// In the hash, so a search engine doesn't take each design for another page. Older links have it in the query.
+const requested = new URLSearchParams(location.hash.slice(1) || location.search).get("template");
 const initialKind = requested && Object.hasOwn(TEMPLATE_DEFAULTS, requested) ? requested : undefined;
 let draft = readStudioDraft(initialKind) ?? newOverlay(initialKind);
 memory[draft.template_kind] = draft;
@@ -318,10 +319,10 @@ function populate() {
     block.hidden = !active;
     block.disabled = !active;
   }
-  el("neon-style").hidden = kind !== "clock";
   for (const control of fieldsFor(kind).flatMap((block) => all("[data-key]", block))) {
     const value = config[control.dataset.key];
     if (control.type === "checkbox") control.checked = value;
+    else if (control.type === "radio") control.checked = control.value === value;
     else control.value = String(value);
   }
   el("st-title").value = draft.title;
@@ -362,6 +363,7 @@ function syncFromForm(event) {
   const raw = { ...draft.config };
   for (const control of fieldsFor(kind).flatMap((block) => all("[data-key]", block))) {
     const key = control.dataset.key;
+    if (control.type === "radio" && !control.checked) continue;
     raw[key] = control.type === "checkbox" ? control.checked : control.value;
   }
   const next = normalizeConfig(kind, raw);
@@ -695,16 +697,20 @@ function validForm() {
   return form.reportValidity();
 }
 
+async function exportPackage(design) {
+  try {
+    await downloadOverlayZip(design);
+    status.textContent = t("Download started.");
+  } catch {
+    status.textContent = t("Export failed. Check your connection and try again.");
+  }
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!validForm()) return;
   syncFromForm();
-  try {
-    downloadOverlayZip(draft);
-    status.textContent = t("Download started.");
-  } catch {
-    status.textContent = t("Export failed.");
-  }
+  exportPackage(draft);
 });
 
 const promptDialog = el("prompt-dialog");
@@ -836,7 +842,7 @@ async function loadCloudLibrary() {
         }
       };
       const download = iconButton("download", t("Download {name}", { name: item.title }), t("Download"));
-      download.onclick = () => downloadOverlayZip(item);
+      download.onclick = () => exportPackage(item);
       list.append(listRow(item.title, `${item.template_kind} | ${item.owned ? "Owned" : "Shared"}`, load, download));
     }
   } catch {}

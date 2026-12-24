@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
 import { KINDS } from "../lib/templates.js";
 import { PRESETS, ROLES } from "../lib/palette.js";
+import { STYLES } from "../lib/overlay-styles.js";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
@@ -24,6 +25,8 @@ const kindTabs = {
 
 const roleNames = { primary: "Primary", accent: "Accent", background: "Background", surface: "Surface", text: "Text" } as const;
 
+const styleNames = { poster: "Poster", comic: "Comic", arcade: "Arcade", scrapbook: "Scrapbook", film: "Film", deco: "Deco" } as const;
+
 const samples = [
   ["sub", "gift", "Test Sub"],
   ["follow", "user-plus", "Test Follow"],
@@ -35,17 +38,15 @@ const samples = [
 ---
 
 <Page
-  title={t("Overlay Studio")}
-  description={t("Design and test seven overlays for OBS, then export them as .streamerz packages.")}
+  title={t("Overlay maker for OBS")}
+  description={t("Make a clock, goal bar, alert, chat box or starting screen for OBS in your browser. Six styles, your own colors, free.")}
 >
   <Fragment slot="head">
     <link rel="stylesheet" href="/studio-overlay.css" />
     <link rel="stylesheet" href="/studio-live.css" id="studio-live" />
   </Fragment>
 
-  <section class="section-tight">
-    <div class="container stack-md">
-      <PageHeader title={t("Overlay Studio")} description={t("Design and test an overlay for OBS.")}>
+  <PageHeader title={t("Overlay Studio")}>
         <div class="btn-row">
           <button
             type="button"
@@ -58,7 +59,10 @@ const samples = [
             <Icon name="code-2" size={17} /> {t("View JSON")}
           </button>
         </div>
-      </PageHeader>
+  </PageHeader>
+
+  <section class="section">
+    <div class="container stack-md">
 
       <div role="group" aria-label={t("Overlay templates")} id="template-tabs">
         {KINDS.map((kind) => (
@@ -69,7 +73,7 @@ const samples = [
       </div>
 
       <div class="studio-grid studio-palette">
-        <div class="liquid-panel stack-md studio-preview">
+        <div class="panel stack-md studio-preview">
           <div class="showcase-chrome">
             <span class="section-title-row">
               <Icon name="tv" size={16} />
@@ -77,15 +81,15 @@ const samples = [
               <a class="jump-link" href="#editor-heading">{t("Edit")}</a>
             </span>
             <div class="showcase-tabs" id="backdrop-picker" role="group" aria-label={t("Scene backdrop")}>
-              <button type="button" class="tab-chip" data-bg="checker" aria-pressed="true">{t("Alpha")}</button>
-              <button type="button" class="tab-chip" data-bg="game-dark" aria-pressed="false">{t("Dark")}</button>
-              <button type="button" class="tab-chip" data-bg="game-bright" aria-pressed="false">{t("Bright")}</button>
-              <button type="button" class="tab-chip" data-bg="violet" aria-pressed="false">{t("Violet")}</button>
+              <button type="button" class="tab-chip" data-bg="checker" aria-pressed="false">{t("Transparent")}</button>
+              <button type="button" class="tab-chip" data-bg="game-dark" aria-pressed="true">{t("Dark game")}</button>
+              <button type="button" class="tab-chip" data-bg="game-bright" aria-pressed="false">{t("Bright game")}</button>
+              <button type="button" class="tab-chip" data-bg="camera" aria-pressed="false">{t("Camera")}</button>
             </div>
           </div>
 
           <div class="stage-shell">
-            <div class="obs-stage" id="obs-stage" data-backdrop="checker" data-orientation="landscape">
+            <div class="obs-stage" id="obs-stage" data-backdrop="game-dark" data-orientation="landscape">
               <div class="stage-canvas studio-stage">
                 <div class="stage-source studio-source" id="stage-source"><div id="stage-render"></div></div>
                 <div class="stage-companion studio-companion" id="stage-companion" hidden><div id="companion-render"></div></div>
@@ -95,8 +99,8 @@ const samples = [
           </div>
 
           <div class="stage-meta">
-            <span class="liquid-pill tabular" id="stage-size"></span>
-            <span class="liquid-pill tabular" id="source-size"></span>
+            <span class="slip tabular" id="stage-size"></span>
+            <span class="slip tabular" id="source-size"></span>
             <button type="button" class="icon-btn" id="st-maximize" aria-label={t("Maximize preview")} title={t("Maximize preview")}>
               <Icon name="maximize-2" size={16} />
             </button>
@@ -131,9 +135,21 @@ const samples = [
           </p>
         </div>
 
-        <form id="studio-form" class="liquid-card stack-md">
+        <form id="studio-form" class="card stack-md">
           <h2 id="editor-heading" class="panel-title" tabindex="-1">{t("Clock")}</h2>
           <InputField id="st-title" label={t("Name")} type="text" maxlength="60" required pattern=".*\S.*" />
+
+          <fieldset data-for={KINDS.join(" ")}>
+            <legend class="panel-title">{t("Style")}</legend>
+            <div class="style-list">
+              {STYLES.map((style) => (
+                <label data-style-name={style}>
+                  <input type="radio" name="preset" value={style} data-key="preset" class="visually-hidden" />
+                  <span>{t(styleNames[style as keyof typeof styleNames])}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <section class="palette stack-sm" aria-labelledby="palette-title">
             <h3 id="palette-title" class="section-title-row">
@@ -189,8 +205,10 @@ const samples = [
             <div class="preset-list" role="group" aria-label={t("Curated palettes")}>
               {PRESETS.map((preset) => (
                 <button type="button" class="preset" data-palette={preset.id} aria-pressed="false">
-                  <span class="preset-strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-                  <span class="preset-name">{preset.name}</span>
+                  <svg class="preset-strip" viewBox="0 0 5 1" preserveAspectRatio="none" aria-hidden="true">
+                    {ROLES.map((role, i) => <rect x={i} width="1.02" height="1" fill={preset.colors[role as keyof typeof preset.colors]} />)}
+                  </svg>
+                  <span class="preset-name">{t(preset.name)}</span>
                   <Icon name="check" size={14} />
                 </button>
               ))}
@@ -199,18 +217,6 @@ const samples = [
               <Icon name="undo-2" size={16} /><span>{t("Undo palette")}</span>
             </button>
           </section>
-
-          <fieldset class="field-grid" data-for="clock goal">
-            <div class="field">
-              <label for="st-preset">{t("Style")}</label>
-              <select id="st-preset" data-key="preset">
-                <option value="glass">{t("Liquid glass")}</option>
-                <option id="neon-style" value="neon">{t("Neon rim")}</option>
-                <option value="broadcast">{t("Broadcast")}</option>
-                <option value="minimal">{t("Minimal")}</option>
-              </select>
-            </div>
-          </fieldset>
 
           <fieldset class="field-grid" data-for="clock">
             <InputField id="st-label" data-key="label" label={t("Clock label")} type="text" maxlength="60" />
@@ -318,7 +324,7 @@ const samples = [
         </form>
 
         <div class="stack-md studio-library">
-          <div class="liquid-card stack-md" id="cloud-library-card" hidden>
+          <div class="card stack-md" id="cloud-library-card" hidden>
             <div class="showcase-chrome">
               <span class="section-title-row"><Icon name="cloud" size={16} /><strong>{t("Cloud library")}</strong></span>
               <span class="badge badge-ok" id="cloud-user-badge">{t("Signed in")}</span>
@@ -326,7 +332,7 @@ const samples = [
             <div id="cloud-designs-list" class="item-list"></div>
           </div>
 
-          <div class="status-banner liquid-pill" id="studio-signin-callout" hidden>
+          <div class="status-banner slip" id="studio-signin-callout" hidden>
             <span class="section-title-row"><Icon name="share-2" size={16} /><span>{t("Sign in to save, share privately, or publish.")}</span></span>
             <a class="btn btn-primary" href="/account/">{t("Account")}</a>
           </div>
@@ -335,7 +341,7 @@ const samples = [
     </div>
   </section>
 
-  <div id="role-editor" popover class="liquid-popover role-editor">
+  <div id="role-editor" popover class="menu role-editor">
     <form id="role-form" class="stack-sm">
       <strong id="role-title"></strong>
       <div class="field-row">
@@ -368,7 +374,7 @@ const samples = [
 
   <Dialog id="zoom-dialog" title={t("Preview")} wide>
     <div class="modal-body">
-      <div class="obs-stage zoom-stage" id="zoom-stage" data-backdrop="checker">
+      <div class="obs-stage zoom-stage" id="zoom-stage" data-backdrop="game-dark">
         <div class="zoom-box studio-zoom"><div class="zoom-source"><div id="zoom-render"></div></div></div>
         <span class="sample-tag badge" id="zoom-tag" hidden>{t("Sample")}</span>
       </div>

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { unzipSync, strFromU8 } from "fflate";
 import {
+  FONT_FILES,
   KINDS,
   TEMPLATE_DEFAULTS,
   buildManifest,
@@ -22,6 +24,7 @@ import {
   fixContrast,
   parseHex,
 } from "../src/lib/palette.js";
+import { STYLES } from "../src/lib/overlay-styles.js";
 import { buildPrompt } from "../src/lib/studio-prompt.js";
 
 const EXPECTED = {
@@ -34,8 +37,9 @@ const EXPECTED = {
   "camera-frame": { icon: "lucide:frame", size: [640, 360] },
 };
 
+const fonts = Object.fromEntries(FONT_FILES.map((name) => [name, new Uint8Array(readFileSync("public/studio-fonts/" + name))]));
 const archive = (draft) => {
-  const entries = unzipSync(packageOverlay(draft));
+  const entries = unzipSync(packageOverlay(draft, fonts));
   const read = (name) => strFromU8(entries[name]);
   return { entries, read, manifest: JSON.parse(read("template.json")) };
 };
@@ -47,15 +51,13 @@ test("all seven designs export valid Streamerz format-1 .streamerz archives", ()
     const { entries, read, manifest } = archive(draft);
     assert.deepEqual(Object.keys(entries).sort(), [
       "actions.json",
-      "files/index.html",
-      "files/overlay.css",
-      "files/overlay.js",
+      ...["index.html", "overlay.css", "overlay.js", ...FONT_FILES].map((name) => "files/" + name).sort(),
       "template.json",
     ]);
 
     assert.equal(manifest.format, 1);
     assert.equal(manifest.name, draft.title);
-    assert.deepEqual(manifest.meta.files.map((file) => file.name), ["index.html", "overlay.css", "overlay.js"]);
+    assert.deepEqual(manifest.meta.files.map((file) => file.name), ["index.html", "overlay.css", "overlay.js", ...FONT_FILES]);
     assert.deepEqual(manifest.meta.permissions, EXPECTED[kind].permissions, kind);
     const { template, variables } = manifest.meta;
     assert.equal(template.id, "streamerz.web." + draft.id);
@@ -80,7 +82,7 @@ test("all seven designs export valid Streamerz format-1 .streamerz archives", ()
     assert.match(script, /streamerz\.onSettings/);
     // The copied functions must stand on their own.
     assert.doesNotThrow(() => new Function(script));
-    assert.match(read("files/overlay.css"), /--ov-primary:#A78BFA;/);
+    assert.match(read("files/overlay.css"), /--ov-primary:#F0503A;/);
   }
 });
 
@@ -108,8 +110,8 @@ test("page size follows orientation and frame shape", () => {
 test("settings are validated and unknown kinds are refused", () => {
   const clock = normalizeConfig("clock", { size: 999, preset: "evil", color: "red", seconds: "yes" });
   assert.equal(clock.size, 128);
-  assert.equal(clock.preset, "glass");
-  assert.equal(clock.paletteText, "#FAFAFA");
+  assert.equal(clock.preset, "poster");
+  assert.equal(clock.paletteText, "#1B1464");
   assert.equal(clock.seconds, false);
   assert.equal(normalizeConfig("goal", { current: -4, target: 0 }).target, 1);
   assert.equal(normalizeConfig("multi-chat", { lines: 40 }).lines, 12);
@@ -119,15 +121,21 @@ test("settings are validated and unknown kinds are refused", () => {
   for (const call of [
     () => normalizeConfig("weather"),
     () => createDraft("weather"),
-    () => packageOverlay({ ...createDraft("clock"), template_kind: "weather" }),
+    () => packageOverlay({ ...createDraft("clock"), template_kind: "weather" }, fonts),
   ]) {
     assert.throws(call, /Unknown overlay kind: weather/);
   }
 });
 
+test("styles from before the six become the nearest one", () => {
+  for (const [old, now] of [["glass", "poster"], ["broadcast", "poster"], ["neon", "arcade"], ["minimal", "film"]]) {
+    assert.equal(normalizeConfig("clock", { preset: old }).preset, now);
+  }
+});
+
 test("colors from before the five roles become roles, and their names stay derived", () => {
   const clock = normalizeConfig("clock", { color: "#111111", accent: "#222222" });
-  assert.deepEqual([clock.paletteText, clock.paletteAccent, clock.palettePrimary], ["#111111", "#222222", "#A78BFA"]);
+  assert.deepEqual([clock.paletteText, clock.paletteAccent, clock.palettePrimary], ["#111111", "#222222", "#F0503A"]);
   const goal = normalizeConfig("goal", { accent: "#333333", secondary: "#444444" });
   assert.deepEqual([goal.palettePrimary, goal.paletteAccent], ["#333333", "#444444"]);
   const song = normalizeConfig("now-playing", { accent: "#555555" });
@@ -186,23 +194,24 @@ test("curated palettes have the numbers the design promises, and pass on every d
       ),
     );
   const expected = {
-    "cyber-neon": [15.27, 6.96],
-    "cozy-night": [12.71, 6.3],
-    "liquid-glass": [14.27, 5.47],
-    "broadcast-clean": [14.88, 6.53],
-    "rose-gold": [13.08, 7.51],
-    emerald: [12.76, 6.95],
+    "show-poster": [14.31, 6.51, 3.22],
+    matinee: [13.3, 8.85, 3.99],
+    herbarium: [11.33, 5.35, 3.79],
+    "arcade-night": [13.13, 8.93, 4.82],
+    "sea-postcard": [7.92, 6.42, 3.69],
+    "two-ink-zine": [16.87, 6.33, 3.54],
   };
   for (const { id, colors } of PRESETS) {
     assert.deepEqual(
-      [worst(colors, ["text"]), worst(colors, ["primary", "accent"])].map((v) => Number(v.toFixed(2))),
+      ["text", "accent", "primary"].map((role) => worst(colors, [role])).map((v) => Number(v.toFixed(2))),
       expected[id],
       id,
     );
     for (const kind of KINDS) {
-      const config = TEMPLATE_DEFAULTS[kind].config;
-      const report = contrastReport(colors, kind, config);
-      assert.equal(report.state, kind === "camera-frame" ? "scene" : "pass", `${id} ${kind}`);
+      for (const style of STYLES) {
+        const report = contrastReport(colors, kind, { ...TEMPLATE_DEFAULTS[kind].config, preset: style });
+        assert.equal(report.state, kind === "camera-frame" ? "scene" : "pass", `${id} ${kind} ${style}`);
+      }
     }
   }
 });
@@ -216,9 +225,6 @@ test("contrast says when the scene decides, and the fix passes", () => {
     assert.equal(report.state, "low", kind);
     assert.equal(contrastReport(fixContrast(unreadable, kind, config), kind, config).state, "pass", kind);
   }
-  const bare = { preset: "minimal" };
-  assert.equal(contrastReport(PRESETS[0].colors, "clock", bare).state, "scene");
-  assert.equal(contrastReport(PRESETS[0].colors, "goal", bare).state, "scene");
   assert.equal(contrastReport(PRESETS[0].colors, "camera-frame", { label: "Cam" }).state, "pass");
 });
 
@@ -269,8 +275,8 @@ test("the MCP prompt describes only the design, in both languages", () => {
     name: 'New "supporters"\nline',
     stage: { width: 1920, height: 1080 },
     source: { width: 640, height: 180, anchor: "center" },
-    palette: { primary: "#A78BFA", accent: "#22D3EE", background: "#101012", surface: "#27272A", text: "#FAFAFA" },
-    behavior: { showSubs: true, showFollows: true, showTips: true, duration: 5, showAmount: true },
+    palette: { primary: "#F0503A", accent: "#93278F", background: "#FFF3D6", surface: "#FFFDF6", text: "#1B1464" },
+    behavior: { preset: "poster", showSubs: true, showFollows: true, showTips: true, duration: 5, showAmount: true },
     permissions: ["alerts.read"],
   });
   for (const kind of KINDS) {

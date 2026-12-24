@@ -1,5 +1,6 @@
 // Five-role palettes for the Overlay Studio: presets, WCAG 2.2 contrast and local image extraction.
 // Pure functions: no DOM, so they run the same in the browser and in Node tests.
+import { SHEET_STYLES } from "./overlay-styles.js";
 
 export const ROLES = ["primary", "accent", "background", "surface", "text"];
 
@@ -19,15 +20,15 @@ const preset = (id, name, primary, accent, background, surface, text) => ({
 });
 
 export const PRESETS = [
-  preset("cyber-neon", "Cyber Neon", "#22D3EE", "#D98CFF", "#090E1D", "#16213B", "#F8FAFC"),
-  preset("cozy-night", "Cozy Night", "#FFB570", "#E69ABD", "#201926", "#352A3A", "#FFF6EA"),
-  preset("liquid-glass", "Liquid Glass", "#A78BFA", "#22D3EE", "#101012", "#27272A", "#FAFAFA"),
-  preset("broadcast-clean", "Broadcast Clean", "#1748BE", "#006653", "#F5F8FF", "#FFFFFF", "#142338"),
-  preset("rose-gold", "Rose Gold", "#F5AD9B", "#EAC68A", "#23151A", "#3C262E", "#FFF6F3"),
-  preset("emerald", "Emerald", "#34D399", "#A3E635", "#061E1B", "#10352F", "#F0FDF4"),
+  preset("show-poster", "Show Poster", "#F0503A", "#93278F", "#FFF3D6", "#FFFDF6", "#1B1464"),
+  preset("matinee", "Matinee", "#E5533D", "#F2C14E", "#2A0E12", "#4A151B", "#FFF1D6"),
+  preset("herbarium", "Herbarium", "#C4553B", "#2F6B4F", "#F3ECDD", "#FBF7EC", "#26331F"),
+  preset("arcade-night", "Arcade Night", "#FF5D5D", "#7FE08A", "#14162B", "#23264A", "#F7F4E3"),
+  preset("sea-postcard", "Sea Postcard", "#F28B50", "#F6D77A", "#0E3B43", "#14505A", "#F5F0DF"),
+  preset("two-ink-zine", "Two-Ink Zine", "#F03E6A", "#1D4ED8", "#FFF7F2", "#FFFFFF", "#17171C"),
 ];
 
-export const DEFAULT_PALETTE = PRESETS[2].colors;
+export const DEFAULT_PALETTE = PRESETS[0].colors;
 
 export function normalizeHex(value) {
   return typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : null;
@@ -54,10 +55,6 @@ export function luminance(rgb) {
 export function contrast(a, b) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
-}
-
-export function composite(top, alpha, under) {
-  return top.map((c, i) => c * alpha + under[i] * (1 - alpha));
 }
 
 export function rgbToHsl([r, g, b]) {
@@ -98,39 +95,11 @@ function liftToward(rgb, text, bases, needed) {
   return text;
 }
 
-// What each design really draws its words on. "glass" is translucent, so it is measured over both
-// white and black video; "scene" has nothing behind the words, so no ratio can be promised.
+// The color each design writes on. A frame with no name on it has no words, so there is nothing to measure.
 export function backingFor(kind, config = {}) {
-  if (kind === "clock") {
-    if (config.preset === "minimal") return { type: "scene" };
-    if (config.preset === "neon" || config.preset === "broadcast") return { type: "solid", role: "background" };
-    return { type: "glass", role: "surface" };
-  }
-  if (kind === "goal") {
-    if (config.preset === "minimal") return { type: "scene" };
-    if (config.preset === "broadcast") return { type: "solid", role: "background" };
-    return { type: "glass", role: "surface" };
-  }
-  if (kind === "now-playing") return { type: "glass", role: "surface" };
-  if (kind === "starting-soon") return { type: "solid", role: "background", glow: true };
   if (kind === "camera-frame" && !config.label) return { type: "scene" };
+  if (kind === "starting-soon" && !SHEET_STYLES.includes(config.preset)) return { type: "solid", role: "background" };
   return { type: "solid", role: "surface" };
-}
-
-export const GLASS_OPACITY = 0.92;
-export const GLOW_OPACITY = 0.22;
-
-function basesFor(colors, backing) {
-  const base = parseHex(colors[backing.role]);
-  if (backing.type === "glass") {
-    return [
-      { role: backing.role, over: "white", rgb: composite(base, GLASS_OPACITY, [255, 255, 255]) },
-      { role: backing.role, over: "black", rgb: composite(base, GLASS_OPACITY, [0, 0, 0]) },
-    ];
-  }
-  const bases = [{ role: backing.role, rgb: base }];
-  if (backing.glow) bases.push({ role: "primary", over: "glow", rgb: composite(parseHex(colors.primary), GLOW_OPACITY, base) });
-  return bases;
 }
 
 // Words need 4.5:1, decoration 3:1. The accent writes labels and amounts, so it counts as words.
@@ -142,12 +111,7 @@ export function contrastReport(colors, kind, config) {
   if (backing.type === "scene") return { state: "scene", worst: null, failures: [] };
   const pairs = [];
   for (const [role, needed] of Object.entries(NEEDED)) {
-    for (const base of basesFor(colors, backing)) {
-      // The starting screen's glow is drawn from the primary color: it is not measured against itself.
-      if (base.over === "glow" && role === "primary") continue;
-      const ratio = contrast(parseHex(colors[role]), base.rgb);
-      pairs.push({ role, base: base.role, over: base.over, ratio, needed });
-    }
+    pairs.push({ role, base: backing.role, ratio: contrast(parseHex(colors[role]), parseHex(colors[backing.role])), needed });
   }
   const margin = (pair) => pair.ratio / pair.needed;
   pairs.sort((a, b) => margin(a) - margin(b));
@@ -160,7 +124,7 @@ export function fixContrast(colors, kind, config) {
   const backing = backingFor(kind, config);
   if (backing.type === "scene") return { ...colors };
   const out = { ...colors };
-  const rgbs = () => basesFor(out, backing).map((base) => base.rgb);
+  const rgbs = () => [parseHex(out[backing.role])];
   if (minRatio(parseHex(out.text), rgbs()) < 4.5) {
     const [white, black] = [[255, 255, 255], [0, 0, 0]];
     out.text = toHex(minRatio(white, rgbs()) >= minRatio(black, rgbs()) ? white : black);
@@ -170,10 +134,8 @@ export function fixContrast(colors, kind, config) {
     const [h, s, l] = rgbToHsl(parseHex(out[backing.role]));
     out[backing.role] = toHex(hslToRgb([h, s, Math.max(0, Math.min(100, l + (darken ? -1 : 1)))]));
   }
-  // The glow mixes the primary color into the backing, so settle it first and measure after.
   for (const role of ["primary", "accent"]) {
-    const bases = basesFor(out, backing).filter((base) => !(base.over === "glow" && role === "primary"));
-    out[role] = toHex(liftToward(parseHex(out[role]), parseHex(out.text), bases.map((b) => b.rgb), NEEDED[role]));
+    out[role] = toHex(liftToward(parseHex(out[role]), parseHex(out.text), rgbs(), NEEDED[role]));
   }
   return out;
 }
