@@ -533,7 +533,8 @@ export function startField(canvas) {
     gl.uniform1f(show.at("uDot"), ratio * 1.25 * Math.min(1.8, Math.sqrt(SIDE / rows)) * (active?.dataset.field === "picture" || seenSize[0] ? 1.55 : 1) * Math.max(1, tall / 1000));
     gl.uniform1f(show.at("uBlur"), ratio * 9);
     gl.uniform1f(show.at("uWall"), day ? 0.8 : 0.85);
-    gl.uniform1f(show.at("uCover"), day || active?.dataset.field === "picture" || seenSize[0] ? 1 : 0.55);
+    // Logos and pictures keep their own colours; only words glow where points pile up.
+    gl.uniform1f(show.at("uCover"), day || ["picture", "logos"].includes(active?.dataset.field) || seenSize[0] ? 1 : 0.55);
     gl.uniform3fv(show.at("uHot"), hot);
     gl.uniform1f(show.at("uTime"), clock);
     gl.uniform1f(show.at("uThick"), thickness);
