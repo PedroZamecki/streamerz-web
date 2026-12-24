@@ -38,6 +38,13 @@
 
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
+
+  /* iPhones and Macs from before May 2024 don't know light-dark(): without this the page has no colours at all. */
+  @supports not (color: light-dark(#000, #fff)) {
+    :root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f4f4f5; --ink: #09090b; --muted: #5f5f68; --rule: #e4e4e7; --accent: #1d4ed8; --accent-ink: #ffffff; --solid: #18181b; --solid-ink: #fafafa; --ring: #2563eb; --warn: #92400e; --danger: #b91c1c; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #09090b; --surface: #18181b; --surface-2: #27272a; --ink: #fafafa; --muted: #a1a1aa; --rule: #2e2e33; --accent: #93c5fd; --accent-ink: #09090b; --solid: #fafafa; --solid-ink: #18181b; --ring: #3b82f6; --warn: #e0a830; --danger: #f08878; } }
+    :root[data-theme="dark"] { --bg: #09090b; --surface: #18181b; --surface-2: #27272a; --ink: #fafafa; --muted: #a1a1aa; --rule: #2e2e33; --accent: #93c5fd; --accent-ink: #09090b; --solid: #fafafa; --solid-ink: #18181b; --ring: #3b82f6; --warn: #e0a830; --danger: #f08878; }
+  }
 }
 
 @layer base {
