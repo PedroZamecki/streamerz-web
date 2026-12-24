@@ -1,26 +1,31 @@
-// The particle field behind the page. Every point lives on the GPU: two float textures hold where it is and how
-// fast it goes, a fragment shader moves them all, and the page only says where each one should end up.
+// The particle field behind the page. Every point lives on the GPU: two textures hold where it is and how fast it
+// goes, a fragment shader moves them all, and the page only says where each one should end up (field-worker.js).
+// The numbers are kept as the bits of floats in whole-number textures, which every WebGL2 device can draw into;
+// float textures need an extension that iPhones don't always have.
 // An element with [data-field] is a shape: its own text, a picture or logos. The one nearest the middle of the
 // window holds the particles, and they fly from one to the next as the page scrolls.
 // Nothing runs while no shape is on screen, and with reduced motion each shape is drawn once.
 
-const SIDE = 512;
-const WALL_EVERY = 4;
+import { BARS, SIDE } from "./field-size.js";
+
 const FAR = 2.7;
-const BARS = 40;
 
 const QUAD = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`;
 
 const MOVE = `#version 300 es
 precision highp float;
-uniform sampler2D uPos, uVel, uGoal, uCamera;
+precision highp int;
+precision highp sampler2D;
+precision highp usampler2D;
+uniform usampler2D uPos, uVel;
+uniform sampler2D uGoal, uCamera;
 uniform float uTime, uStep, uSince, uTurn, uEmit, uFloor;
 uniform vec2 uOrigin, uSeen;
 uniform vec4 uPointer, uSource, uShock[4];
 uniform float uBars[${BARS}];
-layout(location = 0) out vec4 oPos;
-layout(location = 1) out vec4 oVel;
+layout(location = 0) out uvec4 oPos;
+layout(location = 1) out uvec4 oVel;
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 flow(vec3 p, float t) {
@@ -31,7 +36,7 @@ vec3 flow(vec3 p, float t) {
 
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  vec4 pos = texelFetch(uPos, at, 0), vel = texelFetch(uVel, at, 0), goal = texelFetch(uGoal, at, 0);
+  vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0)), vel = uintBitsToFloat(texelFetch(uVel, at, 0)), goal = texelFetch(uGoal, at, 0);
   float seed = hash(gl_FragCoord.xy), other = hash(gl_FragCoord.yx + 7.);
   vec3 aim = goal.xyz;
   bool wall = goal.w < .5;
@@ -61,7 +66,9 @@ void main() {
     float age = uTime - uShock[i].z;
     if (uShock[i].w == 0. || age < 0. || age > 2.5) continue;
     vec2 d = pos.xy - uShock[i].xy;
-    float ring = exp(-pow(length(d) - age * 2.1, 2.) * 55.) * exp(-age * 1.3) * uShock[i].w;
+    // Multiplied, never pow(): of a number below zero it is "not a number" on Apple's chips, and the point is gone.
+    float off = length(d) - age * 2.1;
+    float ring = exp(-off * off * 55.) * exp(-age * 1.3) * uShock[i].w;
     force.xy += normalize(d + 1e-4) * ring * 22.;
     force.z += ring * (wall ? 46. : 60. * (seed - .35));
     heat = min(1., heat + abs(ring) * (wall ? .3 : .12));
@@ -76,13 +83,17 @@ void main() {
     vel.xyz = vec3(-sign(uSource.x) * (3. + 5. * seed), 0., 0.);
     heat = 1.;
   }
-  oPos = vec4(pos.xyz, heat);
-  oVel = vel;
+  oPos = floatBitsToUint(vec4(pos.xyz, heat));
+  oVel = floatBitsToUint(vel);
 }`;
 
 const SHOW = `#version 300 es
 precision highp float;
-uniform sampler2D uPos, uTint, uGoal, uCamera;
+precision highp int;
+precision highp sampler2D;
+precision highp usampler2D;
+uniform usampler2D uPos;
+uniform sampler2D uTint, uGoal, uCamera;
 uniform vec2 uView, uTilt, uSeen;
 uniform float uDot, uBlur, uWall, uTime, uThick;
 uniform vec4 uPointer;
@@ -91,7 +102,7 @@ out vec4 vTint;
 out float vSize;
 void main() {
   ivec2 at = ivec2(gl_VertexID % ${SIDE}, gl_VertexID / ${SIDE});
-  vec4 pos = texelFetch(uPos, at, 0), tint = texelFetch(uTint, at, 0);
+  vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0)), tint = texelFetch(uTint, at, 0);
   vec4 goal = texelFetch(uGoal, at, 0);
   bool wall = goal.w < .5;
   if (!wall && uSeen.x > 0.) tint.rgb = texture(uCamera, vec2(.5 - goal.x / uSeen.x, .5 - goal.y / uSeen.y)).rgb;
@@ -109,11 +120,12 @@ void main() {
   float lit = 1.;
   if (!wall && uThick > 0.) {
     float front = clamp(goal.z / uThick + 1., 0., 1.);
-    float glint = exp(-pow(sin(p.x * .9 + p.y * .7 - uTime * .55), 2.) * 9.);
+    float across = sin(p.x * .9 + p.y * .7 - uTime * .55);
+    float glint = exp(-across * across * 9.);
     vec2 away = pos.xy - uPointer.xy;
     lit = mix(.12, .8, front * front) + .34 * glint * front + .5 * exp(-dot(away, away) * 6.) * uPointer.w;
   }
-  float light = lit * tint.a * min(1., pow(size / soft, 1.5)) * min(1., size) * (wall ? uWall * smoothstep(-3.6, -1., p.z) : 1.);
+  float light = lit * tint.a * min(1., size / soft * sqrt(size / soft)) * min(1., size) * (wall ? uWall * smoothstep(-3.6, -1., p.z) : 1.);
   vTint = vec4(mix(tint.rgb, uHot, min(1., pos.w * 1.2)), min(1., light * (1. + pos.w * 1.5)));
 }`;
 
@@ -124,7 +136,7 @@ in vec4 vTint;
 in float vSize;
 out vec4 color;
 void main() {
-  float round = vSize < 2.5 ? 1. : smoothstep(.5, .5 - 1. / vSize, length(gl_PointCoord - .5));
+  float round = vSize < 2.5 ? 1. : 1. - smoothstep(.5 - 1. / vSize, .5, length(gl_PointCoord - .5));
   float a = vTint.a * round;
   color = vec4(vTint.rgb * a, a * uCover);
 }`;
@@ -149,37 +161,23 @@ function program(gl, vertex, fragment) {
 /** Starts the field on a canvas. Returns null when this browser can't run it. */
 export function startField(canvas) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
-  if (!gl?.getExtension("EXT_color_buffer_float")) return null;
+  if (!gl || typeof Worker !== "function") return null;
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const light = matchMedia("(prefers-color-scheme: light)");
   const root = document.documentElement;
   const shapes = [...document.querySelectorAll("[data-field]")];
-  const total = SIDE * SIDE;
-  // A fixed shuffle: any first part of the particles draws the whole shape, so a slow computer just gets fewer.
-  const order = new Uint32Array(total);
-  for (let i = 0; i < total; i += 1) order[i] = i;
-  let dice = 9;
-  const random = () => {
-    dice = (dice + 0x6d2b79f5) | 0;
-    let mix = Math.imul(dice ^ (dice >>> 15), 1 | dice);
-    mix = (mix + Math.imul(mix ^ (mix >>> 7), 61 | mix)) ^ mix;
-    return ((mix ^ (mix >>> 14)) >>> 0) / 4294967296;
-  };
-  for (let i = total - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  const goals = new Float32Array(total * 4);
-  const tints = new Uint8Array(total * 4);
+  const worker = new Worker(new URL("./field-worker.js", import.meta.url), { type: "module" });
   const pad = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const pictures = new Map();
 
   let move, show, spare, state, goalTexture, tintTexture;
-  let rows = innerWidth < 700 ? SIDE / 4 : SIDE;
-  let wide = 1, tall = 1, ratio = 1;
+  const most = innerWidth < 700 ? SIDE / 4 : SIDE;
+  const total = most * SIDE;
+  let rows = most;
+  let across = 1, wide = 1, tall = 1, ratio = 1;
   let settled = null, rest = 0;
-  let active = null, special = null, since = 0, clock = 0, last = 0, frame = 0, flip = 0, slow = 0, seen = 0;
+  let active = null, special = null, since = 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
   let thickness = 0;
   let turn = 0, turning = null, emit = 0, source = [2, 0, 0, 1], hot = [1, 1, 1], tilt = [0, 0];
   let shocks = [], levels = null, camera = null, cameraTexture = null, seenSize = [0, 0];
@@ -194,7 +192,7 @@ export function startField(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, made);
     for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
       [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
-    gl.texImage2D(gl.TEXTURE_2D, 0, format, SIDE, SIDE, 0, gl.RGBA, kind, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, format, SIDE, most, 0, format === gl.RGBA32UI ? gl.RGBA_INTEGER : gl.RGBA, kind, data);
     return made;
   }
 
@@ -202,17 +200,21 @@ export function startField(canvas) {
     move = program(gl, QUAD, MOVE);
     show = program(gl, SHOW, PAINT);
     const start = new Float32Array(total * 4);
-    for (let i = 0; i < total; i += 1) {
-      const angle = random() * 6.283, far = 0.3 + random() * 2.4;
-      start.set([Math.cos(angle) * far * 1.6, Math.sin(angle) * far, (random() - 0.6) * 2.2, 0], i * 4);
+    for (let at = 0; at < start.length; at += 4) {
+      const angle = Math.random() * 6.283, far = 0.3 + Math.random() * 2.4;
+      start[at] = Math.cos(angle) * far * 1.6;
+      start[at + 1] = Math.sin(angle) * far;
+      start[at + 2] = (Math.random() - 0.6) * 2.2;
     }
+    const bits = new Uint32Array(start.buffer), nothing = new Uint32Array(total * 4);
     state = [0, 1].map(() => {
-      const pos = texture(gl.RGBA32F, gl.FLOAT, start), vel = texture(gl.RGBA32F, gl.FLOAT, null);
+      const pos = texture(gl.RGBA32UI, gl.UNSIGNED_INT, bits), vel = texture(gl.RGBA32UI, gl.UNSIGNED_INT, nothing);
       const buffer = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pos, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, vel, 0);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("framebuffer");
       return { pos, vel, buffer };
     });
     goalTexture = texture(gl.RGBA32F, gl.FLOAT, null);
@@ -283,72 +285,51 @@ export function startField(canvas) {
     pad.drawImage(image, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   }
 
-  /** Turns the pad into goals. `ink` paints every point the same; without it they keep the picture's colours. */
-  function plot(box, scale, { ink, deep = 0, thick = 0.16, loose = 0.9 }) {
-    const { width, height } = pad.canvas;
-    const pixels = pad.getImageData(0, 0, width, height).data;
-    const full = new Uint32Array(width * height);
-    let count = 0;
-    for (let i = 3, n = 0; i < pixels.length; i += 4, n += 1) if (pixels[i] > 110) full[count++] = n;
-    const u = unit() / scale;
-    thickness = deep ? 0 : thick;
-    const content = total - total / WALL_EVERY;
-    const day = isLight();
-    const wallInk = day ? [161, 161, 170] : [113, 113, 122];
+  // Asks for the places of a shape. Every question is answered, in order, but only the newest one is drawn.
+  let spareArrays = {}, next = null;
+  const waiting = [];
+  function ask(kind, what, then, pixels) {
     const flat = active?.dataset.floor !== "true";
-    const across = Math.round(Math.sqrt((total / WALL_EVERY) * wide)), down = Math.floor(total / WALL_EVERY / across);
-    let n = 0, w = 0;
-    for (let i = 0; i < total; i += 1) {
-      const at = i * 4;
-      if (i % WALL_EVERY === 0) {
-        // The wall: a grid of dim lights across the whole window, bent like a big screen. Or the floor below a shape.
-        const cell = Math.floor(order[i] / WALL_EVERY);
-        const gx = (cell % across) / across - 0.5, gy = Math.floor(cell / across) / down - 0.5;
-        if (flat) goals.set([gx * wide * 2.9, gy * 2.7, -0.55 + gx * gx * 1.5, 0], at);
-        else goals.set([gx * wide * 4.4, -0.98, gy * 5 - 0.9, 0], at);
-        tints.set([...wallInk, 255], at);
-        w += 1;
-        continue;
-      }
-      n += 1;
-      const pick = order[i] / total;
-      if (!count || random() < 0.035) {
-        // Dust: a few points stay loose, in front and behind, so the space has depth.
-        goals.set([(random() - 0.5) * wide * 2.6, (random() - 0.5) * 2.4, (random() - 0.55) * 2.6, 1], at);
-        tints.set([...(ink ?? [161, 161, 170]), 120], at);
-        continue;
-      }
-      const pixel = full[Math.floor(pick * count)];
-      const px = pixel % width, py = Math.floor(pixel / width), c = pixel * 4;
-      const rgb = ink ?? [pixels[c], pixels[c + 1], pixels[c + 2]];
-      const shine = deep ? (rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11) / 255 - 0.35 : 0;
-      goals.set([
-        (px + 0.5 + (random() - 0.5) * loose - width / 2) * u, (height / 2 - py - 0.5 + (random() - 0.5) * loose) * u,
-        (n % 5 < 3 ? -random() * 0.06 : -random()) * thick + shine * deep, 1,
-      ], at);
-      tints.set([...rgb, 255], at);
-    }
-    return content;
+    next = { job, ...then };
+    worker.postMessage({ job, kind, rows: most, wide, day: isLight(), floor: !flat, ...what, pixels, ...spareArrays },
+      [pixels, spareArrays.goals?.buffer, spareArrays.tints?.buffer].filter(Boolean));
+    spareArrays = {};
+    return new Promise((done) => { waiting.push(done); });
   }
 
+  /** The pixels of the pad, as places. */
+  function plot(scale, { thick = 0.16, deep = 0, ...options }, restart, size = [0, 0]) {
+    const { width, height } = pad.canvas;
+    const pixels = pad.getImageData(0, 0, width, height).data.buffer;
+    return ask("plot", { width, height, unit: unit() / scale, thick, deep, ...options }, { restart, size, thick: deep ? 0 : thick }, pixels);
+  }
+
+  worker.addEventListener("message", ({ data }) => {
+    spareArrays = { goals: data.goals, tints: data.tints };
+    waiting.shift()();
+    if (over || data.job !== next?.job || gl.isContextLost()) return;
+    seenSize = next.size;
+    thickness = next.thick;
+    gl.bindTexture(gl.TEXTURE_2D, goalTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, data.rows, gl.RGBA, gl.FLOAT, data.goals);
+    gl.bindTexture(gl.TEXTURE_2D, tintTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, data.rows, gl.RGBA, gl.UNSIGNED_BYTE, data.tints);
+    if (next.restart) since = 0;
+    formed = true;
+    root.dataset.live = "";
+    settled = null;
+    run();
+  });
+  worker.addEventListener("error", giveUp);
+
   function clearPad(box) {
-    const scale = Math.min(2, 1500 / Math.max(box.width, box.height));
+    const scale = Math.min(2, 1200 / Math.max(box.width, box.height));
     pad.canvas.width = Math.max(1, Math.round(box.width * scale));
     pad.canvas.height = Math.max(1, Math.round(box.height * scale));
     return scale;
   }
 
-  function upload(restart = true) {
-    gl.bindTexture(gl.TEXTURE_2D, goalTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RGBA, gl.FLOAT, goals);
-    gl.bindTexture(gl.TEXTURE_2D, tintTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RGBA, gl.UNSIGNED_BYTE, tints);
-    if (restart) since = 0;
-    settled = null;
-    run();
-  }
-
-  let job = 0;
+  let job = 0, formed = false;
   async function form(restart = true) {
     if (!active) return;
     const mine = job += 1;
@@ -356,7 +337,7 @@ export function startField(canvas) {
     let box = element.getBoundingClientRect();
     if (!box.width || !box.height) return;
     // What visits the shape's place may use the whole room around it.
-    if (special) box = { width: Math.min(innerWidth * 0.84, tall * 1.9), height: tall * 0.62 };
+    if (special) box = { width: Math.min(across * 0.84, tall * 1.9), height: tall * 0.62 };
     const ink = isLight() ? [9, 9, 11] : [250, 250, 250];
     let options = { ink };
     if (special?.kind === "camera" && camera) {
@@ -365,19 +346,11 @@ export function startField(canvas) {
       const h = Math.min(pad.canvas.height, pad.canvas.width / shape), w = h * shape;
       pad.fillStyle = "#fff";
       pad.fillRect((pad.canvas.width - w) / 2, (pad.canvas.height - h) / 2, w, h);
-      seenSize = [w * unit() / scale, h * unit() / scale];
-      plot(box, scale, { ink, deep: 0.0001, thick: 0.004 });
-      return upload(restart);
+      return plot(scale, { ink, deep: 0.0001, thick: 0.004 }, restart, [w * unit() / scale, h * unit() / scale]);
     }
-    seenSize = [0, 0];
-    if (special?.kind === "wheel") {
-      wheel(box);
-      return upload(restart);
-    }
-    if (special?.kind === "bars") {
-      equalizer(box);
-      return upload(restart);
-    }
+    const plain = { restart, size: [0, 0], thick: 0.16 };
+    if (special?.kind === "wheel") return ask("wheel", { size: Math.min(box.height * 1.05, box.width) * unit() * 0.5 }, plain);
+    if (special?.kind === "bars") return ask("bars", { w: box.width * unit(), h: box.height * unit() * 1.1 }, plain);
     if (special?.words) {
       drawWords(special.words, box, clearPad(box));
       if (special.color) options = { ink: hex(special.color) };
@@ -402,8 +375,7 @@ export function startField(canvas) {
           const gap = Math.min(cw, ch) * 0.13;
           drawInside(image, box, (i % cols) * cw + gap, Math.floor(i / cols) * ch + gap, cw - gap * 2, ch - gap * 2);
         });
-        options = { thick: 0.22 };
-        if (isLight() === false) lift();
+        options = { thick: 0.22, lift: !isLight() };
       } else if (kind === "mark") {
         drawInside(images[0], box, 0, 0, box.width, box.height);
         options = { thick: 0.3, ink };
@@ -413,55 +385,30 @@ export function startField(canvas) {
       }
     }
     if (mine !== job) return;
-    plot(box, pad.canvas.width / box.width, options);
-    upload(restart);
-  }
-
-  /** Black logos would vanish on the dark page: their black turns white, their colours stay. */
-  function lift() {
-    const { width, height } = pad.canvas;
-    const image = pad.getImageData(0, 0, width, height);
-    const p = image.data;
-    for (let i = 0; i < p.length; i += 4) if (p[i + 3] && p[i] + p[i + 1] + p[i + 2] < 90) p[i] = p[i + 1] = p[i + 2] = 245;
-    pad.putImageData(image, 0, 0);
-  }
-
-  function wheel(box) {
-    clearPad({ width: 2, height: 2 });
-    pad.clearRect(0, 0, 9, 9);
-    plot(box, 1, {});
-    const size = Math.min(box.height * 1.05, box.width) * unit() * 0.5;
-    const paints = ["#9146ff", "#fafafa", "#53fc18", "#3f3f46", "#ff0033", "#fafafa", "#25f4ee", "#3f3f46"].map(hex);
-    for (let i = 0; i < total; i += 1) {
-      if (i % WALL_EVERY === 0) continue;
-      const angle = random() * Math.PI * 2, slice = Math.floor(angle / Math.PI * 4);
-      const edge = (angle / Math.PI * 4) % 1;
-      const far = edge < 0.03 ? random() : Math.sqrt(0.1 + random() * 0.9);
-      goals.set([Math.cos(angle) * far * size, Math.sin(angle) * far * size, (random() - 0.5) * 0.08 + (1 - far) * 0.12, 1], i * 4);
-      tints.set([...paints[slice], 255], i * 4);
-    }
-  }
-
-  function equalizer(box) {
-    clearPad({ width: 2, height: 2 });
-    pad.clearRect(0, 0, 9, 9);
-    plot(box, 1, {});
-    const w = box.width * unit(), h = box.height * unit() * 1.1;
-    for (let i = 0; i < total; i += 1) {
-      if (i % WALL_EVERY === 0) continue;
-      const bar = Math.floor(random() * BARS);
-      goals.set([((bar + 0.16 + random() * 0.68) / BARS - 0.5) * w, (random() - 0.5) * h, (random() - 0.5) * 0.1, 2.1 + bar], i * 4);
-      const mix = bar / BARS;
-      tints.set([30 + 130 * mix, 215 - 90 * mix, 96 + 150 * mix, 255], i * 4);
-    }
+    return plot(pad.canvas.width / box.width, options, restart);
   }
 
   // ---- the loop ----
 
+  // Where the shapes are on the page. Asking the browser on every frame makes it lay the page out again each time.
+  const places = new Map();
+  let scrolled = 0;
+  function measure() {
+    scrolled = scrollY;
+    for (const shape of shapes) {
+      const { left, top, bottom, width, height } = shape.getBoundingClientRect();
+      places.set(shape, { left, top: top + scrolled, bottom: bottom + scrolled, width, height });
+    }
+  }
+  function place(shape) {
+    const { left, top, bottom, width, height } = places.get(shape);
+    return { left, top: top - scrolled, bottom: bottom - scrolled, width, height };
+  }
+
   function choose() {
     let best = null, near = Infinity;
     for (const shape of shapes) {
-      const box = shape.getBoundingClientRect();
+      const box = place(shape);
       if (!box.width || box.bottom < -tall * 0.15 || box.top > tall * 1.15) continue;
       const away = Math.abs(box.top + box.height / 2 - tall / 2) - (shape === active ? tall * 0.06 : 0);
       if (away < near) { near = away; best = shape; }
@@ -479,11 +426,37 @@ export function startField(canvas) {
   }
 
   function resize() {
-    wide = innerWidth / innerHeight;
-    tall = innerHeight;
-    ratio = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.round(innerWidth * ratio);
-    canvas.height = Math.round(innerHeight * ratio);
+    across = canvas.clientWidth || innerWidth;
+    tall = canvas.clientHeight || innerHeight;
+    wide = across / tall;
+    sharpen();
+    measure();
+  }
+
+  // A computer that can't keep up gets a softer picture and fewer points, until it can. If that brings nothing the
+  // screen itself is slow (a phone saving battery draws 30 times a second), and everything is given back.
+  const EASE = [[1, 1], [0.75, 0.5], [0.5, 0.25]];
+  let ease = 0, first = 0, done = false, took = [];
+  function sharpen() {
+    ratio = Math.max(1, Math.min(devicePixelRatio || 1, 2) * EASE[ease][0]);
+    rows = most * EASE[ease][1];
+    canvas.width = Math.round(across * ratio);
+    canvas.height = Math.round(tall * ratio);
+  }
+  function keepUp(ms) {
+    if (done || took.push(ms) < 60) return;
+    // The middle one: a pause while the page loads something says nothing about the drawing.
+    const usual = took.sort((a, b) => a - b)[30];
+    took = [];
+    if (usual < 18.5) return;
+    first ||= usual;
+    if (ease < EASE.length - 1) ease += 1;
+    else {
+      done = true;
+      if (usual < first * 0.9) return;
+      ease = 0;
+    }
+    sharpen();
   }
 
   function step(dt) {
@@ -498,8 +471,8 @@ export function startField(canvas) {
     gl.uniform1i(move.at("uGoal"), 2);
     gl.uniform1i(move.at("uCamera"), 3);
     gl.uniform2fv(move.at("uSeen"), seenSize);
-    const box = active.getBoundingClientRect();
-    gl.uniform2f(move.at("uOrigin"), (box.left + box.width / 2 - innerWidth / 2) * unit(), (tall / 2 - box.top - box.height / 2) * unit());
+    const box = place(active);
+    gl.uniform2f(move.at("uOrigin"), (box.left + box.width / 2 - across / 2) * unit(), (tall / 2 - box.top - box.height / 2) * unit());
     gl.uniform1f(move.at("uTime"), clock);
     gl.uniform1f(move.at("uStep"), dt);
     gl.uniform1f(move.at("uSince"), since);
@@ -545,13 +518,12 @@ export function startField(canvas) {
   function tick(now) {
     frame = 0;
     if (!choose()) { last = 0; return; }
-    const took = last ? now - last : 16;
-    const dt = Math.min(took / 1000, 1 / 30);
+    // The first shape is still being worked out.
+    if (!formed) return;
+    const passed = last ? now - last : 16;
+    const dt = Math.min(passed / 1000, 1 / 30);
+    if (last) keepUp(passed);
     last = now;
-    // A computer that can't keep up gets half the points, and again until it can.
-    seen += 1;
-    slow = slow * 0.95 + took * 0.05;
-    if (seen > 45 && slow > 26 && rows > SIDE / 8) { rows /= 2; seen = 0; slow = 16; }
 
     clock += dt;
     since += dt;
@@ -571,21 +543,50 @@ export function startField(canvas) {
     step(dt);
     emit = 0;
     paint();
-    run();
+    if (prove()) run();
+  }
+
+  /** Looks once, when the first shape has landed, whether it is there: a driver may take it all and draw nothing. */
+  function prove() {
+    if (proven || since < 1.4) return true;
+    const box = place(active), x = (box.left + box.width / 2) * ratio, y = canvas.height - (box.top + box.height / 2) * ratio;
+    const w = Math.round(Math.min(box.width, 400) * ratio), h = Math.round(Math.min(box.height, 200) * ratio);
+    if (x < w / 2 || y < h / 2 || x + w / 2 > canvas.width || y + h / 2 > canvas.height) return true;
+    proven = true;
+    const seen = new Uint8Array(w * h * 4);
+    gl.readPixels(Math.round(x - w / 2), Math.round(y - h / 2), w, h, gl.RGBA, gl.UNSIGNED_BYTE, seen);
+    const day = isLight();
+    let points = 0;
+    for (let i = 0; i < seen.length; i += 4) if (day ? seen[i] < 160 : seen[i] > 100) points += 1;
+    if (points > w * h / 200 || gl.isContextLost()) return true;
+    giveUp();
+    return false;
+  }
+
+  /** This device can't: the page shows its own words and pictures instead. */
+  function giveUp() {
+    if (over) return;
+    over = true;
+    cancelAnimationFrame(frame);
+    frame = -1;
+    worker.terminate();
+    canvas.hidden = true;
+    delete root.dataset.live;
+    dispatchEvent(new Event("field:gone"));
   }
 
   function run() {
     if (still.matches) {
       frame ||= requestAnimationFrame(() => {
         frame = 0;
-        if (!choose()) return;
+        if (!choose() || !formed) return;
         // Jump to the end of the flight and draw it once. A scroll only nudges it, and settles when it stops.
         const steps = active === settled ? 10 : 150;
         settled = active;
         clearTimeout(rest);
         if (steps === 10) rest = setTimeout(() => { settled = null; run(); }, 140);
         // A few steps are timed, after a warm-up, so a slow computer gets fewer points here too.
-        const done = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, new Float32Array(4)); return performance.now(); };
+        const done = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, new Uint32Array(4)); return performance.now(); };
         let started = 0;
         for (let i = 0; i < steps; i += 1) {
           since = 3; clock += 1 / 60; step(1 / 60);
@@ -594,27 +595,29 @@ export function startField(canvas) {
           for (let each = (done() - started) / 4; each > 5 && rows > SIDE / 8; each /= 2) rows /= 2;
         }
         paint();
+        prove();
       });
       return;
     }
     frame ||= requestAnimationFrame(tick);
   }
 
-  try { setup(); } catch { return null; }
+  try { setup(); } catch { giveUp(); return null; }
   resize();
 
   let settle = 0;
   addEventListener("resize", () => {
-    if (innerWidth / innerHeight === wide && innerHeight === tall) return;
+    // A phone's address bar comes and goes while scrolling; the canvas is as tall as the window ever gets.
+    if (canvas.clientWidth === across && canvas.clientHeight === tall) return;
     resize();
     clearTimeout(settle);
     settle = setTimeout(() => form(false), 120);
     run();
   });
-  addEventListener("scroll", run, { passive: true });
+  addEventListener("scroll", () => { scrolled = scrollY; run(); }, { passive: true });
   addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch") return;
-    pointer.x = (event.clientX - innerWidth / 2) * unit();
+    pointer.x = (event.clientX - across / 2) * unit();
     pointer.y = (tall / 2 - event.clientY) * unit();
     pointer.wanted = 1;
   }, { passive: true });
@@ -623,16 +626,23 @@ export function startField(canvas) {
   new MutationObserver(() => form(false)).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   // The graphics driver can restart (sleep, an update): the field is built again and carries on.
   canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelAnimationFrame(frame); frame = -1; });
-  canvas.addEventListener("webglcontextrestored", () => { frame = 0; setup(); form(); });
-  document.fonts.ready.then(() => { root.dataset.live = ""; form(); });
+  canvas.addEventListener("webglcontextrestored", () => {
+    if (over) return;
+    try { setup(); } catch { return giveUp(); }
+    frame = 0;
+    form();
+  });
+  // Anything that grows or shrinks moves what is below it.
+  new ResizeObserver(() => { measure(); run(); }).observe(document.body);
+  document.fonts.ready.then(() => { measure(); form(); });
   run();
 
   const api = {
     /** Holds something else for a while: { words, color }, { kind: "wheel" } or { kind: "bars" }. */
     hold(what) { special = what; turn = 0; turning = null; return form(); },
     /** A wave from a point of the window, in pixels. */
-    shock(x = innerWidth / 2, y = innerHeight / 2, force = 1) {
-      shocks = [[(x - innerWidth / 2) * unit(), (tall / 2 - y) * unit(), clock, force], ...shocks].slice(0, 4);
+    shock(x = across / 2, y = tall / 2, force = 1) {
+      shocks = [[(x - across / 2) * unit(), (tall / 2 - y) * unit(), clock, force], ...shocks].slice(0, 4);
     },
     color(value) { hot = hex(value).map((part) => part / 255); },
     /** Sends part of the particles in from the side, as a crowd. */

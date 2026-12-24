@@ -29,7 +29,8 @@ import { translator } from "../lib/i18n.js";
 </script>
 
 <style>
-  #field { position: fixed; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; }
+  #field { position: fixed; inset: 0 0 auto; z-index: -1; inline-size: 100%; block-size: 100vh; block-size: 100lvh; }
+  #field[hidden] { display: none; }
   :global(main:has(> .code)) { display: grid; place-items: center; align-content: center; gap: 1.5rem; padding: 1.25rem; text-align: center; }
   .code { font-size: clamp(8rem, 30vw, 24rem); font-weight: 800; line-height: 0.9; letter-spacing: -0.06em; }
   :global(:root[data-live]) .code { color: transparent; }

@@ -150,6 +150,7 @@ function say(text, sound) {
 
 if (field && form) {
   form.hidden = false;
+  addEventListener("field:gone", () => { form.hidden = true; touched = true; });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const text = (input.value || input.placeholder).trim();

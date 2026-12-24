@@ -784,6 +784,45 @@ test("the home page reads well where the particles can't run", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+// A phone's driver may take every call and draw nothing, or lack what the particles need: the words must come back.
+for (const [what, broken] of [
+  ["draw nothing", () => { WebGL2RenderingContext.prototype.drawArrays = () => {}; }],
+  ["can't be kept", () => { WebGL2RenderingContext.prototype.checkFramebufferStatus = () => 0; }],
+  ["have no worker", () => { globalThis.Worker = class extends EventTarget { constructor() { super(); setTimeout(() => this.dispatchEvent(new Event("error"))); } postMessage() {} terminate() {} }; }],
+]) {
+  test(`the home page keeps its words when the particles ${what}`, async ({ page }) => {
+    const errors = troubles(page);
+    await page.addInitScript(broken);
+    await page.goto("/");
+    await expect(page.locator("#field")).toBeHidden();
+    await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    await expect(page.locator("#prompt")).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("the particles ask nothing of a phone that it may not have", async ({ page }) => {
+  const errors = troubles(page);
+  await page.addInitScript(() => {
+    // An iPhone without float drawing, and its address bar going away while the page scrolls.
+    const real = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (name) { return /float/.test(name) ? null : real.call(this, name); };
+    const compile = WebGL2RenderingContext.prototype.shaderSource;
+    globalThis.shaders = [];
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) { globalThis.shaders.push(source); compile.call(this, shader, source); };
+  });
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await page.waitForTimeout(2500);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  // pow() of a number below zero is "not a number" on Apple's chips, and every point it touches is gone.
+  const code = (await page.evaluate(() => globalThis.shaders)).join("\n").replaceAll(/\/\/.*/g, "");
+  expect(code).toContain("floatBitsToUint");
+  expect(code).not.toContain("pow(");
+  expect(errors).toEqual([]);
+});
+
 for (const locale of ["en-US", "pt-BR"]) {
   test(`search finds pages, triggers and overlays in ${locale}`, async ({ browser }) => {
     const context = await browser.newContext({ locale });
