@@ -705,7 +705,7 @@ for (const width of [375, 1280]) {
 }
 
 for (const width of [375, 1280]) {
-  test(`every moment on the home page runs all of its steps at ${width}px`, async ({ browser }) => {
+  test(`every moment and every request on the home page really happens at ${width}px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     const errors = troubles(page);
@@ -736,7 +736,34 @@ for (const width of [375, 1280]) {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // The names that go by stay inside the page, and the number between them stays in its middle.
+    // Asked in plain words: the request is written out, its steps are made, and the stream has it.
+    const ask = page.locator("#ask");
+    await ask.scrollIntoViewIfNeeded();
+    const paper = ask.locator("iframe.notes").contentFrame().locator("body");
+    const got = {
+      chat: () => expect(ask.locator("iframe.notes")).toHaveCSS("opacity", "1"),
+      crown: () => expect(ask.locator(".crown img")).toHaveCount(11),
+      butterflies: () => expect(ask.locator(".butterfly")).toHaveCount(11),
+      lights: () => expect(paper).toContainText("!light blue"),
+      raven: () => expect(ask.locator(".caw")).toContainText("Nobody"),
+    };
+    expect(await ask.locator("[data-ask]").evaluateAll((keys) => keys.map((key) => key.dataset.ask))).toEqual(Object.keys(got));
+    for (const [id, check] of Object.entries(got)) {
+      const key = ask.locator(`[data-ask="${id}"]`);
+      await key.click();
+      await expect(ask.locator(`.ask-box[data-done="${id}"]`)).toBeVisible();
+      await expect(ask.locator(".typed")).toHaveText(await key.getAttribute("title"));
+      await expect(ask.locator(".step")).toHaveCount(id === "chat" ? 1 : 2);
+      await check();
+    }
+    // The paper is on the stream itself, not pushed out at its side.
+    expect(await ask.locator("iframe.notes").evaluate((frame) => frame.getBoundingClientRect().left - frame.parentElement.getBoundingClientRect().left)).toBeLessThan(60);
+    // Earlier requests stay, and the first one starts over.
+    await expect(ask.locator(".crown img")).toHaveCount(11);
+    await ask.locator('[data-ask="chat"]').click();
+    await expect(ask.locator(".crown")).toHaveCount(0);
+
+    // The names that go by stay inside the page, and the word between them stays in its middle.
     const middle = await page.locator(".find .numbers").evaluate((el) => { const box = el.getBoundingClientRect(); return box.left + box.width / 2 - document.documentElement.clientWidth / 2; });
     expect(Math.abs(middle)).toBeLessThan(2);
     expect(await page.locator(".wall-row a").count()).toBeGreaterThan(80);

@@ -3,6 +3,7 @@
 /* The faces the overlays use, for what the page itself puts on a stream. */
 @font-face { font-family: "Grenze Gotisch"; src: url("/sets/fonts/grenze-gotisch.woff2"); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: "IM Fell English"; src: url("/sets/fonts/im-fell-english.woff2"); font-display: swap; }
+@font-face { font-family: "Reenie Beanie"; src: url("/sets/fonts/reenie-beanie.woff2"); font-display: swap; }
 
 @layer components {
   #field { position: fixed; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; }
@@ -119,6 +120,39 @@
   .beach.wide .post { transform-origin: 0 0; transform: translate(-35.5%, 2%) scale(0.78); }
   .beach.tall .notes { transform-origin: 0 0; transform: translate(1.85%, 26%) scale(0.85); }
   .beach.tall .post { transform: translateY(-27%); }
+
+  /* Just ask. The box grows a step for each thing it makes; the room under it gets them. */
+  .desk .cam { inset: 0; }
+  .desk .notes { transform-origin: 0 0; /* Not `translate`: the minifier folds it into the transform. */ transform: translate(4.5%, 5%) scale(0.98); left: 34%; opacity: 0; transition: left 0.9s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.4s; }
+  [data-chat] .desk .notes { left: 0; opacity: 1; }
+  .desk .post { transform-origin: 0 0; transform: translate(-34%, 2%) scale(0.7); }
+  .ask-box { display: flex; align-items: center; gap: 0.9rem; inline-size: min(56rem, 100%); min-block-size: 4.25rem; margin: 0 auto 1.25rem; padding: 0.75rem 1.25rem; border: 1px solid var(--rule); border-radius: 1.1rem; background: var(--surface); font-size: clamp(1rem, 2.1vw, 1.375rem); font-weight: 550; line-height: 1.25; letter-spacing: -0.015em; transition: border-color 0.3s; }
+  .ask-box > svg { flex: none; color: var(--accent); }
+  .ask-box:not([data-sent]) { border-color: var(--ring); }
+  .ask-box:not([data-sent]) .typed::after { content: ""; display: inline-block; inline-size: 2px; block-size: 1.15em; margin-inline-start: 2px; vertical-align: -0.2em; background: currentColor; }
+  .built { display: flex; gap: 0.5rem; margin-inline-start: auto; }
+  .step { display: flex; align-items: center; gap: 0.45rem; padding: 0.4rem 0.75rem; border-radius: var(--radius-lg); background: var(--solid); color: var(--solid-ink); font-size: 0.875rem; font-weight: 550; letter-spacing: 0; white-space: nowrap; animation: step 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+  @keyframes step { from { opacity: 0; scale: 0.6; } }
+  .room { position: relative; inline-size: min(56rem, 100%); margin-inline: auto; }
+  .room > img { display: block; inline-size: 100%; block-size: auto; border-radius: var(--radius-lg); }
+  .room::before { content: ""; position: absolute; inset: -5%; z-index: -1; border-radius: 3rem; background: linear-gradient(90deg, var(--one, transparent), var(--two, transparent)); filter: blur(60px); opacity: 0; transition: opacity 0.6s; }
+  .room[data-lit]::before { opacity: 0.6; }
+  #ask { overflow-x: clip; isolation: isolate; }
+  #ask:not([data-near]) :is(.person, .butterfly img) { animation-play-state: paused; }
+  .wash, .wash::after { position: absolute; inset: 0; opacity: 0; transition: opacity 0.8s; }
+  .wash { background: #2a2550; mix-blend-mode: multiply; }
+  .room[data-lit] .wash { opacity: 0.55; }
+  .room .cam::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 0 45%, var(--one), transparent 58%), radial-gradient(circle at 100% 40%, var(--two), transparent 58%); mix-blend-mode: color-dodge; opacity: 0; transition: opacity 0.8s; }
+  .room[data-lit] .cam::after { opacity: 0.6; }
+  .crown { position: absolute; inset: 0; }
+  .crown img { position: absolute; translate: -50% -50%; rotate: var(--turn); filter: drop-shadow(0 0.2cqw 0.3cqw #0007); animation: bloom 0.6s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
+  @keyframes bloom { from { scale: 0; rotate: calc(var(--turn) - 140deg); } }
+  .butterfly { position: absolute; filter: drop-shadow(0 1cqw 0.6cqw #0005); }
+  .butterfly img { display: block; inline-size: 100%; block-size: auto; animation: flap 0.36s ease-in-out infinite alternate; }
+  @keyframes flap { from { scale: 1 1; } to { scale: 0.25 1; } }
+  .raven { position: absolute; left: 2cqw; bottom: -0.5cqw; inline-size: 27cqw; filter: drop-shadow(0 0.8cqw 0.8cqw #0008); animation: land 0.85s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+  @keyframes land { from { transform: translate(-34cqw, -16cqw) rotate(-24deg); } 70% { transform: translate(1cqw, 0.6cqw) rotate(5deg); } }
+  .caw { position: absolute; left: 20cqw; bottom: 19cqw; padding: 0.5cqw 1.8cqw 0.7cqw; background: url("/sets/naturalist/crumpled.webp") 50% / 40cqw; color: #2b2a27; font-family: "Reenie Beanie", cursive; font-size: 4.6cqw; line-height: 1; rotate: -3deg; box-shadow: 0 0.6cqw 1.4cqw #0007; animation: put 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 
   /* When this, do that. */
   .machine { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: clamp(1.25rem, 3vw, 2.5rem); align-items: center; }
@@ -255,9 +289,11 @@
   .wall-row > div { display: flex; inline-size: max-content; animation: pass 150s linear infinite; }
   .wall-row:nth-child(even) > div { animation-direction: reverse; animation-duration: 190s; }
   .wall-row:hover > div { animation-play-state: paused; }
-  .wall-row a { display: inline-flex; align-items: center; gap: 0.5rem; margin-inline-end: 0.6rem; padding: 0.55rem 0.95rem; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: color-mix(in oklab, var(--surface) 80%, transparent); color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
-  .wall-row a:hover { color: var(--ink); background: var(--surface-2); }
-  .wall-row img { inline-size: 1.05rem; block-size: 1.05rem; object-fit: contain; }
+  #mix { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; min-block-size: 2.9rem; }
+  #mix a { color: var(--ink); background: var(--surface-2); margin: 0; animation: step 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+  :is(.wall-row, #mix) a { display: inline-flex; align-items: center; gap: 0.5rem; margin-inline-end: 0.6rem; padding: 0.55rem 0.95rem; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: color-mix(in oklab, var(--surface) 80%, transparent); color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  :is(.wall-row, #mix) a:hover { color: var(--ink); background: var(--surface-2); }
+  :is(.wall-row, #mix) img { inline-size: 1.05rem; block-size: 1.05rem; object-fit: contain; }
   @keyframes pass { to { transform: translateX(-50%); } }
 
   .finder {
@@ -280,11 +316,17 @@
   .finder span { flex: 1; }
 
   @media (prefers-reduced-motion: reduce) {
-    .wall-row > div, .depth, .person, .prop, .bars *, .heart svg, #feed li { animation: none; }
+    .wall-row > div, .depth, .person, .butterfly img, .crown img, .raven, .caw, .step, #mix a, .prop, .bars *, .heart svg, #feed li { animation: none; }
     .flash { display: none; }
   }
 
   @media (width < 48rem) {
+    .ask-box { flex-wrap: wrap; min-block-size: 7.25rem; align-content: center; }
+    .ask-box .typed { flex: 1; }
+    .built { flex-basis: 100%; margin: 0; min-block-size: 2rem; }
+    #mix { flex-direction: column; }
+    #mix > svg { rotate: 90deg; }
+    #ask .deck { display: grid; grid-template-columns: repeat(5, 1fr); }
     .machine { grid-template-columns: 1fr; }
     .chain { grid-auto-flow: column; grid-template-columns: 1.35fr; grid-auto-columns: 1fr; gap: 0.25rem; min-block-size: 6.5rem; align-items: start; }
     .chain li { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: 0.4rem; min-block-size: 0; text-align: center; font-size: 0.75rem; }

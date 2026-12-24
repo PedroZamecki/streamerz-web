@@ -187,7 +187,7 @@ const streams = document.getElementById("streams");
 if (field && streams) {
   const pictures = streams.children.length;
   let turns = 0;
-  const order = Object.keys(STREAMS).flatMap((kind) => [[kind, "wide"], [kind, "tall"]]);
+  const order = ["rift", "overworld", "beach"].flatMap((kind) => [[kind, "wide"], [kind, "tall"]]);
   let on = null, coming = 0;
   function leave() {
     clearTimeout(coming);

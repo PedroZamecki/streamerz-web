@@ -7,11 +7,10 @@ import DownloadLink from "./DownloadLink.astro";
 import Icon from "./Icon.astro";
 import { SETS, SET_CAMERAS } from "../lib/sets.js";
 import { downloads, repo } from "../lib/release.js";
-import { countAbilities, someAbilities } from "../lib/guide-source.js";
+import { someAbilities } from "../lib/guide-source.js";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
-const abilities = await countAbilities();
 const wall = await someAbilities(locale, 4, 26);
 const description = t("Free stream automation for Twitch, YouTube, Kick and TikTok: alerts, one chat, commands, overlays and OBS control, in one small app.");
 
@@ -65,6 +64,17 @@ const moments = [
   { id: "brb", icon: "keyboard", name: t("Hotkey"), platform: "", who: "F9", text: t("time for a break"),
     steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]] },
 ];
+
+// Asked in plain words. ask.js makes each one happen on a stream that starts empty.
+const asks = [
+  { id: "chat", icon: "message-square", name: t("A chat"), text: t("Make me a chat on an old paper note"), made: [["layers", t("Overlay")]],
+    words: { lines: [["pickle_rick0", t("ooh what is this")], ["sandydune", t("is that real paper")], ["bento.box", t("I want one")]] } },
+  { id: "crown", picture: "/images/flowers/poppy.webp", name: t("Flowers"), text: t("When someone subscribes, put flowers in my hair"), made: [["bell", t("New sub")], ["layers", t("Flower crown")]] },
+  { id: "butterflies", picture: "/sets/naturalist/blue.webp", name: t("Butterflies"), text: t("Let butterflies in when chat says something kind"), made: [["message-square", t("Kind words")], ["sparkles", t("Butterflies")]], words: { kind: t("you make my week better") } },
+  { id: "lights", icon: "lightbulb", name: t("My room"), text: t("Let chat pick the colour of my room"), made: [["terminal", "!light"], ["lightbulb", t("Your lamps")]] },
+  { id: "raven", picture: "/sets/arcana/raven.webp", name: t("The raven"), text: t("If chat goes quiet, send in the raven"), made: [["clock", t("2 minutes of silence")], ["volume-2", t("A voice")]], words: { raven: t("So. Nobody, then?"), answer: t("WE ARE HERE") } },
+];
+const starts = wall.flat().filter(({ href }) => href.includes("/triggers/")), acts = wall.flat().filter(({ href }) => href.includes("/subactions/"));
 ---
 
 <Page title="Streamerz" fullTitle={t("Streamerz: stream automation, chat and OBS overlays")} {description}>
@@ -105,6 +115,19 @@ const moments = [
       <div class="deck" role="group" aria-label={t("Something happens")}>
         {moments.map(({ id, icon, name }, i) => (
           <button type="button" class="key" data-moment={id} aria-pressed={i === 0 ? "true" : "false"}><Icon name={icon as any} size={22} /><span>{name}</span></button>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="solid" id="ask" aria-labelledby="ask-title" data-asks={JSON.stringify(asks)}>
+    <div class="container">
+      <h2 id="ask-title">{t("Just ask.")}</h2>
+      <div class="ask-box" aria-hidden="true"><Icon name="sparkles" size={22} /><span class="typed">{asks[0].text}</span></div>
+      <div class="room" aria-hidden="true"><img src="/images/cameras/cozy.webp" alt="" width="1248" height="702" loading="lazy" /></div>
+      <div class="deck" role="group" aria-label={t("Ask for")}>
+        {asks.map(({ id, icon, picture, name, text }, i) => (
+          <button type="button" class="key" data-ask={id} title={text} aria-pressed={i === 0 ? "true" : "false"}>{picture ? <img src={picture} alt="" loading="lazy" /> : <Icon name={icon as any} size={22} />}<span>{name}</span></button>
         ))}
       </div>
     </div>
@@ -155,7 +178,8 @@ const moments = [
 
   <section class="act find">
     <div class="wall-rows" aria-hidden="true">{wall.slice(0, 2).map((row) => <div class="wall-row"><div>{[0, 1].map(() => row.map(({ name, platform, href }) => <a {href} tabindex="-1">{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a>))}</div></div>)}</div>
-    <h2><span class="numbers" data-field="text">{abilities.toLocaleString(locale)}</span> <span>{t("things it can do.")}</span></h2>
+    <h2><span class="numbers" data-field="text">{t("Anything")}</span> <span>{t("you can imagine.")}</span></h2>
+    <div id="mix">{[starts[0], acts[0], acts[1]].map(({ name, platform, href }, i) => <>{i > 0 && <Icon name={i === 1 ? "arrow-right" : "plus"} size={18} />}<a {href}>{platform && <img src={`/images/platforms/${platform}.svg`} alt="" loading="lazy" />}{name}</a></>)}</div>
     <button type="button" class="finder" data-search-open>
       <Icon name="search" size={20} /><span>{t("Search")}</span><kbd>Ctrl K</kbd>
     </button>
@@ -171,5 +195,6 @@ const moments = [
 <script>
   import "../lib/show.js";
   import "../lib/machine.js";
+  import "../lib/ask.js";
   import "../lib/sets-live.js";
 </script>

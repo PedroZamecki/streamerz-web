@@ -18,6 +18,14 @@ export const STREAMS = {
     chat: [["lampgoblin", "bring a torch this time"], ["ohnoezra", "what was that noise"], ["beetlejam", "diamonds or we riot"]],
     alert: { kind: "gift", user: "tofu_wizard" },
   },
+  // The streamer alone in the room: everything else on it is asked for.
+  desk: {
+    layers: { wide: ["cam cozy"], tall: ["cam cozy"] },
+    pages: { wide: [["naturalist/chat", "notes"], ["naturalist/alerts", "post"]], tall: [["naturalist/chat-vertical", "notes"], ["naturalist/alerts-vertical", "post"]] },
+    settings: { ...BEACH, channel: "juniperbean" },
+    chat: [],
+    alert: { kind: "follow", user: "sandydune" },
+  },
   beach: {
     layers: { wide: ["game beach"], tall: ["game beach"] },
     pages: { wide: [["naturalist/chat", "notes"], ["naturalist/alerts", "post"]], tall: [["naturalist/chat-vertical", "notes"], ["naturalist/alerts-vertical", "post"]] },
