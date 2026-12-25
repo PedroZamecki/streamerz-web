@@ -208,15 +208,15 @@ function cleanStringArray(value, maxItems = 8, maxLen = 40) {
   return out;
 }
 
-// What the desktop may use, read once when it needs it (before a sign-in opens the browser).
-// A helper counts only with its switch on and both halves of its app set, so the desktop never
-// sends a user through a provider login whose exchange can only fail here.
 // Where the Kick webhook relay on its own server lives, when there is one (vps-relay/).
 function relayOrigin(value) {
   const url = URL.parse(value?.trim() ?? "");
   return url?.protocol === "https:" && url.href === url.origin + "/" ? url.origin : null;
 }
 
+// What the desktop may use, read once when it needs it (before a sign-in opens the browser).
+// A helper counts only with its switch on and both halves of its app set, so the desktop never
+// sends a user through a provider login whose exchange can only fail here.
 export function capabilities(env) {
   const set = (value) => typeof value === "string" && value.trim() !== "";
   const helper = (prefix) =>
