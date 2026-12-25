@@ -236,6 +236,16 @@ export function capabilities(env) {
 }
 
 export async function handle(request, env, upstream = fetch) {
+  try {
+    return await answer(request, env, upstream);
+  } catch (refused) {
+    if (refused instanceof Response) return refused;
+    throw refused;
+  }
+}
+
+/** `handle`, where a part that can't go on throws the answer that says why. */
+async function answer(request, env, upstream) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -380,31 +390,32 @@ export async function handle(request, env, upstream = fetch) {
   const auth = requireAuth(request);
   if (!auth) return json({ error: "sign_in_required" }, 401);
 
+  const refuse = ({ error, status }) => { throw json({ error }, status); };
+  const call = async (rpc, payload) => {
+    const res = await callRpc(settings, upstream, rpc, payload, auth);
+    return res.error ? refuse(res) : res.data;
+  };
+  const read = async (maxBytes) => {
+    const body = await readJsonBody(request, maxBytes);
+    return body.error ? refuse(body) : body.data;
+  };
+  const uuid = ([, id]) => (UUID.test(id) ? id : refuse({ error: "invalid_input", status: 400 }));
+
   // 1. Legacy/pilot backup interest
   if (path === "/api/backup-interest") {
     const rpc = method === "GET" ? "get_backup_interest" : "set_backup_interest";
-    const res = await callRpc(
-      settings,
-      upstream,
-      rpc,
-      method === "GET" ? {} : { interested: method === "PUT" },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    if (typeof res.data !== "boolean") return json({ error: "unexpected_response" }, 502);
-    return json({ interested: res.data });
+    const data = await call(rpc, method === "GET" ? {} : { interested: method === "PUT" });
+    if (typeof data !== "boolean") return json({ error: "unexpected_response" }, 502);
+    return json({ interested: data });
   }
 
   // 2. Profile
   if (path === "/api/profile") {
     if (method === "GET") {
-      const res = await callRpc(settings, upstream, "get_profile", {}, auth);
-      if (res.error) return json({ error: res.error }, res.status);
-      return json({ profile: res.data });
+      const data = await call("get_profile");
+      return json({ profile: data });
     }
-    const parsed = await readJsonBody(request, 8_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const { handle, display_name, bio = "", creator_enabled = false } = parsed.data;
+    const { handle, display_name, bio = "", creator_enabled = false } = await read(8_000);
     if (
       typeof handle !== "string" ||
       !HANDLE.test(handle.trim().toLowerCase()) ||
@@ -415,40 +426,28 @@ export async function handle(request, env, upstream = fetch) {
     ) {
       return json({ error: "invalid_input" }, 400);
     }
-    const res = await callRpc(
-      settings,
-      upstream,
-      "upsert_profile",
-      {
-        p_handle: handle.trim().toLowerCase(),
-        p_display_name: display_name.trim(),
-        p_bio: bio,
-        p_creator_enabled: creator_enabled,
-      },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ profile: res.data });
+    const data = await call("upsert_profile", {
+      p_handle: handle.trim().toLowerCase(),
+      p_display_name: display_name.trim(),
+      p_bio: bio,
+      p_creator_enabled: creator_enabled,
+    });
+    return json({ profile: data });
   }
 
   // 3. Studio designs & private creator grants
   if (path === "/api/designs") {
-    const res = await callRpc(settings, upstream, "list_designs", {}, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ designs: Array.isArray(res.data) ? res.data : [] });
+    const data = await call("list_designs");
+    return json({ designs: Array.isArray(data) ? data : [] });
   }
 
   if (designMatch) {
-    const id = designMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
+    const id = uuid(designMatch);
     if (method === "DELETE") {
-      const res = await callRpc(settings, upstream, "delete_design", { p_id: id }, auth);
-      if (res.error) return json({ error: res.error }, res.status);
-      return json({ deleted: Boolean(res.data) });
+      const data = await call("delete_design", { p_id: id });
+      return json({ deleted: Boolean(data) });
     }
-    const parsed = await readJsonBody(request, 12_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const { template_kind, title, config } = parsed.data;
+    const { template_kind, title, config } = await read(12_000);
     if (
       !STUDIO_KINDS.has(template_kind) ||
       !validString(title, 1, 60) ||
@@ -459,44 +458,25 @@ export async function handle(request, env, upstream = fetch) {
     ) {
       return json({ error: "invalid_input" }, 400);
     }
-    const res = await callRpc(
-      settings,
-      upstream,
-      "save_design",
-      { p_id: id, p_template_kind: template_kind, p_title: title.trim(), p_config: config },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ saved: Boolean(res.data), id });
+    const data = await call("save_design", { p_id: id, p_template_kind: template_kind, p_title: title.trim(), p_config: config });
+    return json({ saved: Boolean(data), id });
   }
 
   if (designGrantMatch) {
-    const id = designGrantMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
-    const parsed = await readJsonBody(request, 2_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const recipient = parsed.data.recipient;
+    const id = uuid(designGrantMatch);
+    const { recipient } = await read(2_000);
     if (!validString(recipient, 3, 64)) return json({ error: "invalid_input" }, 400);
-    const res = await callRpc(
-      settings,
-      upstream,
-      "set_design_grant",
-      { p_design_id: id, p_recipient: recipient.trim(), p_enabled: method === "PUT" },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    if (!res.data?.ok) {
-      const status = res.data?.reason === "not_found" ? 404 : 400;
-      return json({ error: res.data?.reason ?? "invalid_input" }, status);
+    const data = await call("set_design_grant", { p_design_id: id, p_recipient: recipient.trim(), p_enabled: method === "PUT" });
+    if (!data?.ok) {
+      const status = data?.reason === "not_found" ? 404 : 400;
+      return json({ error: data?.reason ?? "invalid_input" }, status);
     }
-    return json(res.data);
+    return json(data);
   }
 
   // 4. Marketplace publish / claim / grant / delete / entitlements
   if (path === "/api/marketplace" && method === "POST") {
-    const parsed = await readJsonBody(request, 14_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const b = parsed.data;
+    const b = await read(14_000);
     const id = b.id && UUID.test(b.id) ? b.id : crypto.randomUUID();
     const platforms = cleanStringArray(b.platforms ?? ["local"], 8, 24);
     const permissions = cleanStringArray(b.permissions ?? [], 8, 32);
@@ -521,92 +501,68 @@ export async function handle(request, env, upstream = fetch) {
     ) {
       return json({ error: "invalid_input" }, 400);
     }
-    const res = await callRpc(
-      settings,
-      upstream,
-      "publish_listing",
-      {
-        p_id: id,
-        p_slug: b.slug.trim().toLowerCase(),
-        p_title: b.title.trim(),
-        p_summary: b.summary.trim(),
-        p_category: b.category,
-        p_platforms: platforms,
-        p_permissions: permissions,
-        p_price_cents: priceCents,
-        p_currency: b.currency ?? "USD",
-        p_template_kind: b.template_kind ?? "clock",
-        p_config: b.config,
-        p_version: (b.version ?? "1.0.0").replace(/^v/, ""),
-        p_status: b.status === "unlisted" ? "unlisted" : "published",
-      },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ published: Boolean(res.data), id }, 201);
+    const data = await call("publish_listing", {
+      p_id: id,
+      p_slug: b.slug.trim().toLowerCase(),
+      p_title: b.title.trim(),
+      p_summary: b.summary.trim(),
+      p_category: b.category,
+      p_platforms: platforms,
+      p_permissions: permissions,
+      p_price_cents: priceCents,
+      p_currency: b.currency ?? "USD",
+      p_template_kind: b.template_kind ?? "clock",
+      p_config: b.config,
+      p_version: (b.version ?? "1.0.0").replace(/^v/, ""),
+      p_status: b.status === "unlisted" ? "unlisted" : "published",
+    });
+    return json({ published: Boolean(data), id }, 201);
   }
 
   if (marketItemMatch) {
-    const id = marketItemMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
-    const res = await callRpc(settings, upstream, "delete_listing", { p_id: id }, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ deleted: Boolean(res.data) });
+    const id = uuid(marketItemMatch);
+    const data = await call("delete_listing", { p_id: id });
+    return json({ deleted: Boolean(data) });
   }
 
   if (marketClaimMatch) {
-    const id = marketClaimMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
-    const res = await callRpc(settings, upstream, "claim_free_listing", { p_listing_id: id }, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    if (!res.data?.ok) {
-      const status = res.data?.reason === "payment_required" ? 402 : 404;
-      return json({ error: res.data?.reason ?? "cannot_claim" }, status);
+    const id = uuid(marketClaimMatch);
+    const data = await call("claim_free_listing", { p_listing_id: id });
+    if (!data?.ok) {
+      const status = data?.reason === "payment_required" ? 402 : 404;
+      return json({ error: data?.reason ?? "cannot_claim" }, status);
     }
-    return json(res.data);
+    return json(data);
   }
 
   if (marketGrantMatch) {
-    const id = marketGrantMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
-    const parsed = await readJsonBody(request, 2_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    if (!validString(parsed.data.recipient, 3, 64)) return json({ error: "invalid_input" }, 400);
-    const res = await callRpc(
-      settings,
-      upstream,
-      "grant_listing_access",
-      {
-        p_listing_id: id,
-        p_recipient: parsed.data.recipient.trim(),
-        p_enabled: method === "PUT",
-      },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    if (!res.data?.ok) {
-      const status = res.data?.reason === "not_found" ? 404 : 400;
-      return json({ error: res.data?.reason ?? "invalid_input" }, status);
+    const id = uuid(marketGrantMatch);
+    const { recipient } = await read(2_000);
+    if (!validString(recipient, 3, 64)) return json({ error: "invalid_input" }, 400);
+    const data = await call("grant_listing_access", {
+      p_listing_id: id,
+      p_recipient: recipient.trim(),
+      p_enabled: method === "PUT",
+    });
+    if (!data?.ok) {
+      const status = data?.reason === "not_found" ? 404 : 400;
+      return json({ error: data?.reason ?? "invalid_input" }, status);
     }
-    return json(res.data);
+    return json(data);
   }
 
   if (path === "/api/entitlements") {
-    const res = await callRpc(settings, upstream, "my_entitlements", {}, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json(res.data ?? { published: [], unlocked: [] });
+    const data = await call("my_entitlements");
+    return json(data ?? { published: [], unlocked: [] });
   }
 
   // 5. Cloud Backups (100 KB cap + secret field scanner)
   if (path === "/api/backups") {
     if (method === "GET") {
-      const res = await callRpc(settings, upstream, "list_backups", {}, auth);
-      if (res.error) return json({ error: res.error }, res.status);
-      return json({ backups: Array.isArray(res.data) ? res.data : [], maxBytes: 100_000, maxSnapshots: 5 });
+      const data = await call("list_backups");
+      return json({ backups: Array.isArray(data) ? data : [], maxBytes: 100_000, maxSnapshots: 5 });
     }
-    const parsed = await readJsonBody(request, 110_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const { label, desktop_version = "v1.10.1", schema_version = 1, payload } = parsed.data;
+    const { label, desktop_version = "v1.10.1", schema_version = 1, payload } = await read(110_000);
     if (
       !validString(label, 1, 80) ||
       typeof desktop_version !== "string" ||
@@ -638,55 +594,44 @@ export async function handle(request, env, upstream = fetch) {
       groups: Array.isArray(payload.groups) ? payload.groups.length : 0,
     };
     const id = crypto.randomUUID();
-    const res = await callRpc(
-      settings,
-      upstream,
-      "save_backup",
-      {
-        p_id: id,
-        p_label: label.trim(),
-        p_desktop_version: desktop_version,
-        p_schema_version: schema_version,
-        p_size_bytes: sizeBytes,
-        p_checksum_sha256: checksum,
-        p_summary: summary,
-        p_payload: payload,
-      },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    if (!res.data?.ok) {
-      const reason = res.data?.reason ?? "backup_rejected";
+    const data = await call("save_backup", {
+      p_id: id,
+      p_label: label.trim(),
+      p_desktop_version: desktop_version,
+      p_schema_version: schema_version,
+      p_size_bytes: sizeBytes,
+      p_checksum_sha256: checksum,
+      p_summary: summary,
+      p_payload: payload,
+    });
+    if (!data?.ok) {
+      const reason = data?.reason ?? "backup_rejected";
       const status = reason === "backup_too_large" ? 413 : reason === "secret_field_blocked" ? 400 : 409;
       return json({ error: reason }, status);
     }
     return json({
       id,
-      checksum_sha256: res.data.checksum_sha256 ?? checksum,
-      size_bytes: res.data.size_bytes ?? sizeBytes,
-      summary: res.data.summary ?? summary,
+      checksum_sha256: data.checksum_sha256 ?? checksum,
+      size_bytes: data.size_bytes ?? sizeBytes,
+      summary: data.summary ?? summary,
     }, 201);
   }
 
   if (backupItemMatch) {
-    const id = backupItemMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
+    const id = uuid(backupItemMatch);
     if (method === "GET") {
-      const res = await callRpc(settings, upstream, "get_backup", { p_id: id }, auth);
-      if (res.error) return json({ error: res.error }, res.status);
-      if (!res.data) return json({ error: "not_found" }, 404);
-      return json({ backup: res.data });
+      const data = await call("get_backup", { p_id: id });
+      if (!data) return json({ error: "not_found" }, 404);
+      return json({ backup: data });
     }
-    const res = await callRpc(settings, upstream, "delete_backup", { p_id: id }, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ deleted: Boolean(res.data) });
+    const data = await call("delete_backup", { p_id: id });
+    return json({ deleted: Boolean(data) });
   }
 
   // 6. Managed OAuth Platform Connections
   if (path === "/api/connections") {
-    const res = await callRpc(settings, upstream, "list_connections", {}, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ connections: Array.isArray(res.data) ? res.data : [] });
+    const data = await call("list_connections");
+    return json({ connections: Array.isArray(data) ? data : [] });
   }
 
   if (connectionItemMatch) {
@@ -695,30 +640,20 @@ export async function handle(request, env, upstream = fetch) {
     if (method === "DELETE") {
       const role = url.searchParams.get("role") ?? "broadcaster";
       if (!ROLES.has(role)) return json({ error: "invalid_input" }, 400);
-      const res = await callRpc(
-        settings,
-        upstream,
-        "disconnect_provider",
-        { p_provider: provider, p_role: role },
-        auth,
-      );
-      if (res.error) return json({ error: res.error }, res.status);
-      return json({ disconnected: Boolean(res.data), provider, role });
+      const data = await call("disconnect_provider", { p_provider: provider, p_role: role });
+      return json({ disconnected: Boolean(data), provider, role });
     }
     return json({ error: "oauth_not_configured" }, 501);
   }
 
   // 7. Paired Desktop Devices
   if (path === "/api/devices") {
-    const res = await callRpc(settings, upstream, "list_devices", {}, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ devices: Array.isArray(res.data) ? res.data : [] });
+    const data = await call("list_devices");
+    return json({ devices: Array.isArray(data) ? data : [] });
   }
 
   if (path === "/api/devices/pair") {
-    const parsed = await readJsonBody(request, 2_000);
-    if (parsed.error) return json({ error: parsed.error }, parsed.status);
-    const { device_name, platform = "linux", app_version = "v1.10.1" } = parsed.data;
+    const { device_name, platform = "linux", app_version = "v1.10.1" } = await read(2_000);
     if (
       !validString(device_name, 1, 60) ||
       !PLATFORMS.has(platform) ||
@@ -728,32 +663,23 @@ export async function handle(request, env, upstream = fetch) {
     }
     const id = crypto.randomUUID();
     const fingerprint = "sz_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-    const res = await callRpc(
-      settings,
-      upstream,
-      "pair_device",
-      {
-        p_id: id,
-        p_device_name: device_name.trim(),
-        p_platform: platform,
-        p_app_version: app_version,
-        p_fingerprint: fingerprint,
-      },
-      auth,
-    );
-    if (res.error) return json({ error: res.error }, res.status);
-    if (!res.data?.ok) {
-      return json({ error: res.data?.reason ?? "device_rejected" }, 409);
+    const data = await call("pair_device", {
+      p_id: id,
+      p_device_name: device_name.trim(),
+      p_platform: platform,
+      p_app_version: app_version,
+      p_fingerprint: fingerprint,
+    });
+    if (!data?.ok) {
+      return json({ error: data?.reason ?? "device_rejected" }, 409);
     }
     return json({ id, pairing_fingerprint: fingerprint, paired: true }, 201);
   }
 
   if (deviceItemMatch) {
-    const id = deviceItemMatch[1];
-    if (!UUID.test(id)) return json({ error: "invalid_input" }, 400);
-    const res = await callRpc(settings, upstream, "revoke_device", { p_id: id }, auth);
-    if (res.error) return json({ error: res.error }, res.status);
-    return json({ revoked: Boolean(res.data) });
+    const id = uuid(deviceItemMatch);
+    const data = await call("revoke_device", { p_id: id });
+    return json({ revoked: Boolean(data) });
   }
 
   return json({ error: "not_found" }, 404);
