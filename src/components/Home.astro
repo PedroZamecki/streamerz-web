@@ -155,7 +155,7 @@ const starts = wall.flat().filter(({ href }) => href.includes("/triggers/")), ac
           <div role="group" aria-label={t("Overlay sets")}>
             {SETS.map(({ slug, name }, i) => (
               <button type="button" class="key" data-set={slug} aria-pressed={i === 0 ? "true" : "false"}>
-                <img src={`/images/overlays/theme-${slug}.webp`} alt="" loading="lazy" /><span>{name}</span>
+                <img src={`/images/overlays/keys/theme-${slug}.webp`} alt="" loading="lazy" /><span>{name}</span>
               </button>
             ))}
           </div>
