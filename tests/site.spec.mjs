@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
 import { BUILTIN_OVERLAYS } from "../src/lib/catalog.js";
+import { localizedRoutes } from "../src/lib/i18n.js";
 import { FONT_FILES } from "../src/lib/templates.js";
 
 test.describe("theme without JavaScript", () => {
@@ -859,6 +860,18 @@ for (const locale of ["en-US", "pt-BR"]) {
     await context.close();
   });
 }
+
+test("a page has the same styles in every language", async ({ request }) => {
+  const styles = async (path) => {
+    const html = await (await request.get(path)).text();
+    return [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(([, href]) => href).sort();
+  };
+  for (const path of [...localizedRoutes, "/guides/chat/"]) {
+    const english = await styles(path);
+    expect(english.length).toBeGreaterThan(1);
+    expect(await styles("/pt-br" + path), path).toEqual(english);
+  }
+});
 
 test("search engines get both languages and no private pages", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
