@@ -9,6 +9,28 @@
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'
   X-Robots-Tag: noindex
+  Cache-Control: public, max-age=300
+/sets/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+
+# Pages keep the default: ask again every time. These rules reach the 404 of a missing file too, which a visitor can
+# meet while a deploy goes out, so even names with a hash are fresh for an hour only and then checked behind the page.
+/_astro/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=31536000
+/images/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+/studio-fonts/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+# Page.astro asks for these with ?v=, which changes with their text.
+/theme.js
+  Cache-Control: public, max-age=3600
+/language.js
+  Cache-Control: public, max-age=3600
+/ui.js
+  Cache-Control: public, max-age=3600
+/view-transition.css
+  Cache-Control: public, max-age=3600
 
 /packs/index.json
   Cache-Control: public, max-age=300

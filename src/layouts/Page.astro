@@ -2,6 +2,9 @@
 import { siteOrigin } from "../lib/site.js";
 import { localeFor, translator } from "../lib/i18n.js";
 import { LOCALE_PREFIX, splitLocalePath } from "../lib/locale.js";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import "../styles/site.css";
 import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/geist-mono/wght.css";
@@ -27,6 +30,10 @@ const portuguese = new URL(LOCALE_PREFIX["pt-BR"] + englishPath, siteOrigin).hre
 const canonical = locale === "pt-BR" && translated ? portuguese : plain;
 const ogImage = new URL("/images/og-card.png", siteOrigin).href;
 const pageTitle = fullTitle ?? `${title} | Streamerz`;
+// Files outside the build have no hash in their name: their address changes with their text, so browsers can keep them.
+const [viewTransition, themeScript, languageScript, uiScript] = await Promise.all(
+  ["/view-transition.css", "/theme.js", "/language.js", "/ui.js"].map(async (path) =>
+    `${path}?v=${createHash("sha256").update(await readFile("public" + path)).digest("hex").slice(0, 8)}`));
 const navLinks = [
   ["/studio/", "Studio", "palette"],
   ["/marketplace/", "Marketplace", "store"],
@@ -63,7 +70,7 @@ const isCurrent = (url: string) =>
 <html lang={locale}>
   <head>
     <meta charset="utf-8" />
-    <link rel="stylesheet" href="/view-transition.css" />
+    <link rel="stylesheet" href={viewTransition} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
@@ -94,10 +101,11 @@ const isCurrent = (url: string) =>
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090b" />
     <link rel="icon" type="image/svg+xml" href="/images/streamerz.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
+    <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
     <link rel="expect" href="#main" blocking="render" />
-    <script is:inline src="/theme.js" blocking="render"></script>
-    <script defer src="/language.js"></script>
-    <script defer src="/ui.js"></script>
+    <script is:inline src={themeScript} blocking="render"></script>
+    <script defer src={languageScript}></script>
+    <script defer src={uiScript}></script>
     <title>{pageTitle}</title>
     <slot name="head" />
   </head>

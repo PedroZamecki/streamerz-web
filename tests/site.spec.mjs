@@ -896,6 +896,24 @@ test("a visitor downloads no words, sign-in or packager they don't use", async (
   expect(await loaded("/pt-br/marketplace/")).toEqual(["Página não encontrada"]);
 });
 
+test("browsers keep the files of a page and ask again for the page itself", async ({ request }) => {
+  const kept = async (path) => {
+    const answer = await request.get(path);
+    expect(answer.status(), path).toBe(200);
+    return answer.headers()["cache-control"];
+  };
+  for (const path of ["/", "/pt-br/", "/guides/"]) expect(await kept(path)).toBe("public, max-age=0, must-revalidate");
+  const html = await (await request.get("/")).text();
+  const files = [...html.matchAll(/(?:href|src)="(\/(?:_astro\/|[\w-]+\.(?:js|css)\?v=)[^"]+)"/g)].map(([, path]) => path);
+  expect(files.filter((path) => path.includes("?v="))).toHaveLength(4);
+  for (const path of files) expect(await kept(path), path).toMatch(/^public, max-age=3600/);
+  expect(await kept("/images/streamerz.svg")).toMatch(/^public, max-age=3600/);
+  expect(await kept("/sets/doodles/chat")).toBe("public, max-age=300");
+  expect(await kept("/sets/fonts/cinzel-decorative.woff2")).toMatch(/^public, max-age=3600/);
+  // A missing file must not stay missing in a browser for long.
+  expect((await request.get("/_astro/missing.js")).headers()["cache-control"]).not.toContain("immutable");
+});
+
 test("a page has the same styles in every language", async ({ request }) => {
   const styles = async (path) => {
     const html = await (await request.get(path)).text();
