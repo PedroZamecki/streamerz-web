@@ -5,6 +5,9 @@ import { closeCamera, openCamera } from "./camera.js";
 import { STREAMS, stream } from "./stage.js";
 import "./feed.js";
 
+// Building the particles takes a moment. The page's own words are on screen first.
+await new Promise((painted) => { requestAnimationFrame(() => setTimeout(painted)); });
+
 const canvas = document.getElementById("field");
 const field = canvas && startField(canvas);
 const form = document.getElementById("prompt");
