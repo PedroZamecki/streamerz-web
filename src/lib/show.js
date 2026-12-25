@@ -80,8 +80,7 @@ function wave(force = 1) {
 }
 
 const COMMANDS = {
-  async raid(sound) {
-    void sound;
+  async raid() {
     field.color("#9146ff");
     await field.hold({ words: `${words.raid} 250`, color: "#a970ff" });
     for (const part of [0.35, 0.3, 0.25, 0.2]) { field.rush(part, 1); await field.wait(170); }

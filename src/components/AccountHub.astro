@@ -271,12 +271,6 @@ const { heading = "Account", localOnly = false } = Astro.props;
     text-align: center;
     overflow-wrap: anywhere;
   }
-  .account-shell:has(#account[hidden], #account[data-pairing]) :global(.section-head) {
-    justify-content: center;
-    padding: 0;
-    border: 0;
-  }
-  .account-shell:has(#account[data-pairing]) :global(.section-head p) { display: none; }
   #desktop-approval:not([hidden]) ~ #account .account-person { display: none; }
   #desktop-approval:not([hidden]) ~ #account .account-identity {
     background: transparent;
