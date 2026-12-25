@@ -214,6 +214,8 @@ if (field && streams) {
     const now = on;
     coming = setTimeout(() => { if (on === now) now.alert(STREAMS[order[side][0]].alert); }, 900);
   }
+  // It goes before the points do.
+  streams.addEventListener("field:leave", () => { turns = 0; leave(); });
   setInterval(() => {
     if (document.hidden) return;
     if (field.shape !== streams) {

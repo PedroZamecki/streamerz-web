@@ -775,6 +775,42 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("the particles stay where the page has their shape, at any scroll", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", colorScheme: "dark" });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await page.addStyleTag({ content: ".site-header, .dock { visibility: hidden !important; }" });
+  // How far the lit rows are from the top and bottom of the title's own box.
+  const edges = async () => {
+    const box = await page.locator("h1").boundingBox();
+    const picture = (await page.screenshot({ animations: "disabled" })).toString("base64");
+    return page.evaluate(async ({ picture, box }) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), (c) => c.charCodeAt(0))]));
+      const pad = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      pad.drawImage(image, 0, 0);
+      const rows = [];
+      for (let y = 0; y < image.height; y += 1) {
+        const line = pad.getImageData(0, y, image.width, 1).data;
+        let lit = 0;
+        for (let x = 0; x < line.length; x += 4) if (line[x] > 170) lit += 1;
+        if (lit > 12) rows.push(y);
+      }
+      return [rows[0] - box.y, rows.at(-1) - box.y];
+    }, { picture, box });
+  };
+  await page.waitForTimeout(500);
+  const [top, bottom] = await edges();
+  for (const scroll of [40, 97, 150]) {
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), scroll);
+    await page.waitForTimeout(200);
+    const now = await edges();
+    expect(Math.abs(now[0] - top)).toBeLessThan(5);
+    expect(Math.abs(now[1] - bottom)).toBeLessThan(5);
+  }
+  await context.close();
+});
+
 test("the home page reads well where the particles can't run", async ({ page }) => {
   const errors = troubles(page);
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
