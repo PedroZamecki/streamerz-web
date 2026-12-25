@@ -3,9 +3,8 @@ import { OAUTH_PROVIDERS } from "./catalog.js";
 import { apiJson, downloadOverlayZip, formatMoney, getAuthClient, getPilotConfig } from "./client-api.js";
 import { iconEl } from "./icons.js";
 import { siteOrigin } from "./site.js";
-import { translator } from "./i18n.js";
+import { t } from "./words.js";
 
-const t = translator(document.documentElement.lang);
 const el = (id) => document.getElementById(id);
 const download = (design) => downloadOverlayZip(design)
   .catch(() => notice(t("Export failed. Check your connection and try again.")));

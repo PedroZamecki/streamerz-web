@@ -5,6 +5,7 @@ import "../styles/marketplace.css";
 import Dialog from "../components/Dialog.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
+import Words from "../components/Words.astro";
 import { readFile } from "node:fs/promises";
 import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
 import { pictureSize } from "../lib/picture-size.js";
@@ -93,14 +94,14 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
   </Dialog>
 </Page>
 
+<Words />
 <script>
-  import { translator } from "../lib/i18n.js";
   import { BUILTIN_OVERLAYS } from "../lib/catalog.js";
   import { apiJson, downloadOverlayZip, formatMoney, getCurrentSession } from "../lib/client-api.js";
   import { iconEl } from "../lib/icons.js";
+  import { t } from "../lib/words.js";
 
   const locale = document.documentElement.lang;
-  const t = translator(locale);
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const searchInput = el<HTMLInputElement>("mk-search");
   const catSelect = el<HTMLSelectElement>("mk-category");

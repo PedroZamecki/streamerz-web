@@ -4,6 +4,7 @@ import InputField from "./InputField.astro";
 import Dialog from "./Dialog.astro";
 import PageHeader from "./PageHeader.astro";
 import Icon from "./Icon.astro";
+import Words from "./Words.astro";
 
 const locale = localeFor(Astro.url.pathname);
 const t = translator(locale);
@@ -256,6 +257,7 @@ const { heading = "Account", localOnly = false } = Astro.props;
   <div class="modal-actions" id="hub-dialog-actions"></div>
 </Dialog>
 
+<Words />
 <script>
   import "../lib/account-hub.js";
 </script>

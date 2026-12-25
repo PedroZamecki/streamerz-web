@@ -3,7 +3,6 @@
 // rules of /studio-live.css through CSSOM, already validated.
 import { apiJson, downloadOverlayZip, getCurrentSession } from "./client-api.js";
 import { iconButton, listRow } from "./dom.js";
-import { translator } from "./i18n.js";
 import { ICONS, iconEl } from "./icons.js";
 import { renderOverlay } from "./overlay-runtime.js";
 import { PRESETS, ROLES, contrast, contrastReport, extractPalette, fixContrast, normalizeHex, parseHex } from "./palette.js";
@@ -21,9 +20,9 @@ import {
   withPalette,
   writeStudioDraft,
 } from "./templates.js";
+import { t } from "./words.js";
 
 const locale = document.documentElement.lang;
-const t = translator(locale);
 const el = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const form = el("studio-form");

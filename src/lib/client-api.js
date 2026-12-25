@@ -1,5 +1,5 @@
 // Shared browser client for Streamerz Web API, optional Supabase Auth, and .streamerz downloads.
-import { translator } from "./i18n.js";
+import { t } from "./words.js";
 import { FONT_FILES, packageOverlay } from "./templates.js";
 
 let pilotPromise = null;
@@ -92,7 +92,7 @@ export async function downloadOverlayZip(design) {
 }
 
 export function formatMoney(cents, currency = "USD", locale = "en-US") {
-  if (!cents) return translator(locale)("Free");
+  if (!cents) return t("Free");
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: currency === "BRL" ? "BRL" : "USD",

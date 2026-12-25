@@ -1,15 +1,12 @@
 // The search box of every page (Ctrl K or /). Its list is fetched the first time it opens and kept in memory.
-import { iconEl } from "./icons.js";
-import { translator } from "./i18n.js";
-
 const lang = document.documentElement.lang === "pt-BR" ? "pt-BR" : "en";
-const t = translator(lang);
 const dialog = document.getElementById("search");
 const input = dialog?.querySelector("input");
 const list = dialog?.querySelector("[role=listbox]");
 const note = dialog?.querySelector("[data-search-note]");
-const ICON = { page: "arrow-right", guide: "book-open", overlay: "layers", trigger: "zap", action: "play" };
-const KIND = { guide: t("Guide"), overlay: t("Overlay"), trigger: t("Trigger"), action: t("Action") };
+// A row of each kind and the words come from Page.astro, with its icons and in the page's language.
+const rows = dialog?.querySelector("template").content;
+const words = dialog?.dataset;
 const MOST = 40;
 let entries = null;
 let loading = null;
@@ -20,7 +17,7 @@ const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase
 function load() {
   loading ??= fetch(`/search/${lang}.json`, { signal: AbortSignal.timeout(15000) })
     .then((response) => { if (!response.ok) throw new Error(String(response.status)); return response.json(); })
-    .then((rows) => { entries = rows.map(([name, kind, href, group = ""]) => ({ name, kind, href, group, key: plain(name), all: plain(`${name} ${group}`) })); })
+    .then((found) => { entries = found.map(([name, kind, href, group = ""]) => ({ name, kind, href, group, key: plain(name), all: plain(`${name} ${group}`) })); })
     // A failed download is tried again with the next key.
     .finally(() => { loading = null; });
   return loading;
@@ -52,26 +49,21 @@ function choose(index) {
 async function show() {
   if (!entries) {
     try { await load(); } catch {
-      note.textContent = t("Search is not available right now. Check your connection.");
+      note.textContent = words.offline;
       note.hidden = false;
       return;
     }
   }
   const found = find(input.value);
   list.replaceChildren(...found.map(({ name, kind, href, group }, i) => {
-    const row = document.createElement("a");
+    const row = rows.querySelector(`[data-kind="${kind}"]`).cloneNode(true);
     row.id = `search-${i}`;
     row.href = href;
-    row.setAttribute("role", "option");
-    row.tabIndex = -1;
-    const title = document.createElement("span");
-    title.textContent = name;
-    const where = document.createElement("small");
-    where.textContent = group || KIND[kind] || "";
-    row.append(iconEl(ICON[kind], 16), title, where);
+    row.querySelector("span").textContent = name;
+    row.querySelector("small").textContent = group || words[kind] || "";
     return row;
   }));
-  note.textContent = t("Nothing found.");
+  note.textContent = words.empty;
   note.hidden = found.length > 0;
   choose(0);
 }

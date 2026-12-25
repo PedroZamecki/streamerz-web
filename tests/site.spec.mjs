@@ -839,6 +839,7 @@ for (const locale of ["en-US", "pt-BR"]) {
     down = false;
     await box.fill("play sound");
     await expect(page.getByRole("option").first()).toContainText("Play Sound");
+    await expect(page.getByRole("option").first().locator("svg")).toBeVisible();
     await expect(page.locator("[data-search-note]")).toBeHidden();
     await box.fill("zzzzqqq");
     await expect(page.locator("[data-search-note]")).toBeVisible();
@@ -860,6 +861,16 @@ for (const locale of ["en-US", "pt-BR"]) {
     await context.close();
   });
 }
+
+test("the search box of a missing page speaks Portuguese", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "pt-BR" });
+  const page = await context.newPage();
+  await page.goto("/nothing-here/");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Buscar" }).fill("zzzzqqq");
+  await expect(page.locator("[data-search-note]")).toHaveText("Nada encontrado.");
+  await context.close();
+});
 
 test("a page has the same styles in every language", async ({ request }) => {
   const styles = async (path) => {

@@ -1,0 +1,12 @@
+---
+// Before the scripts of a page that write text of their own: they run in this order.
+import { localeFor } from "../lib/i18n.js";
+---
+
+{localeFor(Astro.url.pathname) === "pt-BR" && (
+  <script>
+    import { portuguese } from "../lib/i18n.js";
+    import { addWords } from "../lib/words.js";
+    addWords(portuguese);
+  </script>
+)}

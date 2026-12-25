@@ -27,11 +27,11 @@
     root.lang = localeFor(savedChoice());
     if (root.lang === "pt-BR") {
       const labels = JSON.parse(document.getElementById("fallback-labels").dataset.pt);
-      for (const item of document.querySelectorAll(".site-header *, .site-footer *, .skip-link")) {
+      for (const item of document.querySelectorAll(".site-header *, .site-footer *, .skip-link, #search, #search *")) {
         if (!item.childElementCount && Object.hasOwn(labels, item.textContent)) {
           item.textContent = labels[item.textContent];
         }
-        for (const attr of ["title", "aria-label", "data-theme-label", "data-theme-name"]) {
+        for (const attr of item.getAttributeNames()) {
           const text = item.getAttribute(attr);
           if (Object.hasOwn(labels, text)) item.setAttribute(attr, labels[text]);
         }

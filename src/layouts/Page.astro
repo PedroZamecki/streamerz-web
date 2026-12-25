@@ -39,6 +39,14 @@ const themeChoices = [
   ["dark", "Dark", "moon"],
 ] as const;
 
+const searchKinds = [
+  ["page", "arrow-right"],
+  ["guide", "book-open"],
+  ["overlay", "layers"],
+  ["trigger", "zap"],
+  ["action", "play"],
+] as const;
+
 const languageChoices = [
   ["browser", t("Browser"), undefined],
   ["en", "English", "en"],
@@ -214,7 +222,9 @@ const isCurrent = (url: string) =>
       <slot />
     </main>
 
-    <dialog id="search" class="modal" closedby="any" aria-label={t("Search")}>
+    <dialog id="search" class="modal" closedby="any" aria-label={t("Search")}
+      data-guide={t("Guide")} data-overlay={t("Overlay")} data-trigger={t("Trigger")} data-action={t("Action")}
+      data-empty={t("Nothing found.")} data-offline={t("Search is not available right now. Check your connection.")}>
       <label class="search-field">
         <Icon name="search" size={18} />
         <input type="search" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list"
@@ -223,6 +233,11 @@ const isCurrent = (url: string) =>
       </label>
       <div id="search-list" role="listbox" aria-label={t("Results")}></div>
       <p data-search-note role="status" hidden></p>
+      <template>
+        {searchKinds.map(([kind, icon]) => (
+          <a data-kind={kind} role="option" tabindex="-1"><Icon name={icon} size={16} /><span></span><small></small></a>
+        ))}
+      </template>
     </dialog>
 
     <footer class="site-footer">

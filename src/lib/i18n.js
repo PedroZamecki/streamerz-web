@@ -1,4 +1,5 @@
 import { splitLocalePath } from "./locale.js";
+import { say } from "./words.js";
 
 export const localizedRoutes = [
   "/", "/account/", "/pilot/", "/studio/", "/marketplace/", "/guides/", "/guides/install/",
@@ -11,16 +12,11 @@ export function localeFor(path) {
 }
 
 export function translator(locale) {
-  return (message, values = {}) => {
-    const translated = locale === "pt-BR" && Object.hasOwn(portuguese, message)
-      ? portuguese[message]
-      : message;
-    return translated.replace(/\{(\w+)\}/g, (placeholder, key) =>
-      Object.hasOwn(values, key) ? String(values[key]) : placeholder);
-  };
+  const dictionary = locale === "pt-BR" ? portuguese : {};
+  return (message, values) => say(dictionary, message, values);
 }
 
-const portuguese = {
+export const portuguese = {
   "Page not found": "Página não encontrada",
   "Private beta": "Beta privado",
   Language: "Idioma",
