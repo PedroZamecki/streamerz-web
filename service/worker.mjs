@@ -808,8 +808,8 @@ export async function servePage(request, env) {
     const translated = new URL(url);
     translated.pathname = LOCALE_PREFIX[locale] + url.pathname;
     const candidate = await env.ASSETS.fetch(new Request(translated, request));
-    // Untranslated pages and asset redirects fall back to the English build.
-    if (candidate.status === 200) {
+    // Untranslated pages and asset redirects fall back to the English build. 304: the browser has this page already.
+    if (candidate.status === 200 || candidate.status === 304) {
       response = candidate;
       served = locale;
     }
