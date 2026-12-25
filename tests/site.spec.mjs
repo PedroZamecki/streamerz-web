@@ -900,9 +900,9 @@ test("the overlay pages of the home page rest out of sight and carry on in sight
   await page.goto("/");
   await page.locator("#sets").scrollIntoViewIfNeeded();
   await expect(page.locator("#sets .screen.wide iframe")).toHaveCount(5);
-  const drawn = async () => {
+  await page.frameLocator('#sets .screen.wide iframe[data-page="background"]').locator("canvas").waitFor({ state: "attached" });
+  const drawn = () => {
     const background = page.frames().find((frame) => frame.url().includes("/doodles/background#"));
-    await background.waitForSelector("canvas", { state: "attached" });
     return background.evaluate(async () => {
       const brush = CanvasRenderingContext2D.prototype, own = brush.drawImage;
       let calls = 0;
