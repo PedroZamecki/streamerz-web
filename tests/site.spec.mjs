@@ -896,6 +896,29 @@ test("a visitor downloads no words, sign-in or packager they don't use", async (
   expect(await loaded("/pt-br/marketplace/")).toEqual(["Página não encontrada"]);
 });
 
+test("the overlay pages of the home page rest out of sight and carry on in sight", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#sets").scrollIntoViewIfNeeded();
+  await expect(page.locator("#sets .screen.wide iframe")).toHaveCount(5);
+  const drawn = async () => {
+    const background = page.frames().find((frame) => frame.url().includes("/doodles/background#"));
+    await background.waitForSelector("canvas", { state: "attached" });
+    return background.evaluate(async () => {
+      const brush = CanvasRenderingContext2D.prototype, own = brush.drawImage;
+      let calls = 0;
+      brush.drawImage = function (...args) { calls += 1; return own.apply(this, args); };
+      await new Promise((done) => setTimeout(done, 600));
+      brush.drawImage = own;
+      return calls;
+    });
+  };
+  await expect.poll(drawn).toBeGreaterThan(0);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect.poll(drawn).toBe(0);
+  await page.locator("#sets").scrollIntoViewIfNeeded();
+  await expect.poll(drawn).toBeGreaterThan(0);
+});
+
 test("browsers keep the files of a page and ask again for the page itself", async ({ request }) => {
   const kept = async (path) => {
     const answer = await request.get(path);
