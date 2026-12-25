@@ -872,6 +872,30 @@ test("the search box of a missing page speaks Portuguese", async ({ browser }) =
   await context.close();
 });
 
+test("a visitor downloads no words, sign-in or packager they don't use", async ({ page }) => {
+  await page.route("**/api/pilot", (route) => route.fulfill({
+    json: { enabled: true, url: "http://auth.test", key: "test-public-key" },
+  }));
+  const scripts = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/_astro/") && response.url().endsWith(".js")) scripts.push(response.text());
+  });
+  const loaded = async (path) => {
+    scripts.length = 0;
+    await page.goto(path, { waitUntil: "networkidle" });
+    const code = (await Promise.all(scripts)).join("\n");
+    return ["Página não encontrada", "GoTrueClient", "filename too long"].filter((text) => code.includes(text));
+  };
+  for (const path of ["/", "/guides/", "/marketplace/"]) expect(await loaded(path), path).toEqual([]);
+  // A saved session needs the auth library.
+  await page.evaluate(() => localStorage.setItem("streamerz-pilot-auth.test", "{}"));
+  expect(await loaded("/marketplace/")).toEqual(["GoTrueClient"]);
+  await page.evaluate(() => localStorage.clear());
+  // Portuguese is picked by visiting it, so it comes last.
+  expect(await loaded("/pt-br/")).toEqual([]);
+  expect(await loaded("/pt-br/marketplace/")).toEqual(["Página não encontrada"]);
+});
+
 test("a page has the same styles in every language", async ({ request }) => {
   const styles = async (path) => {
     const html = await (await request.get(path)).text();
