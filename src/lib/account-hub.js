@@ -210,6 +210,11 @@ async function start() {
   const loadedTabs = new Set();
   const loadingTabs = new Map();
 
+  function forgetTabs() {
+    loadedTabs.clear();
+    loadingTabs.clear();
+  }
+
   function ensureTab(target) {
     if (!session || loadedTabs.has(target)) return;
     if (loadingTabs.has(target)) return loadingTabs.get(target);
@@ -226,10 +231,11 @@ async function start() {
     };
     const loader = loaders[target];
     if (!loader) return;
-    const run = loader().then((ok) => {
-      if (ok) loadedTabs.add(target);
-    }).finally(() => {
+    // A load the account changed under (forgetTabs) no longer counts for the one signed in now.
+    const run = loader().catch(() => false).then((ok) => {
+      if (loadingTabs.get(target) !== run) return;
       loadingTabs.delete(target);
+      if (ok) loadedTabs.add(target);
     });
     loadingTabs.set(target, run);
     return run;
@@ -790,7 +796,7 @@ async function start() {
 
   async function refreshAll() {
     if (!session) return;
-    loadedTabs.clear();
+    forgetTabs();
     await Promise.all([
       ensureTab("profile"),
       activeTab === "profile" ? null : ensureTab(activeTab),
@@ -844,7 +850,7 @@ async function start() {
       if (pairing) showPairing(next);
       else refreshAll();
     } else {
-      loadedTabs.clear();
+      forgetTabs();
       notice(callbackFailed ? t("Google sign-in was not completed. Try again.") :
         pairing ? t("Sign in to connect Streamerz.") : "");
       callbackFailed = false;
