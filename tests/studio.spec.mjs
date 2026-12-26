@@ -286,6 +286,16 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("the prompt says when it could not load, and works again after", async ({ page }) => {
+  await page.route("**/studio-prompt*.js", (route) => route.abort());
+  await page.goto("/studio/");
+  await page.getByRole("button", { name: "Preview prompt" }).click();
+  await expect(page.locator("#studio-status")).toHaveText("Could not complete the request. Try again.");
+  await page.unroute("**/studio-prompt*.js");
+  await page.getByRole("button", { name: "Preview prompt" }).click();
+  await expect(page.locator("#prompt-text")).toHaveValue(/Streamerz/);
+});
+
 test("every exported overlay runs on its own page", async ({ browser }) => {
   const context = await browser.newContext({ locale: "en-US" });
   const studio = await context.newPage();

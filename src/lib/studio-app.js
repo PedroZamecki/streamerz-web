@@ -806,7 +806,19 @@ form.addEventListener("submit", (event) => {
 
 const promptDialog = el("prompt-dialog");
 let promptMod = null;
-const loadPrompt = () => (promptMod ??= import("./studio-prompt.js").catch((error) => { promptMod = null; throw error; }));
+const loadPrompt = () => (promptMod ??= import("./studio-prompt.js").catch(() => { promptMod = null; return {}; }));
+// Loaded when the pointer or the focus gets to its buttons: some browsers refuse the clipboard after a click that
+// waited for the network.
+for (const button of [el("st-copy-prompt"), el("st-view-prompt")]) {
+  for (const event of ["pointerenter", "pointerdown", "focus"]) button.addEventListener(event, loadPrompt, { once: true, passive: true });
+}
+
+async function promptText() {
+  if (!validForm()) return "";
+  const { buildPrompt } = await loadPrompt();
+  if (!buildPrompt) status.textContent = t("Could not complete the request. Try again.");
+  return buildPrompt?.(draft, locale) ?? "";
+}
 
 function showPrompt(text, blocked) {
   el("prompt-text").value = text;
@@ -823,16 +835,14 @@ async function copyText(text) {
   }
 }
 el("st-copy-prompt").addEventListener("click", async () => {
-  if (!validForm()) return;
-  const { buildPrompt } = await loadPrompt();
-  const text = buildPrompt(draft, locale);
+  const text = await promptText();
+  if (!text) return;
   if (await copyText(text)) status.textContent = t("Prompt copied");
   else showPrompt(text, true);
 });
 el("st-view-prompt").addEventListener("click", async () => {
-  if (!validForm()) return;
-  const { buildPrompt } = await loadPrompt();
-  showPrompt(buildPrompt(draft, locale), false);
+  const text = await promptText();
+  if (text) showPrompt(text, false);
 });
 el("prompt-copy").addEventListener("click", async () => {
   const area = el("prompt-text");
