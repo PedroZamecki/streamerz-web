@@ -15,13 +15,13 @@ const out = path.resolve("public/images/overlays");
 const scratch = await mkdtemp(path.join(tmpdir(), "overlay-pictures-"));
 await mkdir(path.join(out, "keys"), { recursive: true });
 
-// Size of the source, how many times Test is pressed, and what to wait for.
+// Size of the source, how many times Test is pressed, how long to wait after, and between two presses.
 const SHOTS = {
   "ad": [620, 200], "alert-box": [820, 520], "alerts": [560, 600, 4], "chat": [520, 420, 5], "chat-aloud": [640, 240],
   "chat-dock": [360, 420, 6], "clock": [460, 200], "control-dock": [380, 420], "countdown-to": [620, 260], "credits": [700, 620, 1, 9000],
-  "danmaku": [1100, 340, 4, 3600], "emote-wall": [700, 420, 4, 1600], "goal": [820, 180], "now-playing": [760, 220], "poll": [640, 460],
+  "danmaku": [1100, 560, 4, 1800, 900], "emote-wall": [700, 420, 4, 1500, 1500], "goal": [820, 180], "now-playing": [760, 220], "poll": [640, 460],
   "scene-banner": [760, 240], "song-queue": [640, 360], "sound-board": [380, 360], "starting-soon": [1280, 720], "studio": [720, 220],
-  "subathon": [720, 300], "tiktok-gifts": [520, 300, 3], "top-gifters": [560, 420], "viewers": [620, 160], "wheel": [560, 640, 1, 7500],
+  "subathon": [720, 300], "tiktok-gifts": [520, 300, 3], "top-gifters": [560, 420], "viewers": [860, 160], "wheel": [560, 640, 1, 7500],
 };
 // Settings that only make sense with a value of one's own.
 const VALUES = {
@@ -64,10 +64,10 @@ const picture = async (page, name) => {
 };
 
 async function widget(slug, name) {
-  const [width, height, times = 1, wait = 1500] = SHOTS[slug];
+  const [width, height, times = 1, wait = 1500, between = 250] = SHOTS[slug];
   if (VALUES[slug]) await ask({ request: "StreamerzSetGroupVariables", group: name, values: VALUES[slug] });
   const { page, id } = await open(name, slug === "studio" ? "alerts" : undefined, width, height, 2);
-  for (let i = 0; i < times; i += 1) { await act("overlays", "test", id); await page.waitForTimeout(250); }
+  for (let i = 0; i < times; i += 1) { await act("overlays", "test", id); await page.waitForTimeout(between); }
   if (slug === "viewers") await ask({ request: "StreamerzOverlayPublish", topic: "viewers", value: { total: 312, twitch: 184, youtube: 71, kick: 57 } });
   // Its voice needs one installed; the caption is what a picture can show.
   if (slug === "chat-aloud") await page.evaluate(() => { caption.textContent = "noodle: good evening chat!"; caption.hidden = false; });
