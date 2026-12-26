@@ -35,8 +35,7 @@ const [viewTransition, themeScript, languageScript, uiScript] = await Promise.al
   ["/view-transition.css", "/theme.js", "/language.js", "/ui.js"].map(async (path) =>
     `${path}?v=${createHash("sha256").update(await readFile("public" + path)).digest("hex").slice(0, 8)}`));
 const navLinks = [
-  ["/studio/", "Studio", "palette"],
-  ["/marketplace/", "Marketplace", "store"],
+  ["/marketplace/", "Overlays", "layers"],
   ["/guides/", "Guides", "book-open"],
 ] as const;
 
@@ -195,7 +194,7 @@ const isCurrent = (url: string) =>
             </span>
           </a>
 
-          <DownloadLink class="btn btn-primary desktop-only" label={t("Install")} />
+          <DownloadLink class="btn btn-primary desktop-only" label={t("Download")} />
 
           <button
             type="button"
@@ -220,7 +219,7 @@ const isCurrent = (url: string) =>
               ))
             }
             <a href={repo}><Icon name="github" size={16} /><span>GitHub</span></a>
-            <DownloadLink class="btn btn-primary" label={t("Install")} />
+            <DownloadLink class="btn btn-primary" label={t("Download")} />
           </nav>
         </div>
       </div>
@@ -257,8 +256,7 @@ const isCurrent = (url: string) =>
         </a>
         <nav class="footer-links" aria-label={t("Footer")}>
           <a href={downloads} data-release-version>{t("Releases")}</a>
-          <a href="/studio/">{t("Studio")}</a>
-          <a href="/marketplace/">{t("Marketplace")}</a>
+          <a href="/marketplace/">{t("Overlays")}</a>
           <a href="/guides/">{t("Guides")}</a>
           <a href="/privacy/">{t("Privacy")}</a>
           <a href="/terms/">{t("Terms")}</a>

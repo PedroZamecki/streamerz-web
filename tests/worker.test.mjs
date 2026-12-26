@@ -402,6 +402,12 @@ test("pages are served in the visitor's language at the same URL", async () => {
     },
   };
   const page = (path, headers = {}) => worker.fetch(new Request("https://streamerz.app" + path, { headers }), env);
+  // The overlay maker had its own page. Links to it lead to the overlays, in either language.
+  for (const path of ["/studio", "/studio/", "/studio/?template=goal", "/pt-br/studio/"]) {
+    const moved = await page(path);
+    assert.equal(moved.status, 301, path);
+    assert.equal(moved.headers.get("Location"), "https://streamerz.app/marketplace/");
+  }
 
   let res = await page("/guides/chat/", { "Accept-Language": "pt-BR,en;q=0.5" });
   assert.equal(await res.text(), "/pt-br/guides/chat/");

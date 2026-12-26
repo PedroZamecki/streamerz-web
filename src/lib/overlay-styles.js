@@ -1,5 +1,5 @@
-// The six looks a Studio design can have, the same ones the desktop's generator draws: what the panel is made
-// of, the lettering and how an alert arrives. Every word sits on a flat color, so its contrast can be promised.
+// The six looks an overlay can have, the same ones the desktop draws: what the panel is made
+// of and its lettering. Every word sits on a flat color, so its contrast can be promised.
 
 /** The files behind the lettering. They travel inside every exported package. */
 export const STYLE_FONTS = [
@@ -16,8 +16,3 @@ export const STYLE_FONTS = [
 ];
 
 export const STYLES = ["poster", "comic", "arcade", "scrapbook", "film", "deco"];
-
-/** The styles whose waiting screen writes on a sheet; the others write on the background itself. */
-export const SHEET_STYLES = ["comic", "scrapbook", "deco"];
-
-export { STYLE_CSS, fontFaces } from "./overlay-export.js";

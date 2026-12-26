@@ -7,7 +7,7 @@ const t = translator(locale);
 
 ---
 
-<Legal title={t("Terms")} heading={t("Terms of use")} description={t("Terms of use for Streamerz Web, Overlay Studio, optional accounts, and Marketplace.")}>
+<Legal title={t("Terms")} heading={t("Terms of use")} description={t("Terms of use for the Streamerz website, optional accounts and the Marketplace.")}>
     <h2>{locale === "pt-BR" ? "Aplicativo e código aberto" : "Desktop app & open source"}</h2>
     <p>
       {locale === "pt-BR" ? <>
@@ -16,15 +16,6 @@ const t = translator(locale);
       The Streamerz desktop application and website are published under the MIT License on{" "}
       <a href={repo}>GitHub</a>. You run the desktop app locally on your own hardware and are
       responsible for complying with Twitch, Kick, YouTube, TikTok, and Spotify platform rules.
-      </>}
-    </p>
-    <h2>{t("Overlay Studio")}</h2>
-    <p>
-      {locale === "pt-BR" ? <>
-        Você mantém a propriedade dos overlays que cria e exporta com o Estúdio. Rascunhos criados sem login ficam apenas no armazenamento do seu navegador.
-      </> : <>
-      You keep ownership of overlays you design and export with Overlay Studio. Signed-out drafts
-      stay in your browser storage only.
       </>}
     </p>
     <h2>{t("Optional accounts & backups")}</h2>

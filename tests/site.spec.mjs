@@ -23,22 +23,20 @@ for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const [theme, ink] of [["light", "rgb(250, 250, 250)"], ["dark", "rgb(24, 24, 27)"]]) {
       await page.emulateMedia({ colorScheme: theme });
-      for (const route of ["/studio/", "/marketplace/"]) {
+      for (const route of ["/", "/guides/install/"]) {
         await page.goto(route);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(page.locator(`.brand .logo-${theme}:visible`)).toHaveCount(2);
         await expect(page.locator(".brand img:visible")).toHaveCount(2);
         await expect(page.locator("#theme-trigger .theme-glyph-system")).toBeVisible();
-        const action = route === "/studio/"
-          ? page.locator("#st-export")
-          : page.getByRole("link", { name: "Build in Studio" });
+        const action = page.locator("main .btn-primary").first();
         await expect(action).toHaveCSS("color", ink);
         await expect(action).toHaveCSS("font-weight", "500");
       }
     }
   });
 
-  test("public site, official logo, theme popover, Studio, Marketplace & guides at " + width + "px", async ({
+  test("public site, official logo, theme popover, overlays & guides at " + width + "px", async ({
     page,
     request,
   }) => {
@@ -153,40 +151,14 @@ for (const width of [375, 1280]) {
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // Overlay Studio: switch templates, inspect JSON, export valid .streamerz zip
-    await page.goto("/studio/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overlay Studio");
-    const selectTemplate = (kind) => page.locator(`#template-tabs button[data-kind="${kind}"]`).click();
-    await page.getByLabel("Name", { exact: true }).fill("My stream clock");
-    await selectTemplate("goal");
-    await expect(page.locator("#stage-render")).toHaveClass("ov ov-goal");
-    await page.locator('[data-style-name="comic"]').click();
-    await selectTemplate("starting-soon");
-    await selectTemplate("clock");
-    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("My stream clock");
+    // The overlay maker is gone; its address leads to the overlays.
     await page.goto("/studio/?template=goal");
-    await expect(page.locator("#stage-render")).toHaveAttribute("data-style", "comic");
-    await page.locator("#open-manifest").click();
-    await expect(page.locator("#manifest-dialog")).toHaveAttribute("open", "");
-    await expect(page.locator("#manifest-preview")).toContainText('"format": 1');
-    await page.locator('#manifest-dialog button[aria-label="Close"]').click();
+    await expect(page).toHaveURL(/\/marketplace\/$/);
 
-    const downloadPromise = page.waitForEvent("download");
-    await page.locator("#st-export").click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/\.streamerz$/);
-    const files = unzipSync(new Uint8Array(await readFile(await download.path())));
-    expect(Object.keys(files).sort()).toEqual([
-      "actions.json",
-      ...["index.html", "overlay.css", "overlay.js", ...FONT_FILES].map((name) => "files/" + name).sort(),
-      "template.json",
-    ]);
-    expect(JSON.parse(strFromU8(files["template.json"])).format).toBe(1);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-
-    // Marketplace: every official overlay searchable & inspectable
+    // Every overlay can be found, says what it is, and opens.
     await page.goto("/marketplace/");
     await expect(page.locator("[data-official-card]")).toHaveCount(BUILTIN_OVERLAYS.length);
+    for (const about of await page.locator("[data-official-card] > p").allTextContents()) expect(about.length).toBeGreaterThan(15);
     await expect(page.locator("#community-section")).toBeHidden();
     await expect(page.locator("#mk-source")).toBeHidden();
     await page.locator("#mk-search").fill("not-an-overlay-12345");
@@ -318,7 +290,7 @@ async function enableFixture(page, options = {}) {
 }
 
 for (const width of [375, 1280]) {
-  test("Account Hub email OTP, backups, channels, devices, reload, withdraw, and sign-out at " + width + "px", async ({ page }) => {
+  test("the account signs in by code, shows what is in it, and recovers from failures at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -358,66 +330,39 @@ for (const width of [375, 1280]) {
       }
     });
 
-    let interested = false;
-    let profile = { user_id: user.id, handle: null, display_name: "", bio: "", creator_enabled: false };
-    const backups = [];
-    let deleteAttempts = 0;
-    const connections = [];
-    const devices = [];
+    let profile = { user_id: user.id, handle: "tester", display_name: "Tester", bio: "Kept as it was.", creator_enabled: true };
+    let backups = [{ id: "30000000-0000-4000-8000-000000000001", label: "Before the marathon", desktop_version: "v1.16.0", size_bytes: 2048, created_at: "2026-12-20T18:00:00Z" }];
+    let devices = [
+      { id: "40000000-0000-4000-8000-000000000001", device_name: "Gaming PC", platform: "windows", app_version: "1.16.0", last_seen_at: "2026-12-24T18:00:00Z", revoked_at: null },
+      { id: "40000000-0000-4000-8000-000000000002", device_name: "Old laptop", platform: "linux", app_version: "1.9.0", last_seen_at: null, revoked_at: "2026-01-01T00:00:00Z" },
+    ];
+    let designs = [{ id: "50000000-0000-4000-8000-000000000001", template_kind: "clock", title: "My clock", config: {}, owned: true, updated_at: "2026-12-01T18:00:00Z" }];
+    const unlocked = [{ id: "50000000-0000-4000-8000-000000000002", template_kind: "pack", title: "Neon pack" }];
+    // Each of these fails the first time, as a bad connection would.
+    const failing = new Set(["GET /api/backups", "DELETE /api/devices/" + devices[0].id]);
 
     await page.route("**/api/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       const method = route.request().method();
       if (path === "/api/pilot" || path === "/api/releases/latest") return route.fallback();
       expect(route.request().headers().authorization).toBe("Bearer " + token);
+      if (failing.delete(method + " " + path)) return route.fulfill({ status: 503, json: {} });
 
-      if (path === "/api/backup-interest") {
-        if (method === "PUT") interested = true;
-        if (method === "DELETE") interested = false;
-        return route.fulfill({ json: { interested } });
+      const without = (list) => list.filter(({ id }) => !path.endsWith(id));
+      if (method === "DELETE") {
+        [backups, devices, designs] = [backups, devices, designs].map(without);
+        return route.fulfill({ json: {} });
       }
       if (path === "/api/profile") {
         if (method === "PUT") profile = { ...profile, ...route.request().postDataJSON() };
         return route.fulfill({ json: { profile } });
       }
-      if (path.startsWith("/api/backups/") && method === "DELETE") {
-        if (++deleteAttempts === 1) return route.fulfill({ status: 503, json: {} });
-        backups.length = 0;
-        return route.fulfill({ json: {} });
-      }
-      if (path === "/api/backups") {
-        if (method === "POST") {
-          const body = route.request().postDataJSON();
-          backups.push({
-            id: "30000000-0000-4000-8000-000000000001",
-            label: body.label,
-            desktop_version: body.desktop_version,
-            size_bytes: 512,
-            checksum_sha256: "a".repeat(64),
-            summary: { actions: 2, commands: 2 },
-            payload: body.payload,
-          });
-          return route.fulfill({ status: 201, json: { id: "30000000-0000-4000-8000-000000000001" } });
-        }
-        return route.fulfill({ json: { backups, maxSnapshots: 5 } });
-      }
-      if (path === "/api/connections") return route.fulfill({ json: { connections } });
+      if (path.startsWith("/api/backups/")) return route.fulfill({ json: { backup: { payload: { theme: "dark" } } } });
+      if (path === "/api/backups") return route.fulfill({ json: { backups, maxSnapshots: 5 } });
       if (path === "/api/devices") return route.fulfill({ json: { devices } });
-      if (path === "/api/devices/pair") {
-        const b = route.request().postDataJSON();
-        devices.push({
-          id: "40000000-0000-4000-8000-000000000001",
-          device_name: b.device_name,
-          platform: b.platform,
-          app_version: b.app_version,
-          pairing_fingerprint: "sz_fixture_1234",
-          revoked_at: null,
-        });
-        return route.fulfill({ status: 201, json: { id: "40000000-0000-4000-8000-000000000001", pairing_fingerprint: "sz_fixture_1234" } });
-      }
-      if (path === "/api/designs") return route.fulfill({ json: { designs: [] } });
-      if (path === "/api/entitlements") return route.fulfill({ json: { published: [], unlocked: [] } });
-      return route.fulfill({ json: {} });
+      if (path === "/api/designs") return route.fulfill({ json: { designs } });
+      if (path === "/api/entitlements") return route.fulfill({ json: { published: [], unlocked } });
+      return route.fulfill({ status: 404, json: {} });
     });
 
     await page.goto("/pilot/");
@@ -426,42 +371,72 @@ for (const width of [375, 1280]) {
     await page.getByLabel("Verification code").fill("123456");
     await page.getByRole("button", { name: "Verify" }).click();
 
-    await page.getByRole("button", { name: "Request cloud backups" }).click();
-    await expect(page.locator("#notice")).toContainText("recorded");
-
-    await expect(page.getByLabel("JSON file")).toHaveAttribute("required", "");
+    // Everything is on one page and says what it is.
+    const part = (name) => page.locator(".account-part", { has: page.getByRole("heading", { name }) });
+    const computers = part("Your computers"), saved = part("Backups"), overlays = part("Overlays and packs");
+    await expect(computers).toContainText("Gaming PC");
+    await expect(computers).toContainText("Windows, Streamerz 1.16.0, last used");
+    await expect(computers).not.toContainText("Old laptop");
+    await expect(overlays).toContainText("Accounts > My packs");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole("button", { name: "Sample" }).click();
-    await expect(page.locator("#backups-list")).toContainText("Sample portable snapshot");
-    await page.getByRole("button", { name: "Delete Sample portable snapshot" }).click();
-    const confirmation = page.getByRole("dialog");
-    await expect(confirmation).toBeVisible();
-    expect(deleteAttempts).toBe(0);
-    await confirmation.getByRole("button", { name: "Confirm" }).click();
-    await expect(confirmation.getByRole("status")).toContainText("Try again");
-    await confirmation.getByRole("button", { name: "Confirm" }).click();
-    await expect(confirmation).toBeHidden();
-    await expect(page.locator("#backups-list")).toContainText("No snapshots yet.");
+    // The cards reach the right edge of the page's title area.
+    const edge = (locator) => locator.evaluate((el) => el.getBoundingClientRect().right);
+    const [container, card] = await Promise.all([edge(page.locator("#account")), edge(computers)]);
+    expect(Math.abs(container - card)).toBeLessThan(1);
 
-    await page.locator('#hub-tabs button[data-tab="connections"]').click();
-    await expect(page.locator("#connections-grid")).toContainText("Kick");
-    await expect(page.locator("#connections-grid button", { hasText: "Coming soon" }).first()).toBeDisabled();
+    // A list that can't be read says so and offers another try.
+    await expect(saved).toContainText("Could not load this.");
+    await saved.getByRole("button", { name: "Try again" }).click();
+    await expect(saved).toContainText("Before the marathon");
+    await expect(saved).toContainText("1 of 5");
+    const [file] = await Promise.all([page.waitForEvent("download"), saved.getByRole("button", { name: "Download: Before the marathon" }).click()]);
+    expect(file.suggestedFilename()).toBe("before-the-marathon.json");
+    expect(JSON.parse(await readFile(await file.path(), "utf8"))).toEqual({ theme: "dark" });
 
-    await page.locator('#hub-tabs button[data-tab="devices"]').click();
-    await page.getByLabel("Computer name").fill("Arch Studio Box");
-    await page.getByRole("button", { name: "Pair device" }).click();
-    await expect(page.locator("#devices-list")).toContainText("Arch Studio Box");
-
-    await page.reload();
-    await page.getByRole("button", { name: "Withdraw backup vote" }).click();
-    await expect(page.getByRole("button", { name: "Request cloud backups" })).toBeVisible();
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
-    expect(interested).toBe(false);
-    expect(authCalls).toContain("/auth/v1/logout");
-    expect(errors).toEqual([
-      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    // A saved overlay is packed as the file Streamerz imports.
+    const [pack] = await Promise.all([page.waitForEvent("download"), overlays.getByRole("button", { name: "Download: My clock" }).click()]);
+    expect(pack.suggestedFilename()).toBe("my-clock.streamerz");
+    const files = unzipSync(new Uint8Array(await readFile(await pack.path())));
+    expect(Object.keys(files).sort()).toEqual([
+      "actions.json",
+      ...["index.html", "overlay.css", "overlay.js", ...FONT_FILES].map((name) => "files/" + name).sort(),
+      "template.json",
     ]);
+    expect(JSON.parse(strFromU8(files["template.json"])).name).toBe("My clock");
+
+    // Nothing goes away without a yes, and one that failed can be tried again.
+    const dialog = page.getByRole("dialog");
+    await computers.getByRole("button", { name: "Sign out: Gaming PC" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    expect(devices).toHaveLength(2);
+    await computers.getByRole("button", { name: "Sign out: Gaming PC" }).click();
+    await dialog.getByRole("button", { name: "Sign out" }).click();
+    await expect(dialog.getByRole("status")).toContainText("Try again");
+    await dialog.getByRole("button", { name: "Sign out" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(computers).toContainText("No computers yet.");
+    for (const [list, name, empty] of [[saved, "Before the marathon", "No backups yet."], [overlays, "My clock", "Neon pack"]]) {
+      await list.getByRole("button", { name: "Delete: " + name }).click();
+      await dialog.getByRole("button", { name: "Delete" }).click();
+      await expect(list).not.toContainText(name);
+      await expect(list).toContainText(empty);
+    }
+
+    // The profile is saved, with what the page doesn't show left as it was.
+    await page.getByLabel("Name", { exact: true }).fill("Tess");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(page.locator("#notice")).toHaveText("Profile saved.");
+    expect(profile).toMatchObject({ handle: "tester", display_name: "Tess", bio: "Kept as it was.", creator_enabled: true });
+    await page.reload();
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Tess");
+    await page.locator(".account-me").getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What an account is for" })).toBeVisible();
+    expect(authCalls).toContain("/auth/v1/logout");
+    expect(errors).toEqual(Array(2).fill(
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    ));
   });
 }
 
@@ -571,17 +546,15 @@ for (const width of [375, 1280]) {
     await expect(account).toHaveAttribute("href", "/account/");
     expect((await account.boundingBox()).x).toBeGreaterThan((await page.getByRole("button", { name: "Idioma" }).boundingBox()).x);
     if (width === 1280) {
-      const install = page.locator("header").getByRole("link", { name: "Instalar" });
+      const install = page.locator("header").getByRole("link", { name: "Baixar" });
       await expect(install).toHaveClass(/btn-primary/);
       expect((await install.boundingBox()).x).toBeGreaterThan((await account.boundingBox()).x);
     }
 
-    await page.locator("footer").getByRole("link", { name: "Marketplace" }).click();
+    await page.locator("footer").getByRole("link", { name: "Overlays" }).click();
     expect(path()).toBe("/marketplace/");
     await expect(page.getByRole("heading", { name: "Caixa de alertas" })).toBeVisible();
-    await page.getByRole("link", { name: "Criar no Estúdio" }).first().click();
-    expect(new URL(page.url()).pathname).toBe("/studio/");
-    await expect(page.getByRole("button", { name: "Exportar .streamerz" })).toBeVisible();
+    await expect(page.getByText("Todos são grátis e vêm com o Streamerz.")).toBeVisible();
 
     await page.goto("/guides/install/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Instalar o Streamerz v1.12.3");
@@ -592,7 +565,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByText("Este guia ainda não foi traduzido.")).toBeVisible();
 
     await page.goto("/account/");
-    await expect(page.locator("#notice")).toContainText("A entrada em contas está indisponível");
+    await expect(page.locator("#notice")).toContainText("As contas estão fechadas por enquanto");
     await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
@@ -654,7 +627,7 @@ function troubles(page) {
 }
 
 for (const width of [375, 1280]) {
-  test(`the home page answers its chat, deck and camera at ${width}px`, async ({ browser }) => {
+  test(`the home page shows its chat, overlays and both formats at ${width}px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     const errors = troubles(page);
@@ -662,17 +635,14 @@ for (const width of [375, 1280]) {
     // The particles took over the headline, which is still there for whoever reads the page another way.
     await expect(page.locator("html")).toHaveAttribute("data-live", "");
     await expect(page.locator("h1")).toHaveCSS("color", "rgba(0, 0, 0, 0)");
-    await expect(page.locator("h1")).toHaveAttribute("data-held", "");
-
-    const picture = () => page.locator("#field").screenshot({ animations: "disabled" });
-    const headline = await picture();
-    await page.getByRole("textbox", { name: "Say something in chat" }).fill("hello");
-    await expect.poll(async () => (await picture()).equals(headline)).toBe(false);
-    await page.getByRole("button", { name: "!raid" }).click();
-
-    // A camera that is refused leaves the page as it was.
-    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
-    await page.getByRole("button", { name: "!cam" }).click();
+    // Whoever arrives reads what this is before anything else.
+    await expect(page.locator(".hero .lead")).toBeInViewport();
+    await expect(page.locator(".hero .btn-primary")).toBeInViewport();
+    // Every section says what it shows.
+    for (const section of await page.locator("main > section:not(.hero)").all()) {
+      await expect(section.locator("h2")).toHaveCount(1);
+      if (!(await section.evaluate((el) => el === el.parentElement.lastElementChild))) await expect(section.locator(".lead").first()).toHaveText(/\w+ .+\./);
+    }
 
     // Lines from every platform keep arriving in one list.
     const last = () => page.locator("#feed li").last().textContent();
@@ -681,11 +651,12 @@ for (const width of [375, 1280]) {
     await expect.poll(last).not.toBe(line);
     await expect(page.locator("#feed li")).toHaveCount(5);
 
-    // The points build a stream, then a running one takes their place and gets an alert.
+    // The same stream runs wide and tall.
     const streams = page.locator("#streams");
     await streams.scrollIntoViewIfNeeded();
-    await expect(streams.locator(".stream.sharp")).toHaveCount(1, { timeout: 20_000 });
-    await expect(streams.locator(".stream").frameLocator("iframe").locator("body")).toContainText("GrumpyWaffle");
+    for (const side of ["wide", "tall"]) {
+      await expect(streams.locator(`[data-side=${side}] iframe`).first().contentFrame().locator("body")).toContainText("tofu_wizard", { timeout: 20_000 });
+    }
 
     const deck = page.locator("#sets");
     await deck.scrollIntoViewIfNeeded();
@@ -694,12 +665,14 @@ for (const width of [375, 1280]) {
     await expect(deck.locator('[data-screen=wide] iframe[src^="/sets/arcana/"]')).toHaveCount(5);
     await deck.getByRole("button", { name: "Break" }).click();
     await expect(deck.locator("[data-screen=wide] .camera")).toBeHidden();
+    // A camera that is refused leaves the page as it was.
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
     await deck.getByRole("button", { name: "Your camera" }).click();
     await expect(deck.getByRole("button", { name: "Your camera" })).toHaveAttribute("aria-pressed", "false");
     await deck.getByLabel("Your channel").fill("moss_garden");
     await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="brb"]').locator("body")).toContainText("moss_garden");
     await deck.getByRole("button", { name: "Raid" }).click();
-    await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="alerts"]').locator("body")).toContainText("250");
+    await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="alerts"]').locator("body")).toContainText("214");
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
@@ -724,7 +697,6 @@ for (const width of [375, 1280]) {
       // The spam was on the stream, and the overlay took it away.
       spam: () => expect(overlay).not.toContainText("CHEAP VIEWERS"),
       poll: () => expect(props.locator(".option.won")).toContainText("51%"),
-      ai: () => expect(props.locator(".deaths b")).toHaveText("3"),
       heart: () => expect(props.locator(".heart b")).toHaveText("141"),
       brb: () => expect(props.locator("iframe").last().contentFrame().locator("body")).toContainText("Be right back"),
     };
@@ -766,10 +738,15 @@ for (const width of [375, 1280]) {
     await ask.locator('[data-ask="chat"]').click();
     await expect(ask.locator(".crown")).toHaveCount(0);
 
-    // The names that go by stay inside the page, and the word between them stays in its middle.
-    const middle = await page.locator(".find .numbers").evaluate((el) => { const box = el.getBoundingClientRect(); return box.left + box.width / 2 - document.documentElement.clientWidth / 2; });
-    expect(Math.abs(middle)).toBeLessThan(2);
-    expect(await page.locator(".wall-row a").count()).toBeGreaterThan(80);
+    // Every name that goes by opens a part of the guides that is there.
+    const links = await page.locator(".passing ul:not([aria-hidden]) a").evaluateAll((all) => all.map((one) => one.getAttribute("href")));
+    expect(links.length).toBeGreaterThan(20);
+    for (const link of links) {
+      const [path, id] = link.split("#");
+      const answer = await page.request.get(path);
+      expect(answer.status(), link).toBe(200);
+      expect(await answer.text(), link).toContain(`id="${id}"`);
+    }
     expect(errors).toEqual([]);
     await context.close();
   });
@@ -790,7 +767,7 @@ test("the particles stay where the page has their shape, at any scroll", async (
       const pad = new OffscreenCanvas(image.width, image.height).getContext("2d");
       pad.drawImage(image, 0, 0);
       const rows = [];
-      for (let y = 0; y < image.height; y += 1) {
+      for (let y = Math.max(0, Math.floor(box.y - 40)); y < box.y + box.height + 10; y += 1) {
         const line = pad.getImageData(0, y, image.width, 1).data;
         let lit = 0;
         for (let x = 0; x < line.length; x += 4) if (line[x] > 170) lit += 1;
@@ -816,7 +793,7 @@ test("the home page reads well where the particles can't run", async ({ page }) 
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
   await page.goto("/");
   await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
-  await expect(page.locator("#prompt")).toBeHidden();
+  await expect(page.locator(".numbers")).toBeVisible();
   for (const scene of await page.locator("[data-field][data-pictures]").all()) await expect(scene.locator("img").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -833,7 +810,7 @@ for (const [what, broken] of [
     await page.goto("/");
     await expect(page.locator("#field")).toBeHidden();
     await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
-    await expect(page.locator("#prompt")).toBeHidden();
+    await expect(page.locator(".numbers")).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

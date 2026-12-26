@@ -1,34 +1,15 @@
-// Overlay Studio .streamerz ZIP packager, plus re-exports of the lightweight design model.
+// Packs an overlay kept in an account, or a creator's, as the .streamerz file the desktop imports.
 import { zipSync, strToU8 } from "fflate";
 import { ICONS } from "./icons.js";
+import { FONT_FILES, PAGE_FILES, PALETTE_KEYS, ROLES, TITLES, buildManifest, normalizeConfig } from "./overlay-model.js";
 import { OVERLAY_CSS, bootOverlay, fontFaces } from "./overlay-export.js";
 import { renderOverlay } from "./overlay-runtime.js";
-import { PALETTE_KEYS, ROLES } from "./palette.js";
-import { FONT_FILES, PAGE_FILES, TITLES, buildManifest, normalizeConfig } from "./studio-templates.js";
 
-export {
-  CLOUD_KINDS,
-  FONT_FILES,
-  KINDS,
-  ORIENTATIONS,
-  TEMPLATE_DEFAULTS,
-  UUID_RE,
-  buildManifest,
-  createDraft,
-  normalizeConfig,
-  paletteOf,
-  permissionsFor,
-  readStudioDraft,
-  sourceSize,
-  stageSize,
-  withPalette,
-  writeStudioDraft,
-} from "./studio-templates.js";
+export { FONT_FILES };
 
 // The icons a page draws, taken from the one Lucide registry.
 const PAGE_ICONS = {
   "now-playing": ["music"],
-  "alert-card": ["bell", "gift", "user-plus", "hand-coins"],
 };
 
 function pageFiles(kind, cfg) {
@@ -64,18 +45,11 @@ ${OVERLAY_CSS}`,
 export function packageOverlay(design, fonts) {
   const manifest = buildManifest(design);
   const kind = design.template_kind;
-  const actions = {
-    data: {
-      actions: Array.isArray(design.actions) ? design.actions : [],
-      commands: Array.isArray(design.commands) ? design.commands : [],
-      timers: Array.isArray(design.timers) ? design.timers : [],
-    },
-  };
   const files = pageFiles(kind, normalizeConfig(kind, design.config));
   return zipSync(
     {
       "template.json": strToU8(JSON.stringify(manifest, null, 2)),
-      "actions.json": strToU8(JSON.stringify(actions, null, 2)),
+      "actions.json": strToU8(JSON.stringify({ data: { actions: [], commands: [], timers: [] } }, null, 2)),
       ...Object.fromEntries(PAGE_FILES.map((name) => ["files/" + name, strToU8(files[name])])),
       ...Object.fromEntries(FONT_FILES.map((name) => ["files/" + name, fonts[name]])),
     },

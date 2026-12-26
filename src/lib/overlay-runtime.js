@@ -1,13 +1,11 @@
-// How every Studio design is drawn. The Studio preview and the exported browser source use the same
-// CSS and the same render function, so what is designed is what OBS shows.
+// How every overlay the website packs is drawn.
 //
 // renderOverlay is copied into the package with Function#toString: it must be
 // self-contained (no imports, nothing from module scope).
-export { OVERLAY_CSS, bootOverlay } from "./overlay-export.js";
 
 /**
  * Draws one design into `root` and returns the CSS variables that depend on its settings.
- * `settings` is the overlay's settings (or a Studio config), `data` what is happening now.
+ * `settings` is the overlay's settings, `data` what is happening now.
  */
 export function renderOverlay(root, kind, settings, data, icons) {
   const doc = root.ownerDocument;
@@ -98,38 +96,6 @@ export function renderOverlay(root, kind, settings, data, icons) {
       el("div", "ov-countdown", clock),
     );
     root.replaceChildren(sheet);
-  } else if (kind === "alert-card") {
-    const alert = data.alert;
-    if (!alert) {
-      root.replaceChildren();
-    } else {
-      const card = el("div", "ov-panel ov-alert");
-      if (alert.fresh) card.dataset.new = "";
-      const words = el("div", "ov-alert-words");
-      words.append(el("div", "ov-alert-name", alert.name), el("div", "ov-alert-event", alert.event));
-      card.append(icon(alert.icon || "bell", 76), words);
-      if (alert.amount && settings.showAmount !== false) card.append(el("div", "ov-alert-amount", alert.amount));
-      root.replaceChildren(card);
-    }
-  } else if (kind === "multi-chat") {
-    const most = Math.max(2, Math.min(12, number(settings.lines, 6)));
-    const lines = (data.lines || []).slice(-most).map((line) => {
-      const head = el("div", "ov-line-head");
-      if (settings.showPlatform !== false && line.platform) head.append(el("span", "ov-line-platform", line.platform));
-      head.append(el("span", "ov-line-author", line.user));
-      if (settings.showTime === true && line.time) head.append(el("span", "ov-line-time", line.time));
-      const row = el("div", "ov-line");
-      row.append(head, el("div", "ov-line-body", line.text));
-      return row;
-    });
-    if (lines.length) root.replaceChildren(panel(...lines));
-    else root.replaceChildren();
-  } else if (kind === "camera-frame") {
-    vars["--ov-stroke"] = number(settings.stroke, 6) + "px";
-    vars["--ov-radius"] = number(settings.radius, 0) + "px";
-    const nameplate = el("div", "ov-panel ov-nameplate", settings.label || "");
-    nameplate.hidden = !settings.label;
-    root.replaceChildren(el("div", "ov-frame"), nameplate);
   }
   return vars;
 }
