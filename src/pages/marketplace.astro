@@ -17,14 +17,12 @@ const sizes = new Map(await Promise.all(BUILTIN_OVERLAYS.map(async ({ slug }) =>
   const picture = await readFile(`public/images/overlays/${slug}.webp`);
   return [slug, pictureSize(picture)] as const;
 })));
-const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => {
-  const name = t(item.name);
-  const summary = t(item.summary);
-  const parts = [name, summary];
-  if (name !== item.name) parts.push(item.name);
-  if (summary !== item.summary) parts.push(item.summary);
-  return parts.join(" ").toLowerCase();
-};
+const PLACES = { twitch: "Twitch", kick: "Kick", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify", obs: "OBS" };
+const places = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
+  item.platforms.map((id) => PLACES[id as keyof typeof PLACES]).filter(Boolean).join(", ") || "OBS";
+// The search also finds a translated card by its English words.
+const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
+  [item.name, item.summary].filter((text) => t(text) !== text).join(" ") || undefined;
 ---
 
 <Page
@@ -65,7 +63,7 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => {
             <h2>{title}</h2>
             <div class="wall" data-wall={id}>
               {(items as typeof BUILTIN_OVERLAYS).map((item) => (
-                <article data-official-card data-category={item.category} data-search={search(item)}>
+                <article data-official-card data-category={item.category} data-name={item.name} data-summary={t(item.summary)} data-english={english(item)} data-places={places(item)} data-studio={item.studioKind}>
                   <div class="print">
                     <img src={`/images/overlays/${item.slug}.webp`} alt="" width={sizes.get(item.slug)!.width} height={sizes.get(item.slug)!.height} loading="lazy" decoding="async" />
                   </div>
@@ -142,19 +140,13 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => {
     cards: [...shelf.querySelectorAll<HTMLElement>("[data-official-card]")].map((card) => ({
       el: card,
       category: card.dataset.category!,
-      search: card.dataset.search!,
+      search: `${card.querySelector("h3")!.textContent} ${card.dataset.summary} ${card.dataset.english ?? ""}`.toLowerCase(),
     })),
   }));
 
   let activeSession: any = null;
   let communityListings: any[] = [];
   let communityEnabled = false;
-  let catalogPromise: Promise<Map<string, any>> | null = null;
-  const loadCatalog = () => (catalogPromise ??= import("../lib/catalog.js")
-    .then(({ BUILTIN_OVERLAYS }) => new Map(BUILTIN_OVERLAYS.map((item) => [item.slug, item])))
-    .catch((err) => { catalogPromise = null; throw err; }));
-
-  const PLACES = { twitch: "Twitch", kick: "Kick", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify", obs: "OBS" };
 
   function makeCloseBtn() {
     const btn = document.createElement("button");
@@ -166,39 +158,40 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => {
     return btn;
   }
 
-  function openOfficialModal(item: any) {
-    dialogTitle.textContent = t(item.name);
+  function openOfficialModal(card: HTMLElement) {
+    const { name, summary, places, studio } = card.dataset;
+    const tile = card.querySelector("img")!;
+    dialogTitle.textContent = card.querySelector("h3")!.textContent;
     dialogBody.replaceChildren();
 
     const print = document.createElement("div");
     print.className = "print";
     const picture = new Image();
-    picture.src = `/images/overlays/${item.slug}.webp`;
+    picture.src = tile.src;
     picture.alt = "";
     print.append(picture);
     const p = document.createElement("p");
-    p.textContent = t(item.summary);
+    p.textContent = summary!;
     const where = document.createElement("p");
     where.className = "field-hint";
-    where.textContent = t("Works with {places}", { places: item.platforms.map((id: string) => PLACES[id as keyof typeof PLACES]).filter(Boolean).join(", ") || "OBS" });
+    where.textContent = t("Works with {places}", { places });
     const how = document.createElement("p");
     how.className = "field-hint";
-    how.textContent = t("In Streamerz: Overlays > Examples > {name} > Add", { name: item.name });
+    how.textContent = t("In Streamerz: Overlays > Examples > {name} > Add", { name });
     dialogBody.append(print, p, where, how);
 
     dialogActions.replaceChildren();
-    if (item.studioKind) {
+    if (studio) {
       const link = document.createElement("a");
       link.className = "btn btn-primary";
-      link.href = `/studio/#template=${item.studioKind}`;
+      link.href = `/studio/#template=${studio}`;
       link.append(packIcon("wand"), document.createTextNode(t("Customize")));
       dialogActions.appendChild(link);
     }
     dialogActions.appendChild(makeCloseBtn());
 
     // The picture grows out of its tile into the dialog.
-    const tile = officialSection.querySelector<HTMLElement>(`[data-official-card] img[src$="/${item.slug}.webp"]`);
-    if (!tile || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return dialog.showModal();
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return dialog.showModal();
     tile.style.viewTransitionName = "overlay";
     document.startViewTransition(() => {
       tile.style.viewTransitionName = "";
@@ -347,23 +340,16 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => {
     statusEl.textContent = total ? t(total === 1 ? "{count} overlay" : "{count} overlays", { count: total }) : t("No matching overlays.");
   }
 
-  async function inspectOfficial(slug: string) {
-    try {
-      const catalog = await loadCatalog();
-      const item = catalog.get(slug);
-      if (item && !dialog.open) openOfficialModal(item);
-    } catch {}
-  }
-
   officialSection.addEventListener("click", (event) => {
-    const btn = (event.target as Element).closest<HTMLButtonElement>("[data-inspect-official]");
-    if (btn) inspectOfficial(btn.dataset.inspectOfficial!);
+    const card = (event.target as Element).closest("[data-inspect-official]")?.closest<HTMLElement>("[data-official-card]");
+    if (card) openOfficialModal(card);
   });
 
   // A search result points at one overlay.
   function openLinked() {
     const slug = location.hash.slice(1);
-    if (slug && !dialog.open) inspectOfficial(slug);
+    const card = slug && document.querySelector<HTMLElement>(`[data-inspect-official="${CSS.escape(slug)}"]`)?.closest<HTMLElement>("[data-official-card]");
+    if (card && !dialog.open) openOfficialModal(card);
   }
   addEventListener("hashchange", openLinked);
   openLinked();

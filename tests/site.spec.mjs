@@ -932,6 +932,16 @@ test("a visitor downloads no words, sign-in or packager they don't use", async (
   expect(await loaded("/pt-br/marketplace/")).toEqual(["Página não encontrada"]);
 });
 
+test("an overlay's details open without the network, found by its English words too", async ({ page, context }) => {
+  await page.goto("/pt-br/marketplace/", { waitUntil: "networkidle" });
+  await context.setOffline(true);
+  await page.locator("#mk-search").fill("hand-drawn doodles");
+  await expect(page.locator("[data-official-card]:visible")).toHaveCount(1);
+  await page.locator('[data-inspect-official="theme-doodles"]').click();
+  await expect(page.locator("#pack-dialog")).toBeVisible();
+  await expect(page.locator("#pack-dialog-body")).toContainText("Twitch, Kick, YouTube, TikTok");
+});
+
 test("the overlay pages of the home page rest out of sight and carry on in sight", async ({ page }) => {
   await page.goto("/");
   await page.locator("#sets").scrollIntoViewIfNeeded();
