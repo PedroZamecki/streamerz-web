@@ -36,7 +36,7 @@ The invite pilot delivers reviewed, static format-1 overlays through **My packs*
    ```
 
 4. Upload `pack.streamerz` and `signed-manifest.json` to the private staging bucket using their exact names under the printed prefix. A changed pack needs a new version and prefix. [Wrangler R2 upload commands](https://developers.cloudflare.com/r2/reference/wrangler-commands/#r2-object-put).
-5. Insert the fields from `release.json` into `private.marketplace_pack_releases` through the staging database operator account. Update the listing's version if publishing an update. Grant the pack from the creator's Account Hub by recipient handle.
+5. Insert the fields from `release.json` into `private.marketplace_pack_releases` through the staging database operator account. Update the listing's version if publishing an update. Grant the pack as the creator, by recipient handle, with `PUT /api/marketplace/:id/grants`.
 6. Configure `DESKTOP_PACK_PUBLIC_KEYS` on the Worker with the printed public key map. Use the same key ID and raw base64url Ed25519 public key for the trusted desktop build. Set `DESKTOP_PACKS_ENABLED=true` in staging and leave it disabled elsewhere until the packaged build completes verification.
 
 ## Verify and withdraw
