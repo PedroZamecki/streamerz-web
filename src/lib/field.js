@@ -5,10 +5,11 @@
 // An element with [data-field] is a shape: its own text or logos. The particles stay with the page: they belong to a
 // shape's place on it and the canvas scrolls with it. Between two shapes nothing flies: each point goes out where it is
 // and comes back in the next one (field-scroll.js), so the words are still while they are read.
+// The one called "scene" is whatever chat asks for: play() has the points fly into it (field-models.js).
 // Nothing runs while no shape is on screen, and with reduced motion each shape is drawn once.
 
 import { between } from "./field-scroll.js";
-import { SIDE } from "./field-size.js";
+import { AXLES, BARS, SIDE } from "./field-size.js";
 
 const FAR = 2.7;
 // How much of the window's height the canvas is taller than it, as in Field.astro.
@@ -29,13 +30,15 @@ precision highp sampler2D;
 precision highp usampler2D;
 uniform usampler2D uPos, uVel;
 uniform sampler2D uGoal, uNext;
-uniform float uTime, uStep, uSince, uMix, uMixed;
+uniform float uTime, uStep, uSince, uMix, uMixed, uAct;
+uniform vec3 uReach;
 uniform vec4 uPlace, uPlaced, uPointer;
 uniform bool uStill;
 layout(location = 0) out uvec4 oPos;
 layout(location = 1) out uvec4 oVel;
 
 ${PART}
+float square(float a) { return a * a; }
 vec3 flow(vec3 p, float t) {
   vec3 a = vec3(sin(p.z * 2.3 + t) + cos(p.y * 1.9 - t), sin(p.x * 2.1 - t) + cos(p.z * 2.6 + t), sin(p.y * 2.4 + t) + cos(p.x * 1.7 - t));
   p = p * 2.7 + a * .6;
@@ -52,12 +55,19 @@ void main() {
   vec3 aim = goal.xyz;
 
   if (wall) {
+    // What arrives in the scene goes through the lights behind it as a ring.
+    float ring = length(aim.xy - uReach.yz) - (uAct - .7) * 1.7;
+    aim.z += .4 * exp(-ring * ring * 16. - max(0., uAct - .7) * .9) * step(.7, uAct);
     aim.z += .02 * sin(aim.x * 3. + uTime * .7) * cos(aim.y * 2. - uTime * .5);
   } else {
     // The page moved, or the shape did: the particle was carried along.
     vec2 place = second ? uPlace.zw : uPlace.xy;
     pos.xy += place - (was ? uPlaced.zw : uPlaced.xy);
     aim.xy += place;
+    // People run in from the left, a train from the right.
+    int kind = int(goal.w);
+    if (kind == 2) aim.x -= uReach.x * square(1. - clamp((uAct - .4 - fract(goal.w) * 1.5) / 1.3, 0., 1.));
+    if (kind >= 7 && kind < 11) aim.x += uReach.x * square(1. - clamp((uAct - .4) / 2.6, 0., 1.));
     aim += flow(aim * 1.4, uTime * .35) * (.0022 + .02 * t * (1. - t));
   }
 
@@ -68,7 +78,7 @@ void main() {
     return;
   }
 
-  float ready = clamp((uSince - seed * .5) / .75, 0., 1.);
+  float ready = clamp(((wall ? uSince : min(uSince, uAct)) - seed * .5) / .75, 0., 1.);
   ready *= ready;
   float pull = mix(3., wall ? 46. : 78., ready), drag = mix(2.2, wall ? 9. : 13.5, ready);
   vec3 force = (aim - pos.xyz) * pull;
@@ -92,14 +102,45 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 uniform usampler2D uPos;
-uniform sampler2D uTint, uTintNext, uGoal, uNext;
+uniform sampler2D uTint, uTintNext, uGoal, uNext, uCamera;
 uniform vec2 uTilt, uThick;
 uniform vec3 uView;
-uniform float uDot, uBlur, uWall, uTime, uMix;
-uniform vec4 uPointer, uPlace;
+uniform float uDot, uBlur, uWall, uTime, uMix, uAct, uTurn, uBeat, uSize;
+uniform vec4 uPointer, uPlace, uLean, uGlow;
+uniform vec2 uSeen, uSpot, uAxles[4];
+uniform float uBars[${BARS}];
 out vec4 vTint;
 out float vSize;
 ${PART}
+vec2 spun(vec2 p, float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c) * p; }
+/** Where a point of a scene is by now, from its own place, and how much of it can be seen. */
+vec4 moved(vec4 goal) {
+  int kind = int(goal.w);
+  float f = fract(goal.w), one = hash(vec2(f * 91., 3.)), two = hash(vec2(7., f * 57.));
+  vec3 p = goal.xyz;
+  float seen = 1.;
+  if (kind == 2) p.y += abs(sin(uTime * (5. + f * 2.) + f * 60.)) * (.035 + .045 * sin(uTime * .8 + f * 23.)) * uSize;
+  else if (kind == 3) p.z *= uBars[int(f * ${BARS}.)];
+  else if (kind == 4) p.xy = spun(p.xy, uTurn);
+  else if (kind == 5) {
+    float down = fract(one + uTime * (.07 + two * .05)), out_ = smoothstep(.9, 2.6, uAct - one * .8);
+    p.yz = spun(p.yz, uTime * (1. + two) + one * 30.);
+    p.xy = spun(p.xy, sin(uTime + one * 20.) * 1.2);
+    vec3 way = vec3((two * 2. - 1.) * 2.1 + sin(uTime * 1.1 + one * 40.) * .14, 1.3 - down * 2.7, (one - .4) * 1.1) * uSize;
+    p += mix(vec3(0., .12, 0.) * uSize, way, out_);
+    seen = out_ * smoothstep(0., .08, down) * smoothstep(1., .9, down);
+  } else if (kind == 6) p *= 1. + uBeat * .11;
+  else if (kind == 7) { vec2 hub = uAxles[int(f * 8.)] * uSize; p.xy = hub + spun(p.xy - hub, uTurn); }
+  else if (kind == 8) p.xy += vec2(cos(uTurn), sin(uTurn)) * .12 * uSize;
+  else if (kind == 9) {
+    float up = fract(f + uTime * .3);
+    p = p * (.4 + up * 2.4) + vec3(-1.02 + up * up * 1.5, .62 + sqrt(up) * .62 + sin(up * 9. + f * 20.) * .03, sin(f * 40.) * up * .2) * uSize;
+    seen = (1. - up) * smoothstep(0., .05, up) * smoothstep(1.2, 2.4, uAct);
+  } else if (kind == 10) p.y += sin(uTime * 13. + goal.x * 2.) * .004 * uSize;
+  else if (kind == 11) p.x += mod(uTurn * .235, .26) * uSize;
+  else if (kind == 12) p.z += (dot(texture(uCamera, .5 - p.xy / uSeen).rgb, vec3(.3, .59, .11)) - .45) * .55;
+  return vec4(p, seen);
+}
 void main() {
   ivec2 at = ivec2(gl_VertexID % ${SIDE}, gl_VertexID / ${SIDE});
   vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0));
@@ -113,14 +154,22 @@ void main() {
   vec2 middle = wall ? vec2(0) : second ? uPlace.zw : uPlace.xy;
   vec3 p = pos.xyz;
   p.xy -= middle;
-  p.xz = mat2(cos(uTilt.x), sin(uTilt.x), -sin(uTilt.x), cos(uTilt.x)) * p.xz;
-  p.yz = mat2(cos(uTilt.y), sin(uTilt.y), -sin(uTilt.y), cos(uTilt.y)) * p.yz;
+  float seen = 1.;
+  if (goal.w >= 2.) {
+    vec4 now = moved(goal);
+    p += now.xyz - goal.xyz;
+    seen = now.w;
+    if (goal.w >= 12.) tint.rgb = texture(uCamera, .5 - goal.xy / uSeen).rgb;
+  }
+  vec2 tilt = uTilt + (wall ? vec2(0) : second ? uLean.zw : uLean.xy);
+  p.xz = spun(p.xz, tilt.x);
+  p.yz = spun(p.yz, tilt.y);
   p.xy += middle;
   float depth = ${FAR.toFixed(1)} - p.z;
   float zoom = ${FAR.toFixed(1)} / max(depth, .05);
   gl_Position = vec4(p.x * zoom / uView.x, p.y * zoom / uView.y - uView.z, 0., 1.);
-  float size = uDot * zoom * (wall ? .8 : 1.);
-  float soft = size + max(0., abs(p.z) - .05) * uBlur * zoom;
+  float size = uDot * zoom * (wall ? .8 : thick > 0. ? 1. : 1.55);
+  float soft = size + max(0., abs(p.z) - .05) * uBlur * zoom * (wall || thick > 0. ? 1. : .06);
   vSize = max(soft, 1.);
   gl_PointSize = depth < .3 ? 0. : vSize;
   // Light falls from above and a glint crosses now and then; the back of a shape is in its own shadow.
@@ -132,7 +181,14 @@ void main() {
     vec2 away = pos.xy - uPointer.xy;
     lit = mix(.12, .8, front * front) + .34 * glint * front + .5 * exp(-dot(away, away) * 6.) * uPointer.w;
   }
-  float light = lit * tint.a * min(1., size / soft * sqrt(size / soft)) * min(1., size) * (wall ? uWall * smoothstep(-3.6, -1., p.z) : smoothstep(0., .5, abs(t - .5)));
+  if (wall) {
+    // The scene shines on the wall behind it, and the ring that went through it glows.
+    vec2 off = pos.xy - uSpot;
+    float near = uGlow.a * exp(-dot(off, off) * .55), ring = clamp((pos.z - goal.z) * 5., 0., 1.);
+    tint.rgb = mix(tint.rgb, uGlow.rgb, clamp(near + ring, 0., 1.));
+    lit = 1. + near * 2.6 + ring * 2.5;
+  }
+  float light = seen * lit * tint.a * min(1., size / soft * sqrt(size / soft)) * min(1., size) * (wall ? uWall * smoothstep(-3.6, -1., p.z) : smoothstep(0., .5, abs(t - .5)));
   vTint = vec4(tint.rgb, min(1., light));
 }`;
 
@@ -172,7 +228,7 @@ export function startField(canvas) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const light = matchMedia("(prefers-color-scheme: light)");
   const root = document.documentElement;
-  const shapes = [...document.querySelectorAll("[data-field]")].map((element) => ({ element, plain: null, asked: 0, fresh: false }));
+  const shapes = [...document.querySelectorAll("[data-field]")].map((element) => ({ element, plain: null, asked: 0, fresh: false, scene: element.dataset.field === "scene" ? { model: "crowd" } : null }));
   const worker = new Worker(new URL("./field-worker.js", import.meta.url), { type: "module" });
   const pad = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const pictures = new Map();
@@ -186,6 +242,9 @@ export function startField(canvas) {
   // The two shapes the window is between, how far along, and where that was when the particles were last moved.
   let from = null, to = null, mixed = 0, lean = 0, scrollAt = -1e3, pointerAt = -1e3, placed = null;
   let tilt = [0, 0];
+  // The scene chat asked for: how long it has been on, how far it has turned, its beat and what the bars show.
+  let act = 99, turn = 0, beat = 0, cameraTexture;
+  const bars = new Float32Array(BARS).fill(0.1), glow = [0, 0, 0, 0], stage = shapes.find(({ element }) => element.dataset.field === "scene");
   const pointer = { x: 9, y: 9, force: 0, wanted: 0 };
 
   const isLight = () => (root.dataset.theme ? root.dataset.theme === "light" : light.matches);
@@ -221,6 +280,8 @@ export function startField(canvas) {
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("framebuffer");
       return { pos, vel, buffer };
     });
+    cameraTexture = texture(gl.RGBA8, gl.UNSIGNED_BYTE, null);
+    for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR);
     gl.bindVertexArray(gl.createVertexArray());
     textures = [];
     placed = null;
@@ -268,6 +329,27 @@ export function startField(canvas) {
     return pictures.get(url);
   }
 
+  /** As large as they fit, on as many lines as that takes. */
+  function drawWords(words, box) {
+    const { fontFamily } = getComputedStyle(document.body), fits = (size) => {
+      pad.font = `800 ${size}px ${fontFamily}`;
+      pad.letterSpacing = `${-size * 0.05}px`;
+      const rows = [""];
+      for (const word of words.split(/\s+/)) {
+        const longer = `${rows.at(-1)} ${word}`.trim();
+        if (rows.at(-1) && pad.measureText(longer).width > box.width * 0.96) rows.push(word);
+        else rows[rows.length - 1] = longer;
+      }
+      return rows.length * size * 0.94 < box.height && rows.every((row) => pad.measureText(row).width <= box.width * 0.96) && rows;
+    };
+    let size = box.height * 0.8, rows = null;
+    while (!(rows = fits(size)) && size > 12) size *= 0.92;
+    pad.fillStyle = "#fff";
+    pad.textAlign = "center";
+    pad.textBaseline = "middle";
+    (rows || [words]).forEach((row, i, all) => pad.fillText(row, box.width / 2, box.height / 2 + (i - (all.length - 1) / 2) * size * 0.94));
+  }
+
   function drawInside(image, x, y, w, h) {
     const fit = Math.min(w / image.naturalWidth, h / image.naturalHeight);
     const iw = image.naturalWidth * fit, ih = image.naturalHeight * fit;
@@ -305,11 +387,38 @@ export function startField(canvas) {
     return scale;
   }
 
+  /** What a scene is made of, as places for the points. */
+  async function makeScene({ words, wheel, model, video }, box, wanted) {
+    const size = Math.min(box.height, box.width / 1.1) / 2 * unit();
+    let data, look = { thick: 0, cover: 1, size, seen: [1, 1] };
+    if (words || wheel) {
+      const scale = clearPad(box);
+      pad.scale(scale, scale);
+      if (words) drawWords(words, box);
+      else wheel(pad, box);
+      const { width, height } = pad.canvas;
+      look = { ...look, thick: words ? 0.16 : 0.1, cover: words ? 0.55 : 1 };
+      data = await ask({ width, height, unit: unit() * box.width / width, thick: look.thick, wheel: words ? 0 : Math.min(width, height) * 0.449, ink: words && (isLight() ? [9, 9, 11] : [250, 250, 250]) },
+        pad.getImageData(0, 0, width, height).data.buffer);
+    } else if (video) {
+      const high = size * 1.85, across = Math.min(high * video.videoWidth / video.videoHeight, box.width * unit());
+      look.seen = [across, across * video.videoHeight / video.videoWidth];
+      data = await ask({ camera: look.seen }, new ArrayBuffer(0));
+    } else {
+      data = await ask({ model, size }, new ArrayBuffer(0));
+      look.lean = [data.lean.yaw, data.lean.pitch];
+    }
+    if (!over && !gl.isContextLost() && wanted()) return keep(data, look);
+    arrays = { goals: data.goals, tints: data.tints };
+    return null;
+  }
+
   /** Works a shape out. Answers nothing when `wanted` says it is no longer that. */
-  async function make({ element }, wanted) {
+  async function make({ element, scene }, wanted) {
     const kind = element.dataset.field;
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) return null;
+    if (kind === "scene") return makeScene(scene, box, wanted);
     // Words glow where points pile up. Logos keep their own colours.
     const logos = kind === "logos", look = { thick: logos ? 0.22 : kind === "mark" ? 0.3 : 0.16, cover: logos ? 1 : 0.55 };
     if (kind === "text") drawElement(element, box, clearPad(box));
@@ -338,6 +447,10 @@ export function startField(canvas) {
     if (!made) return;
     // The first one gathers from everywhere, once.
     if (!root.hasAttribute("data-live")) since = 0;
+    if (shape.begins) {
+      shape.begins = false;
+      act = turn = 0;
+    }
     drop(shape.plain);
     shape.plain = made;
     root.dataset.live = "";
@@ -470,6 +583,8 @@ export function startField(canvas) {
     gl.uniform1f(move.at("uTime"), clock);
     gl.uniform1f(move.at("uStep"), dt);
     gl.uniform1f(move.at("uSince"), since);
+    gl.uniform1f(move.at("uAct"), still.matches ? 9 : act);
+    gl.uniform3f(move.at("uReach"), wide * 2.1, ...(stage ? at(stage) : [0, 0]));
     gl.uniform4f(move.at("uPointer"), pointer.x, pointer.y, 0.16, pointer.force);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -497,7 +612,36 @@ export function startField(canvas) {
     gl.uniform1f(show.at("uTime"), clock);
     gl.uniform2f(show.at("uThick"), first.thick, second.thick);
     gl.uniform4f(show.at("uPointer"), pointer.x, pointer.y, 0, pointer.force);
+    const lean = [...(first.lean ?? [0, 0]), ...(second.lean ?? [0, 0])];
+    gl.uniform4fv(show.at("uLean"), lean);
+    const scene = stage?.plain;
+    if (scene && (from === stage || to === stage)) {
+      gl.uniform1f(show.at("uAct"), still.matches ? 9 : act);
+      gl.uniform1f(show.at("uTurn"), turn);
+      gl.uniform1f(show.at("uBeat"), beat);
+      gl.uniform1f(show.at("uSize"), scene.size);
+      gl.uniform2fv(show.at("uSeen"), scene.seen);
+      gl.uniform2fv(show.at("uAxles"), AXLES.flatMap(([x, r]) => [x, r - 0.72]));
+      gl.uniform1fv(show.at("uBars"), bars);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, cameraTexture);
+      gl.uniform1i(show.at("uCamera"), 6);
+      if (stage.scene.video?.readyState > 1) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, stage.scene.video);
+    }
+    gl.uniform2fv(show.at("uSpot"), stage ? at(stage) : [0, 0]);
+    gl.uniform4fv(show.at("uGlow"), glow);
     gl.drawArrays(gl.POINTS, 0, rows * SIDE);
+  }
+
+  /** The scene goes on by itself: `each(act, bars)` is its own, and answers how far it has turned and its beat. */
+  function perform(dt) {
+    const on = !stage?.plain ? 0 : (from === stage ? 1 - mixed : 0) + (to === stage && to !== from ? mixed : 0);
+    act += dt;
+    const { each, glow: color } = stage?.scene ?? {};
+    if (on) [turn = 0, beat = 0] = each?.(still.matches ? 9 : act, bars) ?? [];
+    const near = still.matches ? 1 : 1 - Math.exp(-dt * 3);
+    if (color) for (let i = 0; i < 3; i += 1) glow[i] += (color[i] / 255 - glow[i]) * near;
+    glow[3] += (Math.min(1, on) * (color ? 0.75 + beat * 0.5 : 0) - glow[3]) * near;
   }
 
   /** Moves the canvas along when the window comes near its end, and then ahead of the way it goes. */
@@ -518,6 +662,7 @@ export function startField(canvas) {
     second ??= first;
     if (!first) return false;
     follow();
+    perform(dt);
     step(dt, first, second);
     paint(first, second);
     return true;
@@ -527,7 +672,7 @@ export function startField(canvas) {
     frame = 0;
     const passed = last ? now - last : 16;
     // With nobody touching the page the points only breathe, and half the frames show that just as well.
-    const calm = since > 3 && performance.now() - Math.max(scrollAt, pointerAt) > 1500;
+    const calm = since > 3 && active !== stage && performance.now() - Math.max(scrollAt, pointerAt) > 1500;
     if (calm && last && passed < 28) { run(); return; }
     const dt = Math.min(passed / 1000, 1 / 30);
     if (!choose(dt)) { last = 0; return; }
@@ -546,7 +691,7 @@ export function startField(canvas) {
 
   /** Looks once, when the first shape has landed, whether it is there: a driver may take it all and draw nothing. */
   function prove() {
-    if (proven || since < 1.4 || mixed % 1) return true;
+    if (proven || since < 1.4 || mixed % 1 || active === stage) return true;
     const x = active.center * ratio, y = canvas.height - (active.middle - anchor) * ratio;
     const w = Math.round(Math.min(active.width, 400) * ratio), h = Math.round(Math.min(active.height, 200) * ratio);
     if (x < w / 2 || y < h / 2 || x + w / 2 > canvas.width || y + h / 2 > canvas.height) return true;
@@ -570,6 +715,7 @@ export function startField(canvas) {
     worker.terminate();
     canvas.hidden = true;
     delete root.dataset.live;
+    dispatchEvent(new Event("field:gone"));
   }
 
   function run() {
@@ -618,5 +764,13 @@ export function startField(canvas) {
   new ResizeObserver(() => { measure(); run(); }).observe(document.body);
   document.fonts.ready.then(() => { measure(); run(); renew(); });
 
-  return true;
+  return {
+    /** Shows another scene: `{model}`, `{words}`, `{wheel(pad, box)}` or `{video}`, with its `glow` and `each`. */
+    play(scene) {
+      if (!stage || over) return;
+      Object.assign(stage, { scene, begins: true, fresh: true });
+      form(stage).catch(() => {});
+    },
+    get over() { return over; },
+  };
 }

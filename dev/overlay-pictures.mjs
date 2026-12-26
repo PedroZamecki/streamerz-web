@@ -2,7 +2,7 @@
 // Run it next to a development instance (STREAMERZ_DEV=1) with an empty config, on the port given:
 //   node dev/overlay-pictures.mjs 8095
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -81,7 +81,10 @@ async function set(slug, name) {
   const layers = [];
   for (const layer of LAYERS) {
     if (layer === "camera") {
-      layers.push("(", `public/images/cameras/${SET_CAMERAS[slug.replace("theme-", "")]}.webp`, "-resize", "1248x702!", "-repage", "+76+148", ")");
+      const { x, y, w, h } = JSON.parse(await readFile(`public/sets/${slug.replace("theme-", "")}/scenes.json`, "utf8").catch(() => '{"scenes":[]}'))
+        .scenes.find(({ name: scene }) => scene === "Just Chatting")?.camera ?? { x: 76, y: 148, w: 1248, h: 702 };
+      const at = (n) => (n < 0 ? String(n) : `+${n}`);
+      layers.push("(", `public/images/cameras/${SET_CAMERAS[slug.replace("theme-", "")]}.webp`, "-resize", `${w}x${h}!`, "-repage", `${at(x)}${at(y)}`, ")");
       continue;
     }
     const { page, id } = await open(name, layer, 1920, 1080, 1);

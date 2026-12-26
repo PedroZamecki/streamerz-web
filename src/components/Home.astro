@@ -69,6 +69,18 @@ const asks = [
   { id: "lights", icon: "lightbulb", name: t("My room"), text: t("Let chat pick the colour of my room"), made: [["terminal", "!light"], ["lightbulb", t("Your lamps")]] },
   { id: "raven", picture: "/sets/arcana/raven.webp", name: t("The raven"), text: t("If chat goes quiet, send in the raven"), made: [["clock", t("2 minutes of silence")], ["volume-2", t("A voice")]], words: { raven: t("So. Nobody, then?"), answer: t("WE ARE HERE") } },
 ];
+// What somebody does, and what the particles make of it: show.js. `after` is said once the wheel has stopped.
+const acts = [
+  { id: "raid", icon: "users", name: t("Raid"), platform: "twitch", who: "GrumpyWaffle", text: t("raided with 214 viewers"), so: t("All 214 of them run in.") },
+  { id: "song", icon: "music", name: t("Song"), platform: "kick", who: "kiwi.exe", text: "!song midnight toast", so: t("Their song plays, and the bars dance to it.") },
+  { id: "wheel", icon: "dices", name: t("Wheel"), platform: "youtube", who: "nyxhollow", text: "!spin", so: t("The wheel decides what you do next."), after: t("The wheel says: {prize}."),
+    prizes: [t("Dance"), t("Hot sauce"), t("Karaoke"), t("Silly hat"), t("Push-ups"), t("Free pick"), t("Joke time"), t("Surprise")] },
+  { id: "rose", icon: "gift", name: t("Roses"), platform: "tiktok", who: "lampgoblin", text: t("sent 50 roses"), so: t("It rains petals on your stream.") },
+  { id: "heart", icon: "activity", name: t("Heart rate"), platform: "", who: "141 bpm", text: t("from your watch"), so: t("Everyone sees your heart race.") },
+  { id: "train", icon: "flame", name: t("Hype train"), platform: "twitch", who: t("Hype train"), text: t("reached level 5"), so: t("All aboard, with everyone who got it moving.") },
+  { id: "words", platform: "youtube", who: "soupdragon", text: t("hi from my kitchen"), so: t("Any message can fill the screen.") },
+  { id: "camera", icon: "video", name: t("Your camera"), platform: "", who: t("You"), text: t("in thousands of lights"), so: t("The picture never leaves this page.") },
+];
 // What sets something off and what it can do about it, in the words a streamer would use. Each opens its page in the guides.
 const whens = [
   ["twitch", t("Someone follows"), "twitch-channel#follow"], ["tiktok", t("A gift arrives"), "tiktok-gifts#gift"], ["twitch", t("A raid comes in"), "twitch-community#raid"],
@@ -141,6 +153,20 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
     <ol id="feed" aria-hidden="true"></ol>
   </section>
 
+  <section class="act" id="show" data-acts={JSON.stringify(acts)}>
+    <h2>{t("Chat runs the show.")}</h2>
+    <p class="lead">{t("What viewers type, send and do happens on your stream, for everyone to see.")}</p>
+    <p class="cue"><img src={`/images/platforms/${acts[0].platform}.svg`} alt="" loading="lazy" /><b>{acts[0].who}</b> <span>{acts[0].text}</span></p>
+    <div class="shape" data-field="scene" aria-hidden="true"></div>
+    <p class="so">{acts[0].so}</p>
+    <div class="deck" role="group" aria-label={t("Something happens")}>
+      {acts.filter(({ icon }) => icon).map(({ id, icon, name }) => (
+        <button type="button" class="key" data-act={id} aria-pressed="false"><Icon name={icon as any} size={22} /><span>{name}</span></button>
+      ))}
+      <form><input type="text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label={t("Say something")} placeholder={t("Say something")} /></form>
+    </div>
+  </section>
+
   <section class="solid" id="sets" aria-labelledby="sets-title">
     <div class="container">
       <h2 id="sets-title">{t("Overlays, ready for OBS.")}</h2>
@@ -171,6 +197,7 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
             {alerts.map(([kind, label, icon]) => (
               <button type="button" class="key" data-send={kind}><Icon name={icon} size={22} /><span>{label}</span></button>
             ))}
+            <button type="button" class="key" data-loud aria-pressed="false"><Icon name="volume-2" size={22} /><span>{t("Sound")}</span></button>
           </div>
           <div>
             <label class="deck-name" for="set-name">{t("Your channel")}</label>

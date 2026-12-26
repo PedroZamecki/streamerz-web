@@ -680,7 +680,80 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("every look has its files, its camera where its frame is, and one canvas that is heard", async ({ page }) => {
+  // Eight looks of ten pages each.
+  test.slow();
+  const errors = troubles(page);
+  // The particles have tests of their own.
+  await page.addInitScript(() => {
+    const own = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : own.call(this, kind, ...more); };
+  });
+  await page.goto("/");
+  const deck = page.locator("#sets");
+  await deck.scrollIntoViewIfNeeded();
+  await deck.getByLabel("Your channel").fill("moss_garden");
+  await deck.getByRole("button", { name: "Sound" }).click();
+  for (const key of await deck.locator("button[data-set]").all()) {
+    const slug = await key.getAttribute("data-set");
+    await key.click();
+    await expect(deck).toHaveAttribute("data-set", slug);
+    const { camera } = JSON.parse(await readFile(`public/sets/${slug}/scenes.json`, "utf8")).scenes.find(({ name }) => name === "Just Chatting");
+    const place = await deck.locator("[data-screen=wide] .camera").evaluate((el) => [el.offsetLeft / el.parentElement.offsetWidth * 1920, el.offsetWidth / el.parentElement.offsetWidth * 1920]);
+    expect(Math.abs(place[0] - camera.x) + Math.abs(place[1] - camera.w), slug).toBeLessThan(12);
+    const volume = (side) => deck.locator(`[data-screen=${side}] iframe[data-page="alerts"]`).contentFrame().locator("body").evaluate(() => window.streamerz?.settings.volume);
+    await expect.poll(() => volume("wide"), slug).toBe(45);
+    expect(await volume("tall"), slug).toBe(0);
+    await expect(deck.locator('[data-screen=wide] iframe[data-page="frame"]').contentFrame().locator("body")).toContainText("moss_garden", { ignoreCase: true });
+  }
+  expect(errors).toEqual([]);
+});
+
 for (const width of [375, 1280]) {
+  test(`chat makes everything happen on the home page at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errors = troubles(page);
+    await page.addInitScript(() => {
+      // A camera of a drawn picture, and how it ends.
+      navigator.mediaDevices.getUserMedia = async () => {
+        const canvas = document.createElement("canvas"), pad = canvas.getContext("2d");
+        setInterval(() => { pad.fillStyle = `hsl(${performance.now() / 9} 90% 50%)`; pad.fillRect(0, 0, 300, 150); }, 40);
+        return (globalThis.taken = canvas.captureStream());
+      };
+      const own = globalThis.AudioContext;
+      globalThis.AudioContext = class extends own { constructor() { super(); globalThis.player = this; } };
+    });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    const show = page.locator("#show"), cue = show.locator(".cue"), so = show.locator(".so");
+    await show.scrollIntoViewIfNeeded();
+    const acts = Object.fromEntries(JSON.parse(await show.getAttribute("data-acts")).map((act) => [act.id, act]));
+    const prizes = acts.wheel.prizes.map((prize) => acts.wheel.after.replace("{prize}", prize));
+    const ids = await show.locator("[data-act]").evaluateAll((keys) => keys.map((key) => key.dataset.act));
+    expect(ids).toEqual(["raid", "song", "wheel", "rose", "heart", "train", "camera"]);
+    for (const id of ids) {
+      const key = show.locator(`[data-act="${id}"]`);
+      await key.click();
+      await expect(key).toHaveAttribute("aria-pressed", "true");
+      await expect(cue).toContainText(acts[id].text);
+      if (id !== "wheel") await expect(so).toHaveText(acts[id].so);
+      else await expect.poll(async () => prizes.includes(await so.textContent())).toBe(true);
+      if (id === "song") expect(await page.evaluate(() => player.state)).toBe("running");
+      // The song ends with its scene, and leaves nothing running.
+      if (id === "wheel") await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
+    }
+    // Pressed again, the camera is given back.
+    await show.locator('[data-act="camera"]').click();
+    await expect.poll(() => page.evaluate(() => taken.getTracks().every((track) => track.readyState === "ended"))).toBe(true);
+    await expect(show).toHaveAttribute("data-act", "words");
+    await show.getByLabel("Say something").fill("hello from the test");
+    await expect(cue).toContainText("hello from the test");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   test(`every moment and every request on the home page really happens at ${width}px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
     const page = await context.newPage();
@@ -794,6 +867,8 @@ test("the home page reads well where the particles can't run", async ({ page }) 
   await page.goto("/");
   await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
   await expect(page.locator(".numbers")).toBeVisible();
+  // What only the particles can show isn't promised.
+  await expect(page.locator("#show")).toHaveCount(0);
   for (const scene of await page.locator("[data-field][data-pictures]").all()) await expect(scene.locator("img").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -809,6 +884,7 @@ for (const [what, broken] of [
     await page.addInitScript(broken);
     await page.goto("/");
     await expect(page.locator("#field")).toBeHidden();
+    await expect(page.locator("#show")).toHaveCount(0);
     await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
     await expect(page.locator(".numbers")).toBeVisible();
     expect(errors).toEqual([]);
@@ -922,6 +998,7 @@ test("an overlay's details open without the network, found by its English words 
 test("the overlay pages of the home page rest out of sight and carry on in sight", async ({ page }) => {
   await page.goto("/");
   await page.locator("#sets").scrollIntoViewIfNeeded();
+  await page.locator('#sets [data-set="doodles"]').click();
   await expect(page.locator("#sets .screen.wide iframe")).toHaveCount(5);
   await page.frameLocator('#sets .screen.wide iframe[data-page="background"]').locator("canvas").waitFor({ state: "attached" });
   const drawn = () => {

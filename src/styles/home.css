@@ -57,10 +57,23 @@
 
   /* One chat: the newest line comes in at the bottom. */
   [data-field="logos"].shape { block-size: min(34svh, 22rem); }
-  #feed { inline-size: min(30rem, 100%); block-size: 13.5rem; margin: 0; padding: 0.9rem 1.1rem; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--surface); list-style: none; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-align: start; }
+  #feed { inline-size: min(30rem, 100%); block-size: 15rem; margin: 0; padding: 0; list-style: none; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-align: start; mask: linear-gradient(transparent, #000 85%); }
   #feed li { display: flex; align-items: center; gap: 0.6rem; flex: none; block-size: 2.3rem; font-size: 1.0625rem; white-space: nowrap; animation: arrive 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
   #feed img { inline-size: 1.25rem; block-size: 1.25rem; object-fit: contain; }
   @keyframes arrive { from { margin-block-end: -2.3rem; opacity: 0; transform: translateY(1rem); } }
+
+  /* What chat does, the particles act out. */
+  #show { gap: clamp(0.75rem, 2.2vh, 1.5rem); }
+  #show .shape { inline-size: min(76rem, 100%); block-size: min(50svh, 34rem); }
+  .cue { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-block-size: 1.6em; font-size: clamp(1.125rem, 2vw, 1.5rem); letter-spacing: -0.015em; }
+  .cue img { inline-size: 1.25em; block-size: 1.25em; object-fit: contain; }
+  .cue img:not([src]) { display: none; }
+  .so { min-block-size: 1.5em; font-size: clamp(1.0625rem, 1.6vw, 1.25rem); color: var(--muted); }
+  :is(.cue, .so).new { animation: put-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .so.new { animation-delay: var(--late, 0.9s); }
+  @keyframes put-in { from { opacity: 0; transform: translateY(0.6rem); } }
+  #show .deck { margin-block-start: 0; }
+  #show form input { inline-size: 13rem; block-size: 4rem; text-align: center; }
 
   .hero { margin-block-start: calc(var(--header-height) * -1); gap: clamp(1rem, 3vh, 1.75rem); }
   .hero .btn-row { justify-content: center; gap: 0.6rem; }
@@ -217,8 +230,7 @@
   .screen { isolation: isolate; }
   .screen iframe[data-page="background"] { z-index: -1; }
   .camera { position: absolute; z-index: 0; overflow: hidden; }
-  .wide .camera { left: calc(100% * 76 / 1920); top: calc(100% * 148 / 1080); width: 65%; height: 65%; }
-  .tall .camera { left: calc(100% * 52 / 1080); top: calc(100% * 204 / 1920); width: calc(100% * 976 / 1080); height: calc(100% * 549 / 1920); }
+  .camera { inline-size: 100%; block-size: 100%; }
   .camera :is(img, video) { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
   .camera video { scale: -1 1; }
   .screen iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; pointer-events: none; color-scheme: light; }
@@ -295,7 +307,7 @@
   .finder span { flex: 1; }
 
   @media (prefers-reduced-motion: reduce) {
-    .passing > div, .depth, .person, .butterfly img, .crown img, .raven, .caw, .step, .prop, .bars *, .heart svg, #feed li { animation: none; }
+    .passing > div, .depth, .person, .butterfly img, .crown img, .raven, .caw, .cue, .so, .step, .prop, .bars *, .heart svg, #feed li { animation: none; }
     .flash { display: none; }
   }
 
@@ -304,6 +316,12 @@
     .ask-box .typed { flex: 1; }
     .built { flex-basis: 100%; margin: 0; min-block-size: 2rem; }
     #ask .deck { display: grid; grid-template-columns: repeat(5, 1fr); }
+    #show .deck { display: grid; grid-template-columns: repeat(4, 1fr); inline-size: 100%; }
+    #show .deck form { grid-column: 1 / -1; }
+    #show form input { inline-size: 100%; block-size: 3rem; }
+    #show .deck [data-act="camera"] { grid-column: span 2; }
+    #show .shape { block-size: 44svh; }
+    .cue { font-size: 1rem; }
     .machine { grid-template-columns: 1fr; }
     .chain { grid-auto-flow: column; grid-template-columns: 1.35fr; grid-auto-columns: 1fr; gap: 0.25rem; min-block-size: 6.5rem; align-items: start; }
     .chain li { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: 0.4rem; min-block-size: 0; text-align: center; font-size: 0.75rem; }
@@ -322,6 +340,8 @@
     .deck { gap: 0.4rem; }
     .deck > div { inline-size: 100%; }
     .deck > div > .key { flex: 1 0 0; min-inline-size: 0; }
+    .deck > div:has(.key[data-set]) { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .deck > div:has(.key[data-set]) .deck-name { grid-column: 1 / -1; }
     .deck > div + div { margin-block-start: 0.75rem; }
     .key { inline-size: auto; }
     .deck #set-name { inline-size: 100%; }

@@ -3,6 +3,26 @@
 
 export const BUILTIN_OVERLAYS = [
   {
+    slug: "theme-curtain-call", name: "Curtain Call", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "You are the show: red curtains, a lit sign for every alert and chat in the front rows.",
+  },
+  {
+    slug: "theme-front-page", name: "Front Page", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A newspaper about your stream. Every alert is an extra edition.",
+  },
+  {
+    slug: "theme-porthole", name: "Porthole", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A submarine with a round window, and every raid shows up on the sonar.",
+  },
+  {
+    slug: "theme-departures", name: "Departures", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A station hall. The board turns its letters for each alert, and chat comes on tickets.",
+  },
+  {
     slug: "theme-doodles", name: "Doodles", category: "sets",
     platforms: ["twitch", "kick", "youtube", "tiktok"],
     summary: "Hand-drawn doodles, fat letters and a cat that waits with your viewers.",

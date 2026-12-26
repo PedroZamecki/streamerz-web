@@ -1,5 +1,6 @@
 // Works out where every particle belongs, away from the page: hundreds of thousands of points would hold up its
 // scrolling. field.js sends the pixels of a shape and puts what comes back on the graphics card.
+import { build } from "./field-models.js";
 import { SIDE, WALL_EVERY } from "./field-size.js";
 
 const total = SIDE * SIDE;
@@ -42,7 +43,7 @@ function wall(many, { wide, day }) {
 
 const DUST = [161, 161, 170];
 /** Every pixel that is drawn is a place. `ink` paints every point the same; without it they keep the picture's colours. */
-function plot(many, { pixels, width, height, unit, wide, lift, ink, thick, day }) {
+function plot(many, { pixels, width, height, unit, wide, lift, ink, thick, day, wheel }) {
   const p = new Uint8ClampedArray(pixels);
   // Black logos would vanish on the dark page: their black turns white, their colours stay.
   if (lift) for (let i = 0; i < p.length; i += 4) if (p[i + 3] && p[i] + p[i + 1] + p[i + 2] < 90) p[i] = p[i + 1] = p[i + 2] = 245;
@@ -62,8 +63,13 @@ function plot(many, { pixels, width, height, unit, wide, lift, ink, thick, day }
     if (!ink) { rgb[0] = p[c]; rgb[1] = p[c + 1]; rgb[2] = p[c + 2]; }
     put(i, (pixel % width + 0.5 + (random() - 0.5) * 0.9 - width / 2) * unit,
       (height / 2 - Math.floor(pixel / width) - 0.5 + (random() - 0.5) * 0.9) * unit,
-      (n % 5 < 3 ? -random() * 0.06 : -random()) * thick, 1, ink ?? rgb, 255);
+      (n % 5 < 3 ? -random() * 0.06 : -random()) * thick, wheel && Math.hypot(pixel % width - width / 2, Math.floor(pixel / width) - height / 2) < wheel ? 4 : 1, ink ?? rgb, 255);
   }
+}
+
+/** A flat screen for the visitor's camera. Its colours and depth come from the picture itself, on the card. */
+function screen(many, { camera: [w, h] }) {
+  for (let i = 0; i < many; i += 1) if (i % WALL_EVERY) put(i, (random() - 0.5) * w, (random() - 0.5) * h, 0, 12, DUST, 255);
 }
 
 self.addEventListener("message", ({ data }) => {
@@ -72,6 +78,9 @@ self.addEventListener("message", ({ data }) => {
   goals = data.goals?.length === many * 4 ? data.goals : new Float32Array(many * 4);
   tints = data.tints?.length === many * 4 ? data.tints : new Uint8Array(many * 4);
   wall(many, data);
-  plot(many, data);
-  self.postMessage({ rows: data.rows, goals, tints }, [goals.buffer, tints.buffer]);
+  let lean = null;
+  if (data.model) lean = build(data.model, { ...data, many, wall: WALL_EVERY, random, put });
+  else if (data.camera) screen(many, data);
+  else plot(many, data);
+  self.postMessage({ rows: data.rows, goals, tints, lean }, [goals.buffer, tints.buffer]);
 });
