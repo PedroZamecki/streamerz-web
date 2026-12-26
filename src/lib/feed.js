@@ -2,10 +2,10 @@
 const feed = document.getElementById("feed");
 const LINES = {
   en: [["twitch", "mossy_toad", "ok who let the raven in"], ["kick", "kiwi.exe", "THE COIN SPINS"], ["youtube", "soupdragon", "that frame is real gold??"], ["tiktok", "tofu_wizard", "first time here, hi"],
-    ["twitch", "GrumpyWaffle", "bringing 250 friends"], ["youtube", "left shoe", "made it before the ads"], ["tiktok", "lampgoblin", "sent a rose"], ["kick", "ohnoezra", "do the wheel again"], ["twitch", "pixelpaula", "good evening everyone"],
+    ["twitch", "GrumpyWaffle", "bringing my friends"], ["youtube", "left shoe", "made it before the ads"], ["tiktok", "lampgoblin", "sent a rose"], ["kick", "ohnoezra", "do the wheel again"], ["twitch", "pixelpaula", "good evening everyone"],
     ["tiktok", "turnip lord", "is this live"], ["kick", "wetsock99", "yes it is live"], ["youtube", "beetlejam", "my cat is watching too"]],
   pt: [["twitch", "mossy_toad", "quem deixou o corvo entrar"], ["kick", "kiwi.exe", "A MOEDA GIRA"], ["youtube", "soupdragon", "essa moldura é de ouro??"], ["tiktok", "tofu_wizard", "primeira vez aqui, oi"],
-    ["twitch", "GrumpyWaffle", "trouxe 250 amigos"], ["youtube", "left shoe", "cheguei antes do anúncio"], ["tiktok", "lampgoblin", "mandou uma rosa"], ["kick", "ohnoezra", "gira a roleta de novo"], ["twitch", "pixelpaula", "boa noite gente"],
+    ["twitch", "GrumpyWaffle", "trouxe meus amigos"], ["youtube", "left shoe", "cheguei antes do anúncio"], ["tiktok", "lampgoblin", "mandou uma rosa"], ["kick", "ohnoezra", "gira a roleta de novo"], ["twitch", "pixelpaula", "boa noite gente"],
     ["tiktok", "turnip lord", "isso é ao vivo"], ["kick", "wetsock99", "é sim"], ["youtube", "beetlejam", "meu gato tá vendo também"]],
 };
 

@@ -114,7 +114,7 @@ if (section) {
       sent += 1;
       const user = names[sent % names.length];
       const raid = button.dataset.send === "raid";
-      const args = { raid: { viewers: 250 }, cheer: { bits: 500 } }[button.dataset.send] ?? {};
+      const args = { raid: { viewers: 214 }, cheer: { bits: 500 } }[button.dataset.send] ?? {};
       tell({
         alert: { platform: "twitch", kind: button.dataset.send, user, args },
         settings: raid ? undefined : settings(),

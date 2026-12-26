@@ -27,7 +27,6 @@ function put(name, ...parts) {
 function light(color) {
   stage.style.setProperty("--glow", color);
   stage.toggleAttribute("data-lit", Boolean(color));
-  dispatchEvent(new CustomEvent("lights", { detail: color || "#ffffff" }));
 }
 
 /** Calls `tell` with a number on its way from one to another. */
@@ -66,7 +65,7 @@ function bars(amount) {
 const DO = {
   raid: [
     () => light("#a970ff"),
-    () => live.alert({ kind: "raid", user: "GrumpyWaffle", args: { viewers: 250 } }),
+    () => live.alert({ kind: "raid", user: "GrumpyWaffle", args: { viewers: 214 } }),
     (words) => live.say(HOST, words.answer),
     (words) => {
       put("flash");
@@ -126,26 +125,6 @@ const DO = {
       }), alive);
     },
     () => { props.querySelectorAll(".option")[1].classList.add("won"); light("#ffd978"); },
-  ],
-  ai: [
-    async (words, alive) => {
-      const text = el("", "", "span");
-      put("ask", iconEl("sparkles", 20), text);
-      await count(0, words.ask.length, 1300, (value) => { text.textContent = words.ask.slice(0, value); }, alive);
-    },
-    () => { props.querySelector(".ask").append(el("made", "!died", "code")); },
-    (words) => { put("deaths gilded", el("", words.deaths, "span"), el("number", "0", "b")); },
-    async (words, alive) => {
-      const number = props.querySelector(".deaths b");
-      for (let i = 1; i <= 3 && alive(); i += 1) {
-        live.say(["mossy_toad", "beetlejam", "kiwi.exe"][i - 1], "!died");
-        number.textContent = String(i);
-        number.classList.remove("hit");
-        void number.offsetWidth;
-        number.classList.add("hit");
-        await pause(520);
-      }
-    },
   ],
   heart: [
     (words, alive) => {
