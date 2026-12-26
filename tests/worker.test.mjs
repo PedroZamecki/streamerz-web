@@ -393,8 +393,10 @@ test("pages are served in the visitor's language at the same URL", async () => {
       fetch(req) {
         const { pathname } = new URL(req.url);
         seen.push(pathname);
+        const ETag = `"${pathname}"`;
+        if (built.has(pathname) && req.headers.get("If-None-Match") === ETag) return new Response(null, { status: 304, headers: { ETag } });
         return built.has(pathname)
-          ? new Response(pathname, { headers: { "Content-Type": "text/html; charset=utf-8" } })
+          ? new Response(pathname, { headers: { "Content-Type": "text/html; charset=utf-8", ETag } })
           : new Response("not found", { status: 404, headers: { "Content-Type": "text/html" } });
       },
     },
@@ -409,6 +411,13 @@ test("pages are served in the visitor's language at the same URL", async () => {
   res = await page("/guides/chat/", { "Accept-Language": "pt-BR", Cookie: "streamerz-language=en" });
   assert.equal(await res.text(), "/guides/chat/");
   assert.equal(res.headers.get("Content-Language"), "en");
+
+  // A page the browser kept stays in its language when it asks again.
+  const kept = { "If-None-Match": '"/pt-br/guides/chat/"' };
+  assert.equal((await page("/guides/chat/", { ...kept, "Accept-Language": "pt-BR" })).status, 304);
+  assert.equal((await page("/pt-br/guides/chat/", kept)).status, 304);
+  res = await page("/guides/chat/", { ...kept, "Accept-Language": "en" });
+  assert.equal(await res.text(), "/guides/chat/");
 
   // Pages without a translated build fall back to English.
   res = await page("/dev/", { Cookie: "streamerz-language=pt-BR" });

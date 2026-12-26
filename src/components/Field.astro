@@ -1,0 +1,15 @@
+---
+// The particles behind a page: field.js. The canvas lies on the page and not on the window, so the browser scrolls it
+// together with the words, and field.js moves it along to wherever the window is.
+---
+
+<div class="field" aria-hidden="true"><canvas id="field"></canvas></div>
+
+<style>
+  :global(body:has(#field)) { position: relative; }
+  .field { position: absolute; inset: 0; z-index: -1; overflow: clip; contain: strict; pointer-events: none; }
+  /* As tall as a phone's window gets, so its address bar doesn't resize it while scrolling, and an eighth more above
+     and below: a fast scroll is on screen before the next picture is. */
+  #field { display: block; inline-size: 100%; block-size: 125vh; block-size: 125lvh; will-change: transform; }
+  #field[hidden] { display: none; }
+</style>

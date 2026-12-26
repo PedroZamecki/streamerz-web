@@ -14,7 +14,7 @@
     "db:push": "supabase db push",
     "supabase:check": "node dev/supabase-check.mjs",
     "feature": "node dev/feature.mjs",
-    "test": "node --test tests/copy.test.mjs tests/database.test.mjs tests/desktop-backups.test.mjs tests/desktop-packs.test.mjs tests/guides.test.mjs tests/interest.test.mjs tests/kick.test.mjs tests/oauth-helpers.test.mjs tests/static-packs.test.mjs tests/templates.test.mjs tests/worker.test.mjs vps-relay/test.mjs",
+    "test": "node --test tests/copy.test.mjs tests/database.test.mjs tests/desktop-backups.test.mjs tests/desktop-packs.test.mjs tests/field-scroll.test.mjs tests/guides.test.mjs tests/interest.test.mjs tests/kick.test.mjs tests/oauth-helpers.test.mjs tests/static-packs.test.mjs tests/templates.test.mjs tests/worker.test.mjs vps-relay/test.mjs",
     "test:relay": "node --test vps-relay/test.mjs",
     "test:db": "supabase test db",
     "test:integration": "node --test tests/supabase.integration.test.mjs",

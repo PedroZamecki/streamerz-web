@@ -133,7 +133,7 @@ const DO = {
       put("ask", iconEl("sparkles", 20), text);
       await count(0, words.ask.length, 1300, (value) => { text.textContent = words.ask.slice(0, value); }, alive);
     },
-    (words) => { props.querySelector(".ask").append(el("made", "!died", "code")); void words; },
+    () => { props.querySelector(".ask").append(el("made", "!died", "code")); },
     (words) => { put("deaths gilded", el("", words.deaths, "span"), el("number", "0", "b")); },
     async (words, alive) => {
       const number = props.querySelector(".deaths b");

@@ -12,6 +12,7 @@ let set = SETS[0].slug;
 let scene = "chatting";
 let defaults = {};
 let ready = false;
+let near = false;
 let sent = 0;
 
 const SCENES = {
@@ -36,6 +37,9 @@ function settings() {
 const frames = () => [...section.querySelectorAll("iframe")];
 const tell = (message) => { for (const frame of frames()) frame.contentWindow?.postMessage(message, location.origin); };
 
+// The pages of a set rest out of sight as they do in OBS when their source is hidden: they listen for OBS's own event.
+const rest = (frame) => frame.contentWindow?.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible: near } }));
+
 async function show() {
   if (!ready) return;
   const wanted = set;
@@ -55,6 +59,7 @@ async function show() {
       frame.tabIndex = -1;
       frame.setAttribute("aria-hidden", "true");
       frame.dataset.page = name;
+      frame.addEventListener("load", () => rest(frame));
       return frame;
     });
     for (const old of screen.querySelectorAll("iframe")) old.remove();
@@ -116,9 +121,10 @@ if (section) {
       });
     });
   }
-  new IntersectionObserver((entries, watch) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    watch.disconnect();
+  new IntersectionObserver((entries) => {
+    near = entries.at(-1).isIntersecting;
+    for (const frame of frames()) rest(frame);
+    if (!near || ready) return;
     ready = true;
     show();
   }, { rootMargin: "300px" }).observe(section);

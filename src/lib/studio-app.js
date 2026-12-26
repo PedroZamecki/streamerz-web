@@ -2,12 +2,8 @@
 // Runs under script-src 'self' and writes no style attributes: design values go to the predefined
 // rules of /studio-live.css through CSSOM, already validated.
 import { apiJson, downloadOverlayZip, getCurrentSession } from "./client-api.js";
-import { iconButton, listRow } from "./dom.js";
-import { translator } from "./i18n.js";
-import { ICONS, iconEl } from "./icons.js";
 import { renderOverlay } from "./overlay-runtime.js";
 import { PRESETS, ROLES, contrast, contrastReport, extractPalette, fixContrast, normalizeHex, parseHex } from "./palette.js";
-import { buildPrompt } from "./studio-prompt.js";
 import {
   CLOUD_KINDS,
   TEMPLATE_DEFAULTS,
@@ -20,14 +16,76 @@ import {
   stageSize,
   withPalette,
   writeStudioDraft,
-} from "./templates.js";
+} from "./studio-templates.js";
+import { t } from "./words.js";
 
 const locale = document.documentElement.lang;
-const t = translator(locale);
+const ratioFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+const usdFormat = new Intl.NumberFormat(locale, { style: "currency", currency: "USD" });
 const el = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
+
 const form = el("studio-form");
 const status = el("studio-status");
+const obsStage = el("obs-stage");
+const stageRender = el("stage-render");
+const stageCompanion = el("stage-companion");
+const companionRender = el("companion-render");
+const sampleTag = el("sample-tag");
+const stageSizeEl = el("stage-size");
+const sourceSizeEl = el("source-size");
+const zoomDialog = el("zoom-dialog");
+const zoomStage = el("zoom-stage");
+const zoomRender = el("zoom-render");
+const zoomTag = el("zoom-tag");
+const manifestDialog = el("manifest-dialog");
+const manifestPreview = el("manifest-preview");
+const suggestionsEl = el("suggestions");
+const simStatus = el("sim-status");
+const paletteName = el("palette-name");
+const undoPalette = el("undo-palette");
+const contrastEl = el("contrast");
+const contrastIcon = el("contrast-icon");
+const contrastText = el("contrast-text");
+const contrastWorst = el("contrast-worst");
+const contrastList = el("contrast-list");
+const fixContrastBtn = el("fix-contrast");
+const titleInput = el("st-title");
+const sizeVal = el("st-size-val");
+const editorHeading = el("editor-heading");
+const alertBoxes = ["st-show-subs", "st-show-follows", "st-show-tips"].map(el);
+
+const fieldsets = all("fieldset[data-for]", form);
+const fieldsetsByKind = {};
+const controlsByKind = {};
+for (const block of fieldsets) {
+  const controls = all("[data-key]", block);
+  for (const kind of block.dataset.for.split(" ")) {
+    (fieldsetsByKind[kind] ??= []).push(block);
+    (controlsByKind[kind] ??= []).push(...controls);
+  }
+}
+const templateTabs = all("#template-tabs button");
+const simRatioButtons = all(".sim-ratio button");
+const backdropButtons = all("#backdrop-picker button");
+const roleSwatches = all(".swatch[data-role]");
+const presetButtons = all(".preset");
+const proposalButtons = all("[data-proposal]");
+
+// Icons rendered once in studio.astro, cloned for UI chrome and parsed once for overlay previews.
+const iconNodes = new Map(
+  [...el("studio-icons").content.children].map((holder) => [holder.dataset.icon, holder.firstElementChild]),
+);
+const studioIcon = (name) => iconNodes.get(name).cloneNode(true);
+const OVERLAY_ICONS = Object.fromEntries(
+  ["music", "bell", "gift", "user-plus", "hand-coins"].map((name) => [
+    name,
+    [...iconNodes.get(name).children].map((child) => [
+      child.tagName,
+      Object.fromEntries([...child.attributes].map((attr) => [attr.name, attr.value])),
+    ]),
+  ]),
+);
 
 const KIND_NAMES = {
   clock: "Clock",
@@ -162,25 +220,36 @@ function sampleData(kind, config) {
 // --- Preview --------------------------------------------------------------------------------------
 
 function draw(node, selector, kind, config, data = sampleData(kind, config)) {
-  setVars(selector, renderOverlay(node, kind, config, data, ICONS));
+  setVars(selector, renderOverlay(node, kind, config, data, OVERLAY_ICONS));
 }
 
-function stageScale() {
-  const { width } = stageSize(draft.config.orientation);
-  setVars(".studio-stage", { "--stage-scale": String((el("obs-stage").clientWidth || 1) / width) });
+let stageWidth = 0;
+let lastOrientation = "";
+let lastMainSize = "";
+let lastClockTick = "";
+
+function stageScale(width) {
+  if (width) stageWidth = width;
+  else if (!stageWidth) stageWidth = obsStage.clientWidth;
+  const { width: stageW } = stageSize(draft.config.orientation);
+  setVars(".studio-stage", { "--stage-scale": String((stageWidth || 1) / stageW) });
 }
 
-function paintMain() {
+function paintMain(size = sourceSize(draft.template_kind, draft.config)) {
   const { template_kind: kind, config } = draft;
-  const size = sourceSize(kind, config);
-  setVars(".studio-source", { "--ov-w": size.width + "px", "--ov-h": size.height + "px" });
-  draw(el("stage-render"), ".studio-source", kind, config);
+  const key = `${size.width}x${size.height}`;
+  if (key !== lastMainSize) {
+    lastMainSize = key;
+    setVars(".studio-source", { "--ov-w": size.width + "px", "--ov-h": size.height + "px" });
+  }
+  lastClockTick = "";
+  draw(stageRender, ".studio-source", kind, config);
 }
 
 function paintCompanion() {
   const kind = sim.companion === draft.template_kind ? null : sim.companion;
-  el("stage-companion").hidden = !kind;
-  el("sample-tag").hidden = !kind;
+  stageCompanion.hidden = !kind;
+  sampleTag.hidden = !kind;
   if (!kind) return;
   const config = companionConfig(kind);
   const size = sourceSize(kind, config);
@@ -190,36 +259,44 @@ function paintCompanion() {
     "--ov-h": size.height + "px",
     "--companion-scale": String(Math.min(1, (0.45 * stage.width) / size.width, (0.9 * stage.height) / size.height)),
   });
-  draw(el("companion-render"), ".studio-companion", kind, config);
+  draw(companionRender, ".studio-companion", kind, config);
 }
 
 function paintZoom() {
-  if (!el("zoom-dialog").open) return;
+  if (!zoomDialog.open) return;
   const companion = sim.last === sim.companion && sim.companion !== draft.template_kind ? sim.companion : null;
   const kind = companion ?? draft.template_kind;
   const config = companion ? companionConfig(kind) : draft.config;
   const size = sourceSize(kind, config);
-  const room = el("zoom-stage").clientWidth - 24;
+  const room = zoomStage.clientWidth - 24;
   const scale = Math.min(1, room / size.width, (window.innerHeight * 0.55) / size.height);
   setVars(".studio-zoom", {
     "--ov-w": size.width + "px",
     "--ov-h": size.height + "px",
     "--zoom-scale": String(Math.max(0.05, scale)),
   });
-  el("zoom-tag").hidden = !companion;
-  draw(el("zoom-render"), ".studio-zoom", kind, config);
+  zoomTag.hidden = !companion;
+  draw(zoomRender, ".studio-zoom", kind, config);
 }
 
 function paint() {
   const { template_kind: kind, config } = draft;
-  const stage = stageSize(config.orientation);
+  if (config.orientation !== lastOrientation) {
+    lastOrientation = config.orientation;
+    const stage = stageSize(config.orientation);
+    obsStage.dataset.orientation = config.orientation;
+    stageWidth = 0;
+    setVars(".studio-stage", { "--stage-w": stage.width + "px", "--stage-h": stage.height + "px" });
+    stageScale();
+    stageSizeEl.textContent = t("Stage {size}", { size: `${stage.width} × ${stage.height}` });
+  }
   const size = sourceSize(kind, config);
-  el("obs-stage").dataset.orientation = config.orientation;
-  setVars(".studio-stage", { "--stage-w": stage.width + "px", "--stage-h": stage.height + "px" });
-  stageScale();
-  el("stage-size").textContent = t("Stage {size}", { size: `${stage.width} × ${stage.height}` });
-  el("source-size").textContent = t("Source {size}", { size: `${size.width} × ${size.height}` });
-  paintMain();
+  const sizeText = `${size.width} × ${size.height}`;
+  if (sourceSizeEl.dataset.size !== sizeText) {
+    sourceSizeEl.dataset.size = sizeText;
+    sourceSizeEl.textContent = t("Source {size}", { size: sizeText });
+  }
+  paintMain(size);
   paintCompanion();
   paintZoom();
   if (sim.alert) sim.alert.fresh = false;
@@ -242,19 +319,30 @@ function paintSwatches(buttons, colors, key) {
 }
 
 const samePalette = (a, b) => ROLES.every((role) => a[role] === b[role]);
+let lastPaletteKey = "";
+let lastContrastKey = "";
 
 function paintPalette() {
   const colors = paletteOf(draft.config);
-  setVars(".studio-palette", paletteVars(colors));
-  paintSwatches(all(".swatch[data-role]"), colors, "role");
-  const preset = PRESETS.find((item) => samePalette(item.colors, colors));
-  el("palette-name").textContent = preset?.name ?? t("Custom");
-  for (const button of all(".preset")) button.setAttribute("aria-pressed", String(button.dataset.palette === preset?.id));
-  el("undo-palette").disabled = !undo[draft.template_kind];
-  paintContrast(colors);
+  const colorKey = ROLES.map((role) => colors[role]).join("");
+  const paletteKey = `${colorKey}|${Boolean(undo[draft.template_kind])}`;
+  if (paletteKey !== lastPaletteKey) {
+    lastPaletteKey = paletteKey;
+    setVars(".studio-palette", paletteVars(colors));
+    paintSwatches(roleSwatches, colors, "role");
+    const preset = PRESETS.find((item) => samePalette(item.colors, colors));
+    paletteName.textContent = preset?.name ?? t("Custom");
+    for (const button of presetButtons) button.setAttribute("aria-pressed", String(button.dataset.palette === preset?.id));
+    undoPalette.disabled = !undo[draft.template_kind];
+  }
+  const contrastKey = `${draft.template_kind}|${draft.config.preset}|${draft.template_kind === "camera-frame" ? Boolean(draft.config.label) : ""}|${colorKey}`;
+  if (contrastKey !== lastContrastKey) {
+    lastContrastKey = contrastKey;
+    paintContrast(colors);
+  }
 }
 
-const ratioText = (ratio) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(ratio) + ":1";
+const ratioText = (ratio) => ratioFormat.format(ratio) + ":1";
 
 function pairText(pair) {
   const values = { role: t(ROLE_NAMES[pair.role]), base: t(ROLE_NAMES[pair.base]), ratio: ratioText(pair.ratio), needed: pair.needed };
@@ -278,23 +366,23 @@ const VERDICTS = {
 function paintContrast(colors) {
   const report = contrastReport(colors, draft.template_kind, draft.config);
   const [icon, label] = VERDICTS[report.state];
-  el("contrast").dataset.state = report.state;
-  el("contrast-icon").replaceChildren(iconEl(icon, 16));
+  contrastEl.dataset.state = report.state;
+  contrastIcon.replaceChildren(studioIcon(icon));
   const summaryRatio = report.worst
     ? `${t(label)} (${t(ROLE_NAMES[report.worst.role])}/${t(ROLE_NAMES[report.worst.base])} ${ratioText(report.worst.ratio)})`
     : t(label);
-  el("contrast-text").textContent = summaryRatio;
-  el("contrast-worst").textContent = report.worst
+  contrastText.textContent = summaryRatio;
+  contrastWorst.textContent = report.worst
     ? t("Weakest pair: {pair}", { pair: pairText(report.worst) })
     : t("Parts of this design sit directly on your video, so no ratio can be promised.");
-  el("contrast-list").replaceChildren(
+  contrastList.replaceChildren(
     ...report.failures.map((pair) => {
       const item = document.createElement("li");
       item.textContent = pairText(pair);
       return item;
     }),
   );
-  el("fix-contrast").hidden = report.state !== "low";
+  fixContrastBtn.hidden = report.state !== "low";
 }
 
 function applyColors(colors, message) {
@@ -308,45 +396,45 @@ function applyColors(colors, message) {
 
 // --- Form -----------------------------------------------------------------------------------------
 
-function fieldsFor(kind) {
-  return all("fieldset[data-for]", form).filter((block) => block.dataset.for.split(" ").includes(kind));
-}
-
 function populate() {
   const { template_kind: kind, config } = draft;
-  for (const block of all("fieldset[data-for]", form)) {
-    const active = block.dataset.for.split(" ").includes(kind);
+  const activeBlocks = new Set(fieldsetsByKind[kind] ?? []);
+  for (const block of fieldsets) {
+    const active = activeBlocks.has(block);
     block.hidden = !active;
     block.disabled = !active;
   }
-  for (const control of fieldsFor(kind).flatMap((block) => all("[data-key]", block))) {
+  for (const control of controlsByKind[kind] ?? []) {
     const value = config[control.dataset.key];
     if (control.type === "checkbox") control.checked = value;
     else if (control.type === "radio") control.checked = control.value === value;
     else control.value = String(value);
   }
-  el("st-title").value = draft.title;
-  for (const tab of all("#template-tabs button")) tab.setAttribute("aria-pressed", String(tab.dataset.kind === kind));
-  for (const button of all(".sim-ratio button")) {
+  titleInput.value = draft.title;
+  for (const tab of templateTabs) tab.setAttribute("aria-pressed", String(tab.dataset.kind === kind));
+  for (const button of simRatioButtons) {
     button.setAttribute("aria-pressed", String(button.dataset.orientation === config.orientation));
   }
-  el("editor-heading").textContent = t(KIND_NAMES[kind]);
+  editorHeading.textContent = t(KIND_NAMES[kind]);
   checkAlertChoice();
   paintCloudButtons();
 }
 
+function paintManifest() {
+  manifestPreview.textContent = JSON.stringify(buildManifest(draft), null, 2);
+}
+
 function refresh() {
-  el("st-size-val").textContent = String(draft.config.size ?? "");
-  el("manifest-preview").textContent = JSON.stringify(buildManifest(draft), null, 2);
+  sizeVal.textContent = String(draft.config.size ?? "");
+  if (manifestDialog.open) paintManifest();
   paintPalette();
   paint();
-  if (el("suggestions").open) paintSuggestions();
+  if (suggestionsEl.open) paintSuggestions();
 }
 
 function checkAlertChoice() {
-  const boxes = ["st-show-subs", "st-show-follows", "st-show-tips"].map(el);
-  const none = draft.template_kind === "alert-card" && boxes.every((box) => !box.checked);
-  boxes[0].setCustomValidity(none ? t("Keep at least one kind of alert on.") : "");
+  const none = draft.template_kind === "alert-card" && alertBoxes.every((box) => !box.checked);
+  alertBoxes[0].setCustomValidity(none ? t("Keep at least one kind of alert on.") : "");
   return !none;
 }
 
@@ -361,7 +449,7 @@ function syncFromForm(event) {
   // While a field is invalid, the last valid draft stays.
   if ([...form.elements].some((control) => control.willValidate && !control.validity.valid)) return;
   const raw = { ...draft.config };
-  for (const control of fieldsFor(kind).flatMap((block) => all("[data-key]", block))) {
+  for (const control of controlsByKind[kind] ?? []) {
     const key = control.dataset.key;
     if (control.type === "radio" && !control.checked) continue;
     raw[key] = control.type === "checkbox" ? control.checked : control.value;
@@ -373,7 +461,7 @@ function syncFromForm(event) {
   }
   if (kind === "now-playing" && next.sampleTrack !== draft.config.sampleTrack) sim.song = null;
   if (kind === "alert-card") sim.alert = null;
-  draft.title = el("st-title").value;
+  draft.title = titleInput.value;
   draft.config = next;
   persist();
   refresh();
@@ -383,13 +471,13 @@ function switchTo(next) {
   draft = next;
   memory[draft.template_kind] = draft;
   resetSim();
-  el("sim-status").textContent = "";
+  simStatus.textContent = "";
   populate();
   persist();
   refresh();
 }
 
-for (const tab of all("#template-tabs button")) {
+for (const tab of templateTabs) {
   tab.addEventListener("click", () => {
     const kind = tab.dataset.kind;
     if (kind === draft.template_kind) return;
@@ -398,6 +486,7 @@ for (const tab of all("#template-tabs button")) {
   });
 }
 
+el("open-manifest").addEventListener("click", paintManifest);
 form.addEventListener("input", syncFromForm);
 form.addEventListener("change", syncFromForm);
 
@@ -426,10 +515,10 @@ el("st-reset").addEventListener("click", async () => {
   status.textContent = t("Reset to defaults.");
 });
 
-for (const button of all("#backdrop-picker button")) {
+for (const button of backdropButtons) {
   button.addEventListener("click", () => {
-    el("obs-stage").dataset.backdrop = el("zoom-stage").dataset.backdrop = button.dataset.bg;
-    for (const other of all("#backdrop-picker button")) other.setAttribute("aria-pressed", String(other === button));
+    obsStage.dataset.backdrop = zoomStage.dataset.backdrop = button.dataset.bg;
+    for (const other of backdropButtons) other.setAttribute("aria-pressed", String(other === button));
   });
 }
 
@@ -437,14 +526,14 @@ for (const button of all("#backdrop-picker button")) {
 
 const editor = el("role-editor");
 let editing = "primary";
-for (const swatch of all(".swatch[data-role]")) {
+for (const swatch of roleSwatches) {
   swatch.addEventListener("click", () => {
     editing = swatch.dataset.role;
     const color = paletteOf(draft.config)[editing];
     el("role-title").textContent = t(ROLE_NAMES[editing]);
     el("st-role-color").value = color.toLowerCase();
     el("st-role-hex").value = color;
-    for (const other of all(".swatch[data-role]")) other.toggleAttribute("data-selected", other === swatch);
+    for (const other of roleSwatches) other.toggleAttribute("data-selected", other === swatch);
   });
 }
 el("st-role-color").addEventListener("input", () => {
@@ -462,14 +551,14 @@ el("role-form").addEventListener("submit", (event) => {
   applyColors({ ...paletteOf(draft.config), [editing]: color }, t(APPLIED[editing]));
 });
 
-for (const button of all(".preset")) {
+for (const button of presetButtons) {
   button.addEventListener("click", () => {
     const preset = PRESETS.find((item) => item.id === button.dataset.palette);
     applyColors(preset.colors, t("{name} applied", { name: preset.name }));
   });
 }
 
-el("undo-palette").addEventListener("click", () => {
+undoPalette.addEventListener("click", () => {
   const kind = draft.template_kind;
   const previous = undo[kind];
   if (!previous) return;
@@ -480,7 +569,7 @@ el("undo-palette").addEventListener("click", () => {
   status.textContent = t("Palette restored.");
 });
 
-el("fix-contrast").addEventListener("click", async () => {
+fixContrastBtn.addEventListener("click", async () => {
   const before = paletteOf(draft.config);
   const after = fixContrast(before, draft.template_kind, draft.config);
   const report = contrastReport(after, draft.template_kind, draft.config);
@@ -545,9 +634,8 @@ async function useImage(files) {
   }
   proposal = result.colors;
   setVars(".studio-proposal", paletteVars(proposal, "--prop-"));
-  const buttons = all("[data-proposal]");
-  paintSwatches(buttons, proposal, "proposal");
-  for (const button of buttons) button.querySelector(".swatch-derived").hidden = !result.derived.has(button.dataset.proposal);
+  paintSwatches(proposalButtons, proposal, "proposal");
+  for (const button of proposalButtons) button.querySelector(".swatch-derived").hidden = !result.derived.has(button.dataset.proposal);
   box.hidden = false;
   note.textContent = t("Colors ready");
 }
@@ -576,7 +664,7 @@ drop.addEventListener("drop", (event) => {
   useImage([...event.dataTransfer.files]);
 });
 
-for (const button of all("[data-proposal]")) {
+for (const button of proposalButtons) {
   button.addEventListener("click", () => {
     const role = button.dataset.proposal;
     if (proposal) applyColors({ ...paletteOf(draft.config), [role]: proposal[role] }, t(APPLIED[role]));
@@ -589,7 +677,7 @@ el("use-all").addEventListener("click", () => {
 // --- Simulator ------------------------------------------------------------------------------------
 
 function announce(message) {
-  el("sim-status").textContent = message;
+  simStatus.textContent = message;
 }
 
 function simulate(action) {
@@ -614,10 +702,7 @@ function simulate(action) {
       follow: ["Sam", "followed", "user-plus"],
       tip: ["Jo", "tipped", "hand-coins"],
     }[action];
-    const amount =
-      action === "tip" && config.showAmount
-        ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(5)
-        : "";
+    const amount = action === "tip" && config.showAmount ? usdFormat.format(5) : "";
     sim.alert = { name, event: t(event), icon, amount, fresh: true };
     message = [name, sim.alert.event, amount].filter(Boolean).join(" ");
     clearTimeout(alertTimer);
@@ -657,10 +742,10 @@ function simulate(action) {
 
 for (const button of all("[data-sim]")) button.addEventListener("click", () => simulate(button.dataset.sim));
 
-for (const button of all(".sim-ratio button")) {
+for (const button of simRatioButtons) {
   button.addEventListener("click", () => {
     draft.config = normalizeConfig(draft.template_kind, { ...draft.config, orientation: button.dataset.orientation });
-    for (const other of all(".sim-ratio button")) other.setAttribute("aria-pressed", String(other === button));
+    for (const other of simRatioButtons) other.setAttribute("aria-pressed", String(other === button));
     persist();
     refresh();
   });
@@ -668,27 +753,33 @@ for (const button of all(".sim-ratio button")) {
 
 // --- Maximize -------------------------------------------------------------------------------------
 
-const zoom = el("zoom-dialog");
 el("st-maximize").addEventListener("click", () => {
-  zoom.showModal();
+  zoomDialog.showModal();
   // The same controls, moved in and put back, so there is only ever one simulator.
   el("zoom-slot").append(el("simulator"));
   paintZoom();
 });
-zoom.addEventListener("close", () => el("simulator-slot").append(el("simulator")));
+zoomDialog.addEventListener("close", () => el("simulator-slot").append(el("simulator")));
 
-new ResizeObserver(() => {
-  stageScale();
+new ResizeObserver((entries) => {
+  const width = entries[0]?.contentRect.width;
+  if (width) stageScale(width);
   paintZoom();
-}).observe(el("obs-stage"));
+}).observe(obsStage);
 window.addEventListener("resize", paintZoom);
 
 // Only a visible clock needs a tick; redrawing anything else would restart its animations.
-setInterval(() => {
-  if (draft.template_kind !== "clock") return;
+function tickClock() {
+  if (document.hidden || draft.template_kind !== "clock") return;
+  const now = new Date();
+  const key = `${now.getHours()}:${now.getMinutes()}:${draft.config.seconds ? now.getSeconds() : ""}`;
+  if (key === lastClockTick) return;
   paintMain();
+  lastClockTick = key;
   paintZoom();
-}, 1000);
+}
+setInterval(tickClock, 1000);
+document.addEventListener("visibilitychange", tickClock);
 
 // --- Outputs --------------------------------------------------------------------------------------
 
@@ -714,6 +805,21 @@ form.addEventListener("submit", (event) => {
 });
 
 const promptDialog = el("prompt-dialog");
+let promptMod = null;
+const loadPrompt = () => (promptMod ??= import("./studio-prompt.js").catch(() => { promptMod = null; return {}; }));
+// Loaded when the pointer or the focus gets to its buttons: some browsers refuse the clipboard after a click that
+// waited for the network.
+for (const button of [el("st-copy-prompt"), el("st-view-prompt")]) {
+  for (const event of ["pointerenter", "pointerdown", "focus"]) button.addEventListener(event, loadPrompt, { once: true, passive: true });
+}
+
+async function promptText() {
+  if (!validForm()) return "";
+  const { buildPrompt } = await loadPrompt();
+  if (!buildPrompt) status.textContent = t("Could not complete the request. Try again.");
+  return buildPrompt?.(draft, locale) ?? "";
+}
+
 function showPrompt(text, blocked) {
   el("prompt-text").value = text;
   el("prompt-status").textContent = blocked ? t("Your browser blocked the clipboard. Select the text and copy it.") : "";
@@ -729,13 +835,14 @@ async function copyText(text) {
   }
 }
 el("st-copy-prompt").addEventListener("click", async () => {
-  if (!validForm()) return;
-  const text = buildPrompt(draft, locale);
+  const text = await promptText();
+  if (!text) return;
   if (await copyText(text)) status.textContent = t("Prompt copied");
   else showPrompt(text, true);
 });
-el("st-view-prompt").addEventListener("click", () => {
-  if (validForm()) showPrompt(buildPrompt(draft, locale), false);
+el("st-view-prompt").addEventListener("click", async () => {
+  const text = await promptText();
+  if (text) showPrompt(text, false);
 });
 el("prompt-copy").addEventListener("click", async () => {
   const area = el("prompt-text");
@@ -765,7 +872,7 @@ function paintSuggestions() {
       const render = document.createElement("div");
       source.append(render);
       mini.append(source);
-      renderOverlay(render, kind, config, sampleData(kind, config), ICONS);
+      renderOverlay(render, kind, config, sampleData(kind, config), OVERLAY_ICONS);
       const meta = document.createElement("div");
       meta.className = "list-row-meta";
       const name = document.createElement("strong");
@@ -780,7 +887,7 @@ function paintSuggestions() {
       use.type = "button";
       use.className = "btn";
       use.dataset.use = kind;
-      use.append(iconEl("palette", 15), document.createTextNode(t("Use palette")));
+      use.append(studioIcon("palette"), document.createTextNode(t("Use palette")));
       use.addEventListener("click", () => usePalette(kind));
       row.append(mini, meta, use);
       return row;
@@ -798,11 +905,11 @@ async function usePalette(kind) {
   target.config = withPalette(kind, { ...target.config, orientation }, colors);
   switchTo(target);
   status.textContent = t("Loaded {name}.", { name: t(KIND_NAMES[kind]) });
-  el("editor-heading").focus();
+  editorHeading.focus();
 }
 
-el("suggestions").addEventListener("toggle", () => {
-  if (el("suggestions").open) paintSuggestions();
+suggestionsEl.addEventListener("toggle", () => {
+  if (suggestionsEl.open) paintSuggestions();
 });
 
 // --- Account: optional, and only for the kinds the service stores ----------------------------------
@@ -826,6 +933,7 @@ async function loadCloudLibrary() {
       list.appendChild(empty);
       return;
     }
+    const { iconButton, listRow } = await import("./dom.js");
     for (const item of designs) {
       const load = iconButton("wand", t("Load {name}", { name: item.title }), t("Load"));
       load.onclick = () => {
@@ -925,7 +1033,15 @@ el("publish-form").addEventListener("submit", async (event) => {
 // The editor is ready before any account service answers, and works when none does.
 populate();
 refresh();
-if (!liveLink.sheet) liveLink.addEventListener("load", refresh, { once: true });
+if (!liveLink.sheet) {
+  liveLink.addEventListener("load", () => {
+    lastOrientation = "";
+    lastMainSize = "";
+    lastPaletteKey = "";
+    lastContrastKey = "";
+    refresh();
+  }, { once: true });
+}
 
 getCurrentSession().then(({ session, config }) => {
   el("studio-signin-callout").hidden = !config.enabled || Boolean(session);

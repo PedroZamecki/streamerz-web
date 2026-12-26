@@ -89,7 +89,7 @@ Google profile pictures appear in the header and on the account page. Streamerz 
 
 `streamerz.app` is the canonical site. Keep the legacy Worker host serving API calls and pack files while desktop v1.11.0 is in use. Update the default cloud origin in the desktop repository before retiring the legacy host.
 
-Installer links and version labels follow GitHub's latest stable release without a web redeploy. If GitHub is unavailable, the installer links remain available. Screenshots and automation references are pinned to their documented desktop version. Every page has one URL in every language. The Worker serves the visitor's language from the `streamerz-language` cookie (set by the header's language menu) or else the browser's `Accept-Language`; `npm run dev` does the same through `dev/language-plugin.mjs`. Translated pages are built under `/pt-br/`, and an old `/pt-br/` link picks Portuguese and redirects to the plain URL. The theme follows the browser color scheme until the theme menu overrides it.
+Installer links and version labels follow GitHub's latest stable release without a web redeploy. If GitHub is unavailable, the installer links remain available. Every page has one URL in every language. The Worker serves the visitor's language from the `streamerz-language` cookie (set by the header's language menu) or else the browser's `Accept-Language`; `npm run dev` does the same through `dev/language-plugin.mjs`. Translated pages are built under `/pt-br/`. That address answers by itself for search engines, and a person who opens it keeps Portuguese at the plain URLs. The theme follows the browser color scheme until the theme menu overrides it.
 
 Guides come from the desktop repository's Markdown (`src/lib/guides.js` lists them). The build downloads the latest release's docs once (cached in `node_modules/.cache/streamerz-docs`; set `STREAMERZ_DOCS_DIR=../streamerz` to use a local checkout), publishes every listed doc and each trigger and sub-action reference page under `/guides/`, and uses `NAME.pt-BR.md` when the release has it (or a translation kept in `src/guides/`). In the browser, a guide fetches the same file from GitHub when a newer release is out.
 
@@ -130,6 +130,8 @@ Kick requires the app's `client_secret` on both PKCE authorization-code exchange
 | --- | --- | --- |
 | `GET /healthz` | Public | Worker readiness and config sanity |
 | `GET /api/pilot` | Public | Account service status, open-signup flag, contact, and browser Supabase config when enabled |
+| `GET /api/releases/latest` | Public | Latest stable desktop release tag, read from GitHub |
+| `GET /api/v1/capabilities` | Public | What the desktop may use: accounts, setup backups, Kick follows and OAuth helpers |
 | `GET /api/marketplace` | Public | Browse published creator listings (masks paid configs until unlocked) |
 | `GET / PUT / DELETE /api/backup-interest` | Signed-in | Record or withdraw cloud backup beta interest |
 | `GET / PUT /api/profile` | Signed-in | Read or update `@handle`, display name, bio, and creator toggle |
@@ -146,10 +148,13 @@ Kick requires the app's `client_secret` on both PKCE authorization-code exchange
 | `GET / POST /api/v1/desktop/backups`, `GET /api/v1/desktop/backups/:id` | Device session | List, save and retrieve portable snapshots |
 | `GET /api/v1/desktop/packs`, `GET /api/v1/desktop/packs/:id` | Device session and grant | List and fetch reviewed, signed desktop packs when enabled |
 | `POST /api/v1/kick/token`, `POST /api/v1/kick/refresh` | Desktop app (no `Origin`) | Stateless Kick OAuth PKCE code exchange and token refresh when `KICK_ENABLED=true` |
+| `POST /api/v1/streamlabs/token`, `/refresh`, `POST /api/v1/streamelements/token`, `/refresh` | Desktop app (no `Origin`) | The same helper for Streamlabs and StreamElements, each behind its own `_ENABLED` switch |
+| `POST /api/v1/kick/events`, `GET /api/v1/desktop/kick/follows/:broadcaster` | Kick's signature; device session and account feature | Receive Kick's follow webhook and relay it to the paired desktop when `KICK_FOLLOWS_ENABLED=true` |
+| `/api/v1/desktop/setup/...` | Device session | Sealed setup backups when enabled ([PLAN.md](PLAN.md#streamerz-1150-online-setup-backups)) |
 
 ## Desktop content
 
-Screenshots and automation docs are pinned to desktop release [v1.10.1](https://github.com/PedroZamecki/streamerz/releases/tag/v1.10.1), while installer downloads point to the latest GitHub release. Notices live in [public/licenses](public/licenses/).
+Guides and installer downloads follow the latest desktop release. The links to its README and overlay docs are pinned to the release in `src/lib/release.js`. Notices live in [public/licenses](public/licenses/).
 
 ### Encrypted desktop setup backups
 

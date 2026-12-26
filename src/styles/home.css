@@ -6,10 +6,6 @@
 @font-face { font-family: "Reenie Beanie"; src: url("/sets/fonts/reenie-beanie.woff2"); font-display: swap; }
 
 @layer components {
-  /* As tall as a phone's window gets, so its address bar doesn't resize it while scrolling. */
-  #field { position: fixed; inset: 0 0 auto; z-index: -1; inline-size: 100%; block-size: 100vh; block-size: 100lvh; }
-  #field[hidden] { display: none; }
-
   /* An act is a window's worth of page with one thing in it. */
   .act {
     position: relative;
@@ -98,6 +94,8 @@
   .stream { --shape: 16 / 9; position: relative; overflow: hidden; isolation: isolate; aspect-ratio: var(--shape); container-type: size; border-radius: var(--radius-lg); background: #000; }
   .stream.tall { --shape: 9 / 16; }
   .stream > * { position: absolute; }
+  /* A stream or canvas out of sight rests, the overlay pages in it too. */
+  .stream, .screen { content-visibility: auto; }
   .stream iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; pointer-events: none; color-scheme: light; }
   .game, .depth { inset: 0; background: 50% / cover no-repeat; }
   .league, .league .depth { background-image: url("/images/stage/league.webp"); }

@@ -4,6 +4,7 @@ import { siteOrigin } from "../lib/site.js";
 import Page from "../layouts/Page.astro";
 import "../styles/home.css";
 import DownloadLink from "./DownloadLink.astro";
+import Field from "./Field.astro";
 import Icon from "./Icon.astro";
 import { SETS, SET_CAMERAS } from "../lib/sets.js";
 import { downloads, repo } from "../lib/release.js";
@@ -79,7 +80,7 @@ const starts = wall.flat().filter(({ href }) => href.includes("/triggers/")), ac
 
 <Page title="Streamerz" fullTitle={t("Streamerz: stream automation, chat and OBS overlays")} {description}>
   <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(schema)} />
-  <canvas id="field" aria-hidden="true"></canvas>
+  <Field />
 
   <section class="act hero">
     <h1 data-field="text">{t("Automate your stream.")}</h1>
@@ -155,7 +156,7 @@ const starts = wall.flat().filter(({ href }) => href.includes("/triggers/")), ac
           <div role="group" aria-label={t("Overlay sets")}>
             {SETS.map(({ slug, name }, i) => (
               <button type="button" class="key" data-set={slug} aria-pressed={i === 0 ? "true" : "false"}>
-                <img src={`/images/overlays/theme-${slug}.webp`} alt="" loading="lazy" /><span>{name}</span>
+                <img src={`/images/overlays/keys/theme-${slug}.webp`} alt="" loading="lazy" /><span>{name}</span>
               </button>
             ))}
           </div>

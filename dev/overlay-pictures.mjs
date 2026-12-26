@@ -6,14 +6,14 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
-import { SET_CAMERAS } from "../src/lib/sets.js";
+import { SETS, SET_CAMERAS } from "../src/lib/sets.js";
 
 const port = Number(process.argv[2] ?? 8095);
 const only = process.argv[3];
 const http = port - 600;
 const out = path.resolve("public/images/overlays");
 const scratch = await mkdtemp(path.join(tmpdir(), "overlay-pictures-"));
-await mkdir(out, { recursive: true });
+await mkdir(path.join(out, "keys"), { recursive: true });
 
 // Size of the source, how many times Test is pressed, and what to wait for.
 const SHOTS = {
@@ -90,6 +90,9 @@ async function set(slug, name) {
     layers.push(await picture(page, `${slug}-${layer}`));
   }
   execFileSync("magick", ["-size", "1920x1080", "xc:#0c0838", ...layers, "-flatten", "-resize", "960x540", "-quality", "82", path.join(out, slug + ".webp")]);
+  // The sets of the home page are small keys there.
+  if (!SETS.some((one) => "theme-" + one.slug === slug)) return;
+  execFileSync("magick", [path.join(out, slug + ".webp"), "-resize", "344x194", "-quality", "86", path.join(out, "keys", slug + ".webp")]);
 }
 
 const work = examples.filter(({ id }) => !only || only.split(",").includes(id));

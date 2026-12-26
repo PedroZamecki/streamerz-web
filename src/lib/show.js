@@ -5,6 +5,9 @@ import { closeCamera, openCamera } from "./camera.js";
 import { STREAMS, stream } from "./stage.js";
 import "./feed.js";
 
+// Building the particles takes a moment. The page's own words are on screen first.
+await new Promise((painted) => { requestAnimationFrame(() => setTimeout(painted)); });
+
 const canvas = document.getElementById("field");
 const field = canvas && startField(canvas);
 const form = document.getElementById("prompt");
@@ -77,8 +80,7 @@ function wave(force = 1) {
 }
 
 const COMMANDS = {
-  async raid(sound) {
-    void sound;
+  async raid() {
     field.color("#9146ff");
     await field.hold({ words: `${words.raid} 250`, color: "#a970ff" });
     for (const part of [0.35, 0.3, 0.25, 0.2]) { field.rush(part, 1); await field.wait(170); }
@@ -212,6 +214,8 @@ if (field && streams) {
     const now = on;
     coming = setTimeout(() => { if (on === now) now.alert(STREAMS[order[side][0]].alert); }, 900);
   }
+  // It goes before the points do.
+  streams.addEventListener("field:leave", () => { turns = 0; leave(); });
   setInterval(() => {
     if (document.hidden) return;
     if (field.shape !== streams) {

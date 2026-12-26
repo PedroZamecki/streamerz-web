@@ -1,4 +1,5 @@
 import { splitLocalePath } from "./locale.js";
+import { say } from "./words.js";
 
 export const localizedRoutes = [
   "/", "/account/", "/pilot/", "/studio/", "/marketplace/", "/guides/", "/guides/install/",
@@ -11,16 +12,11 @@ export function localeFor(path) {
 }
 
 export function translator(locale) {
-  return (message, values = {}) => {
-    const translated = locale === "pt-BR" && Object.hasOwn(portuguese, message)
-      ? portuguese[message]
-      : message;
-    return translated.replace(/\{(\w+)\}/g, (placeholder, key) =>
-      Object.hasOwn(values, key) ? String(values[key]) : placeholder);
-  };
+  const dictionary = locale === "pt-BR" ? portuguese : {};
+  return (message, values) => say(dictionary, message, values);
 }
 
-const portuguese = {
+export const portuguese = {
   "Page not found": "Página não encontrada",
   "Private beta": "Beta privado",
   Language: "Idioma",
@@ -49,13 +45,9 @@ const portuguese = {
   Close: "Fechar",
   "Download options": "Opções de download",
   "Download for ": "Baixar para ",
-  Actions: "Ações",
   Overlays: "Overlays",
-  Servers: "Servidores",
-  Settings: "Configurações",
   Automations: "Automações",
   Chat: "Chat",
-  "OBS overlays": "Overlays para OBS",
   Plugins: "Plugins",
   "Overlay Studio": "Estúdio de overlays",
   "Install Streamerz": "Instalar o Streamerz",
@@ -92,7 +84,6 @@ const portuguese = {
   "Use a one-time code sent to your email.": "Use um código de uso único enviado ao seu e-mail.",
   Email: "E-mail",
   "Invited email": "E-mail do convite",
-  "Email": "E-mail",
   "Sign in or create an account": "Entre ou crie uma conta",
   "We email you a code. A new email creates your account.": "Enviamos um código por e-mail. Um e-mail novo cria sua conta.",
   "Send code": "Enviar código",
@@ -245,7 +236,6 @@ const portuguese = {
   "Music": "Música",
   "OBS preview": "Prévia do OBS",
   "Scene backdrop": "Fundo da cena",
-  "Bright": "Brilhante",
   "Starting Soon": "Começa em breve",
   "Monthly Sub Goal": "Meta mensal de inscritos",
   "Stream starts shortly": "A transmissão começa em breve",
@@ -286,10 +276,8 @@ const portuguese = {
   "Currency": "Moeda",
   "Free pack: instant claim and download.": "Pacote grátis com download imediato.",
   "Cancel": "Cancelar",
-  "Local Spotify": "Spotify local",
   "Loaded {name}.": "{name} carregado.",
   "Loaded \"{name}\".": "\"{name}\" carregado.",
-  "Export failed.": "Falha na exportação.",
   "Reset to defaults.": "Configurações padrão restauradas.",
   "Load": "Carregar",
   "Load {name}": "Carregar {name}",
@@ -324,7 +312,6 @@ const portuguese = {
   "No matching overlays.": "Nenhum overlay encontrado.",
   "All categories": "Todas as categorias",
   "Interactive": "Interativos",
-  "Docks": "Painéis",
   "Get started": "Primeiros passos",
   "Use Streamerz": "Usar o Streamerz",
   Connect: "Conectar",
@@ -347,7 +334,6 @@ const portuguese = {
   "Optional accounts": "Contas opcionais",
   "Secrets, rights & deletion": "Credenciais, direitos e exclusão",
   "Terms of use": "Termos de uso",
-  "Desktop app": "Aplicativo",
   "Optional accounts & backups": "Contas opcionais e backups",
   "Creator Marketplace": "Marketplace de criadores",
   "Privacy & contact": "Privacidade e contato",
@@ -591,7 +577,6 @@ const portuguese = {
   "Ask for": "Peça",
   "A chat": "Um chat",
   "Make me a chat on an old paper note": "Faz um chat num bilhete de papel antigo",
-  "Overlay": "Overlay",
   "ooh what is this": "eita o que é isso",
   "is that real paper": "isso é papel de verdade?",
   "I want one": "quero um desses",

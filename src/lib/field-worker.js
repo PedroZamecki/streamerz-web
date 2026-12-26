@@ -33,12 +33,12 @@ function put(i, x, y, z, kind, rgb, alpha) {
 function wall(many, { wide, day, floor }) {
   const ink = day ? [161, 161, 170] : [113, 113, 122];
   const cells = total / WALL_EVERY;
-  const across = Math.round(Math.sqrt(cells * wide)), down = Math.floor(cells / across);
+  const across = Math.round(Math.sqrt(cells * wide * (floor ? 1 : 2.9 / 3.1))), down = Math.floor(cells / across);
   for (let i = 0; i < many; i += WALL_EVERY) {
     const cell = Math.floor(order[i] / WALL_EVERY);
     const x = (cell % across) / across - 0.5, y = Math.floor(cell / across) / down - 0.5;
     if (floor) put(i, x * wide * 4.4, -0.98, y * 5 - 0.9, 0, ink, 255);
-    else put(i, x * wide * 2.9, y * 2.7, -0.55 + x * x * 1.5, 0, ink, 255);
+    else put(i, x * wide * 2.9, y * 3.1, -0.55 + x * x * 1.5, 0, ink, 255);
   }
 }
 

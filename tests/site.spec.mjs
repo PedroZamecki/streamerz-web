@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
 import { BUILTIN_OVERLAYS } from "../src/lib/catalog.js";
+import { localizedRoutes } from "../src/lib/i18n.js";
 import { FONT_FILES } from "../src/lib/templates.js";
 
 test.describe("theme without JavaScript", () => {
@@ -774,6 +775,42 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("the particles stay where the page has their shape, at any scroll", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", colorScheme: "dark" });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await page.addStyleTag({ content: ".site-header, .dock { visibility: hidden !important; }" });
+  // How far the lit rows are from the top and bottom of the title's own box.
+  const edges = async () => {
+    const box = await page.locator("h1").boundingBox();
+    const picture = (await page.screenshot({ animations: "disabled" })).toString("base64");
+    return page.evaluate(async ({ picture, box }) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), (c) => c.charCodeAt(0))]));
+      const pad = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      pad.drawImage(image, 0, 0);
+      const rows = [];
+      for (let y = 0; y < image.height; y += 1) {
+        const line = pad.getImageData(0, y, image.width, 1).data;
+        let lit = 0;
+        for (let x = 0; x < line.length; x += 4) if (line[x] > 170) lit += 1;
+        if (lit > 12) rows.push(y);
+      }
+      return [rows[0] - box.y, rows.at(-1) - box.y];
+    }, { picture, box });
+  };
+  await page.waitForTimeout(500);
+  const [top, bottom] = await edges();
+  for (const scroll of [40, 97, 150]) {
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), scroll);
+    await page.waitForTimeout(200);
+    const now = await edges();
+    expect(Math.abs(now[0] - top)).toBeLessThan(5);
+    expect(Math.abs(now[1] - bottom)).toBeLessThan(5);
+  }
+  await context.close();
+});
+
 test("the home page reads well where the particles can't run", async ({ page }) => {
   const errors = troubles(page);
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
@@ -838,6 +875,7 @@ for (const locale of ["en-US", "pt-BR"]) {
     down = false;
     await box.fill("play sound");
     await expect(page.getByRole("option").first()).toContainText("Play Sound");
+    await expect(page.getByRole("option").first().locator("svg")).toBeVisible();
     await expect(page.locator("[data-search-note]")).toBeHidden();
     await box.fill("zzzzqqq");
     await expect(page.locator("[data-search-note]")).toBeVisible();
@@ -859,6 +897,103 @@ for (const locale of ["en-US", "pt-BR"]) {
     await context.close();
   });
 }
+
+test("the search box of a missing page speaks Portuguese", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "pt-BR" });
+  const page = await context.newPage();
+  await page.goto("/nothing-here/");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Buscar" }).fill("zzzzqqq");
+  await expect(page.locator("[data-search-note]")).toHaveText("Nada encontrado.");
+  await context.close();
+});
+
+test("a visitor downloads no words, sign-in or packager they don't use", async ({ page }) => {
+  await page.route("**/api/pilot", (route) => route.fulfill({
+    json: { enabled: true, url: "http://auth.test", key: "test-public-key" },
+  }));
+  const scripts = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/_astro/") && response.url().endsWith(".js")) scripts.push(response.text());
+  });
+  const loaded = async (path) => {
+    scripts.length = 0;
+    await page.goto(path, { waitUntil: "networkidle" });
+    const code = (await Promise.all(scripts)).join("\n");
+    return ["Página não encontrada", "GoTrueClient", "filename too long"].filter((text) => code.includes(text));
+  };
+  for (const path of ["/", "/guides/", "/marketplace/"]) expect(await loaded(path), path).toEqual([]);
+  // A saved session needs the auth library.
+  await page.evaluate(() => localStorage.setItem("streamerz-pilot-auth.test", "{}"));
+  expect(await loaded("/marketplace/")).toEqual(["GoTrueClient"]);
+  await page.evaluate(() => localStorage.clear());
+  // Portuguese is picked by visiting it, so it comes last.
+  expect(await loaded("/pt-br/")).toEqual([]);
+  expect(await loaded("/pt-br/marketplace/")).toEqual(["Página não encontrada"]);
+});
+
+test("an overlay's details open without the network, found by its English words too", async ({ page, context }) => {
+  await page.goto("/pt-br/marketplace/", { waitUntil: "networkidle" });
+  await context.setOffline(true);
+  await page.locator("#mk-search").fill("hand-drawn doodles");
+  await expect(page.locator("[data-official-card]:visible")).toHaveCount(1);
+  await page.locator('[data-inspect-official="theme-doodles"]').click();
+  await expect(page.locator("#pack-dialog")).toBeVisible();
+  await expect(page.locator("#pack-dialog-body")).toContainText("Twitch, Kick, YouTube, TikTok");
+});
+
+test("the overlay pages of the home page rest out of sight and carry on in sight", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#sets").scrollIntoViewIfNeeded();
+  await expect(page.locator("#sets .screen.wide iframe")).toHaveCount(5);
+  await page.frameLocator('#sets .screen.wide iframe[data-page="background"]').locator("canvas").waitFor({ state: "attached" });
+  const drawn = () => {
+    const background = page.frames().find((frame) => frame.url().includes("/doodles/background#"));
+    return background.evaluate(async () => {
+      const brush = CanvasRenderingContext2D.prototype, own = brush.drawImage;
+      let calls = 0;
+      brush.drawImage = function (...args) { calls += 1; return own.apply(this, args); };
+      await new Promise((done) => setTimeout(done, 600));
+      brush.drawImage = own;
+      return calls;
+    });
+  };
+  await expect.poll(drawn).toBeGreaterThan(0);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect.poll(drawn).toBe(0);
+  await page.locator("#sets").scrollIntoViewIfNeeded();
+  await expect.poll(drawn).toBeGreaterThan(0);
+});
+
+test("browsers keep the files of a page and ask again for the page itself", async ({ request }) => {
+  const kept = async (path) => {
+    const answer = await request.get(path);
+    expect(answer.status(), path).toBe(200);
+    return answer.headers()["cache-control"];
+  };
+  for (const path of ["/", "/pt-br/", "/guides/"]) expect(await kept(path)).toBe("public, max-age=0, must-revalidate");
+  const html = await (await request.get("/")).text();
+  const files = [...html.matchAll(/(?:href|src)="(\/(?:_astro\/|[\w-]+\.(?:js|css)\?v=)[^"]+)"/g)].map(([, path]) => path);
+  expect(files.filter((path) => path.includes("?v="))).toHaveLength(4);
+  for (const path of files) expect(await kept(path), path).toMatch(/^public, max-age=3600/);
+  expect(await kept("/images/streamerz.svg")).toMatch(/^public, max-age=3600/);
+  expect(await kept("/sets/doodles/chat")).toBe("public, max-age=300");
+  expect(await kept("/sets/fonts/cinzel-decorative.woff2")).toMatch(/^public, max-age=3600/);
+  // A missing file must not stay missing in a browser for long.
+  expect((await request.get("/_astro/missing.js")).headers()["cache-control"]).not.toContain("immutable");
+});
+
+test("a page has the same styles in every language", async ({ request }) => {
+  const styles = async (path) => {
+    const html = await (await request.get(path)).text();
+    return [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(([, href]) => href).sort();
+  };
+  for (const path of [...localizedRoutes, "/guides/chat/"]) {
+    const english = await styles(path);
+    expect(english.length).toBeGreaterThan(1);
+    expect(await styles("/pt-br" + path), path).toEqual(english);
+  }
+});
 
 test("search engines get both languages and no private pages", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();

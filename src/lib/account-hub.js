@@ -1,11 +1,17 @@
-import { iconButton, listRow } from "./dom.js";
-import { OAUTH_PROVIDERS } from "./catalog.js";
 import { apiJson, downloadOverlayZip, formatMoney, getAuthClient, getPilotConfig } from "./client-api.js";
-import { iconEl } from "./icons.js";
 import { siteOrigin } from "./site.js";
-import { translator } from "./i18n.js";
+import { t } from "./words.js";
 
-const t = translator(document.documentElement.lang);
+let uiMod = null;
+const loadUi = () => (uiMod ??= Promise.all([import("./dom.js"), import("./icons.js")])
+  .then(([dom, icons]) => ({ ...dom, iconEl: icons.iconEl }))
+  .catch((err) => { uiMod = null; throw err; }));
+
+let providersMod = null;
+const loadProviders = () => (providersMod ??= import("./catalog.js")
+  .then(({ OAUTH_PROVIDERS }) => OAUTH_PROVIDERS)
+  .catch((err) => { providersMod = null; throw err; }));
+
 const el = (id) => document.getElementById(id);
 const download = (design) => downloadOverlayZip(design)
   .catch(() => notice(t("Export failed. Check your connection and try again.")));
@@ -198,15 +204,54 @@ async function start() {
     openModal(title, [status], [confirm]);
   }
 
-  for (const tab of document.querySelectorAll("#hub-tabs button[data-tab]")) {
+  const hubTabs = [...document.querySelectorAll("#hub-tabs button[data-tab]")];
+  const hubPanels = [...document.querySelectorAll("[data-panel]")];
+  let activeTab = "backups";
+  const loadedTabs = new Set();
+  const loadingTabs = new Map();
+
+  function forgetTabs() {
+    loadedTabs.clear();
+    loadingTabs.clear();
+  }
+
+  function ensureTab(target) {
+    if (!session || loadedTabs.has(target)) return;
+    if (loadingTabs.has(target)) return loadingTabs.get(target);
+    const loaders = {
+      backups: async () => {
+        const [, ok] = await Promise.all([syncBackupInterest("GET"), loadBackups()]);
+        return ok;
+      },
+      profile: loadProfile,
+      connections: loadConnections,
+      devices: loadDevices,
+      library: loadLibrary,
+      marketplace: loadEntitlements,
+    };
+    const loader = loaders[target];
+    if (!loader) return;
+    // A load the account changed under (forgetTabs) no longer counts for the one signed in now.
+    const run = loader().catch(() => false).then((ok) => {
+      if (loadingTabs.get(target) !== run) return;
+      loadingTabs.delete(target);
+      if (ok) loadedTabs.add(target);
+    });
+    loadingTabs.set(target, run);
+    return run;
+  }
+
+  for (const tab of hubTabs) {
     tab.addEventListener("click", () => {
       const target = tab.dataset.tab;
-      for (const b of document.querySelectorAll("#hub-tabs button[data-tab]")) {
+      activeTab = target;
+      for (const b of hubTabs) {
         b.setAttribute("aria-pressed", String(b === tab));
       }
-      for (const panel of document.querySelectorAll("[data-panel]")) {
+      for (const panel of hubPanels) {
         panel.hidden = panel.dataset.panel !== target;
       }
+      ensureTab(target);
     });
   }
 
@@ -239,9 +284,10 @@ async function start() {
     syncBackupInterest(interested === undefined ? "GET" : interested ? "DELETE" : "PUT");
 
   async function loadProfile() {
+    if (!session) return false;
     try {
       const { profile } = await apiJson("/api/profile", { token: session.access_token });
-      if (!profile) return;
+      if (!profile) return true;
       el("pf-handle").value = profile.handle || "";
       el("pf-name").value = profile.display_name || "";
       el("pf-bio").value = profile.bio || "";
@@ -253,7 +299,10 @@ async function start() {
       } else {
         pill.hidden = true;
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   el("profile-form").onsubmit = async (e) => {
@@ -282,10 +331,12 @@ async function start() {
   };
 
   async function loadBackups() {
+    if (!session) return false;
     try {
       const { backups, maxSnapshots = 5 } = await apiJson("/api/backups", {
         token: session.access_token,
       });
+      const ui = backups.length ? await loadUi() : null;
       el("backup-quota-label").textContent = `${backups.length} / ${maxSnapshots}`;
       const quota = el("backup-quota-fill");
       quota.max = maxSnapshots;
@@ -297,8 +348,9 @@ async function start() {
         p.className = "muted";
         p.textContent = t("No snapshots yet.");
         list.appendChild(p);
-        return;
+        return true;
       }
+      const { iconButton, listRow, iconEl } = ui;
       for (const snap of backups) {
         const inspectBtn = iconButton("eye", t("Inspect {name}", { name: snap.label }), t("Inspect"));
         inspectBtn.onclick = async () => {
@@ -337,7 +389,10 @@ async function start() {
 
         list.append(listRow(snap.label, `${snap.desktop_version} | ${(snap.size_bytes / 1024).toFixed(1)} KB | #${snap.checksum_sha256.slice(0, 8)}`, inspectBtn, delBtn));
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async function saveBackupPayload(label, payload) {
@@ -397,12 +452,17 @@ async function start() {
   };
 
   async function loadConnections() {
+    if (!session) return false;
     try {
-      const { connections } = await apiJson("/api/connections", { token: session.access_token });
+      const [{ connections }, providers, { iconButton, iconEl }] = await Promise.all([
+        apiJson("/api/connections", { token: session.access_token }),
+        loadProviders(),
+        loadUi(),
+      ]);
       const byProvider = new Map(connections.map((c) => [`${c.provider}:${c.role}`, c]));
       const grid = el("connections-grid");
       grid.replaceChildren();
-      for (const provider of OAUTH_PROVIDERS) {
+      for (const provider of providers) {
         const current = byProvider.get(`${provider.id}:broadcaster`);
         const isConnected = current?.status === "connected";
         const card = document.createElement("article");
@@ -470,12 +530,17 @@ async function start() {
         card.append(top, h3, desc, footer);
         grid.appendChild(card);
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async function loadDevices() {
+    if (!session) return false;
     try {
       const { devices } = await apiJson("/api/devices", { token: session.access_token });
+      const ui = devices.length ? await loadUi() : null;
       const list = el("devices-list");
       list.replaceChildren();
       if (!devices.length) {
@@ -485,8 +550,9 @@ async function start() {
           ? t("Sign in from the Streamerz desktop app to pair a device.")
           : t("No paired devices.");
         list.appendChild(p);
-        return;
+        return true;
       }
+      const { listRow } = ui;
       for (const dev of devices) {
         const actions = document.createElement("div");
         if (dev.revoked_at) {
@@ -504,7 +570,10 @@ async function start() {
         }
         list.append(listRow(dev.device_name, `${dev.platform} | ${dev.app_version} | ${dev.pairing_fingerprint}`, actions));
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   el("device-form").onsubmit = async (e) => {
@@ -532,8 +601,10 @@ async function start() {
   };
 
   async function loadLibrary() {
+    if (!session) return false;
     try {
       const { designs } = await apiJson("/api/designs", { token: session.access_token });
+      const ui = designs.length ? await loadUi() : null;
       const list = el("library-list");
       list.replaceChildren();
       if (!designs.length) {
@@ -541,8 +612,9 @@ async function start() {
         p.className = "muted";
         p.textContent = t("No saved overlays yet.");
         list.appendChild(p);
-        return;
+        return true;
       }
+      const { iconButton, iconEl } = ui;
       for (const item of designs) {
         const row = document.createElement("div");
         row.className = "card stack-sm";
@@ -623,14 +695,19 @@ async function start() {
         }
         list.appendChild(row);
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async function loadEntitlements() {
+    if (!session) return false;
     try {
       const { published = [], unlocked = [] } = await apiJson("/api/entitlements", {
         token: session.access_token,
       });
+      const ui = published.length || unlocked.length ? await loadUi() : null;
 
       const pubList = el("published-list");
       pubList.replaceChildren();
@@ -641,7 +718,7 @@ async function start() {
         pubList.appendChild(p);
       } else {
         for (const item of published) {
-          const grantBtn = iconButton("share-2", t("Grant {name}", { name: item.title }), t("Grant user"));
+          const grantBtn = ui.iconButton("share-2", t("Grant {name}", { name: item.title }), t("Grant user"));
           grantBtn.onclick = () => {
             const form = document.createElement("form");
             form.className = "field-grid";
@@ -679,10 +756,10 @@ async function start() {
             openModal(t('Grant "{name}"', { name: item.title }), [form]);
           };
 
-          const delBtn = iconButton("trash-2", t("Delete {name}", { name: item.title }), t("Delete"));
+          const delBtn = ui.iconButton("trash-2", t("Delete {name}", { name: item.title }), t("Delete"));
           delBtn.onclick = () => confirmRemoval(t('Remove "{name}" from Marketplace?', { name: item.title }), "/api/marketplace/" + item.id, t("Listing removed."), loadEntitlements);
 
-          pubList.append(listRow(`${item.title} (${formatMoney(item.price_cents, item.currency, document.documentElement.lang)})`, `/${item.slug} | v${item.version}`, grantBtn, delBtn));
+          pubList.append(ui.listRow(`${item.title} (${formatMoney(item.price_cents, item.currency, document.documentElement.lang)})`, `/${item.slug} | v${item.version}`, grantBtn, delBtn));
         }
       }
 
@@ -697,10 +774,10 @@ async function start() {
         for (const item of unlocked) {
           const access = item.grant_type === "creator_grant" ? "Creator grant" : "Free claim";
           if (item.template_kind === "pack") {
-            unlList.append(listRow(item.title, `v${item.version} | ${access} | ${t("Open My packs in Streamerz.")}`));
+            unlList.append(ui.listRow(item.title, `v${item.version} | ${access} | ${t("Open My packs in Streamerz.")}`));
             continue;
           }
-          const dl = iconButton("download", t("Download {name}", { name: item.title }), t("Download .streamerz"));
+          const dl = ui.iconButton("download", t("Download {name}", { name: item.title }), t("Download .streamerz"));
           dl.onclick = () =>
             download({
               id: item.id,
@@ -708,22 +785,21 @@ async function start() {
               title: item.title,
               config: item.config || {},
             });
-          unlList.append(listRow(item.title, `v${item.version} | ${access}`, dl));
+          unlList.append(ui.listRow(item.title, `v${item.version} | ${access}`, dl));
         }
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async function refreshAll() {
     if (!session) return;
+    forgetTabs();
     await Promise.all([
-      syncBackupInterest("GET"),
-      loadProfile(),
-      loadBackups(),
-      loadConnections(),
-      loadDevices(),
-      loadLibrary(),
-      loadEntitlements(),
+      ensureTab("profile"),
+      activeTab === "profile" ? null : ensureTab(activeTab),
     ]);
   }
 
@@ -774,6 +850,7 @@ async function start() {
       if (pairing) showPairing(next);
       else refreshAll();
     } else {
+      forgetTabs();
       notice(callbackFailed ? t("Google sign-in was not completed. Try again.") :
         pairing ? t("Sign in to connect Streamerz.") : "");
       callbackFailed = false;

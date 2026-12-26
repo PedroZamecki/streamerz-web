@@ -5,6 +5,7 @@ import "../styles/marketplace.css";
 import Dialog from "../components/Dialog.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
+import Words from "../components/Words.astro";
 import { readFile } from "node:fs/promises";
 import { BUILTIN_OVERLAYS, CATEGORIES } from "../lib/catalog.js";
 import { pictureSize } from "../lib/picture-size.js";
@@ -16,7 +17,12 @@ const sizes = new Map(await Promise.all(BUILTIN_OVERLAYS.map(async ({ slug }) =>
   const picture = await readFile(`public/images/overlays/${slug}.webp`);
   return [slug, pictureSize(picture)] as const;
 })));
-const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t(item.summary)} ${item.name} ${item.summary}`;
+const PLACES = { twitch: "Twitch", kick: "Kick", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify", obs: "OBS" };
+const places = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
+  item.platforms.map((id) => PLACES[id as keyof typeof PLACES]).filter(Boolean).join(", ") || "OBS";
+// The search also finds a translated card by its English words.
+const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
+  [item.name, item.summary].filter((text) => t(text) !== text).join(" ") || undefined;
 ---
 
 <Page
@@ -57,7 +63,7 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
             <h2>{title}</h2>
             <div class="wall" data-wall={id}>
               {(items as typeof BUILTIN_OVERLAYS).map((item) => (
-                <article data-official-card data-category={item.category} data-search={search(item)}>
+                <article data-official-card data-category={item.category} data-name={item.name} data-summary={t(item.summary)} data-english={english(item)} data-places={places(item)} data-studio={item.studioKind}>
                   <div class="print">
                     <img src={`/images/overlays/${item.slug}.webp`} alt="" width={sizes.get(item.slug)!.width} height={sizes.get(item.slug)!.height} loading="lazy" decoding="async" />
                   </div>
@@ -91,27 +97,56 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
     <div class="modal-body" id="pack-dialog-body"></div>
     <div class="modal-actions" id="pack-dialog-actions"></div>
   </Dialog>
+
+  <template id="pack-icons">
+    <span data-icon="wand"><Icon name="wand" size={16} /></span>
+    <span data-icon="download"><Icon name="download" size={16} /></span>
+    <span data-icon="user"><Icon name="user" size={16} /></span>
+  </template>
 </Page>
 
+<Words />
 <script>
-  import { translator } from "../lib/i18n.js";
-  import { BUILTIN_OVERLAYS } from "../lib/catalog.js";
   import { apiJson, downloadOverlayZip, formatMoney, getCurrentSession } from "../lib/client-api.js";
-  import { iconEl } from "../lib/icons.js";
+  import { t } from "../lib/words.js";
 
   const locale = document.documentElement.lang;
-  const t = translator(locale);
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const searchInput = el<HTMLInputElement>("mk-search");
   const catSelect = el<HTMLSelectElement>("mk-category");
   const sourceSelect = el<HTMLSelectElement>("mk-source");
   const dialog = el<HTMLDialogElement>("pack-dialog");
+  const dialogTitle = el("pack-dialog-title");
+  const dialogBody = el("pack-dialog-body");
+  const dialogActions = el("pack-dialog-actions");
+  const officialSection = el("official-section");
+  const communitySection = el("community-section");
+  const communityGrid = el("community-grid");
+  const communityEmpty = el("community-empty");
+  const communityTemplate = el<HTMLTemplateElement>("community-card");
+  const clearBtn = el("mk-clear");
+  const statusEl = el("mk-status");
+
+  const packIcons = new Map(
+    [...el<HTMLTemplateElement>("pack-icons").content.children].map((holder) => [
+      (holder as HTMLElement).dataset.icon!,
+      holder.firstElementChild!,
+    ]),
+  );
+  const packIcon = (name: string) => packIcons.get(name)!.cloneNode(true);
+
+  const shelves = [...officialSection.querySelectorAll<HTMLElement>("[data-shelf]")].map((shelf) => ({
+    el: shelf,
+    cards: [...shelf.querySelectorAll<HTMLElement>("[data-official-card]")].map((card) => ({
+      el: card,
+      category: card.dataset.category!,
+      search: `${card.querySelector("h3")!.textContent} ${card.dataset.summary} ${card.dataset.english ?? ""}`.toLowerCase(),
+    })),
+  }));
 
   let activeSession: any = null;
   let communityListings: any[] = [];
   let communityEnabled = false;
-
-  const PLACES = { twitch: "Twitch", kick: "Kick", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify", obs: "OBS" };
 
   function makeCloseBtn() {
     const btn = document.createElement("button");
@@ -123,41 +158,40 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
     return btn;
   }
 
-  function openOfficialModal(item: (typeof BUILTIN_OVERLAYS)[number]) {
-    el("pack-dialog-title").textContent = t(item.name);
-    const body = el("pack-dialog-body");
-    body.replaceChildren();
+  function openOfficialModal(card: HTMLElement) {
+    const { name, summary, places, studio } = card.dataset;
+    const tile = card.querySelector("img")!;
+    dialogTitle.textContent = card.querySelector("h3")!.textContent;
+    dialogBody.replaceChildren();
 
     const print = document.createElement("div");
     print.className = "print";
     const picture = new Image();
-    picture.src = `/images/overlays/${item.slug}.webp`;
+    picture.src = tile.src;
     picture.alt = "";
     print.append(picture);
     const p = document.createElement("p");
-    p.textContent = t(item.summary);
+    p.textContent = summary!;
     const where = document.createElement("p");
     where.className = "field-hint";
-    where.textContent = t("Works with {places}", { places: item.platforms.map((id) => PLACES[id as keyof typeof PLACES]).filter(Boolean).join(", ") || "OBS" });
+    where.textContent = t("Works with {places}", { places });
     const how = document.createElement("p");
     how.className = "field-hint";
-    how.textContent = t("In Streamerz: Overlays > Examples > {name} > Add", { name: item.name });
-    body.append(print, p, where, how);
+    how.textContent = t("In Streamerz: Overlays > Examples > {name} > Add", { name });
+    dialogBody.append(print, p, where, how);
 
-    const actions = el("pack-dialog-actions");
-    actions.replaceChildren();
-    if (item.studioKind) {
+    dialogActions.replaceChildren();
+    if (studio) {
       const link = document.createElement("a");
       link.className = "btn btn-primary";
-      link.href = `/studio/#template=${item.studioKind}`;
-      link.append(iconEl("wand", 16), document.createTextNode(t("Customize")));
-      actions.appendChild(link);
+      link.href = `/studio/#template=${studio}`;
+      link.append(packIcon("wand"), document.createTextNode(t("Customize")));
+      dialogActions.appendChild(link);
     }
-    actions.appendChild(makeCloseBtn());
+    dialogActions.appendChild(makeCloseBtn());
 
     // The picture grows out of its tile into the dialog.
-    const tile = document.querySelector<HTMLElement>(`[data-official-card] img[src$="/${item.slug}.webp"]`);
-    if (!tile || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return dialog.showModal();
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return dialog.showModal();
     tile.style.viewTransitionName = "overlay";
     document.startViewTransition(() => {
       tile.style.viewTransitionName = "";
@@ -167,9 +201,8 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
   }
 
   function openCommunityModal(item: any) {
-    el("pack-dialog-title").textContent = item.title;
-    const body = el("pack-dialog-body");
-    body.replaceChildren();
+    dialogTitle.textContent = item.title;
+    dialogBody.replaceChildren();
 
     const tags = document.createElement("div");
     tags.className = "btn-row";
@@ -184,23 +217,22 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
     const p = document.createElement("p");
     p.textContent = item.summary;
 
-    body.append(tags, p);
+    dialogBody.append(tags, p);
 
     if (item.price_cents > 0) {
       const split = document.createElement("p");
       split.className = "field-hint";
       const pct = (100 - (item.platform_fee_bps || 1000) / 100).toFixed(0);
       split.textContent = t("{pct}% goes to @{name}. Creators can grant private unlocks today; checkout opens after payout onboarding.", { pct, name: item.creator_handle });
-      body.appendChild(split);
+      dialogBody.appendChild(split);
     }
 
     const modalStatus = document.createElement("p");
     modalStatus.className = "field-hint";
     modalStatus.setAttribute("role", "status");
-    body.appendChild(modalStatus);
+    dialogBody.appendChild(modalStatus);
 
-    const actions = el("pack-dialog-actions");
-    actions.replaceChildren();
+    dialogActions.replaceChildren();
 
     const doDownload = async () => {
       try {
@@ -223,14 +255,14 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
       const dl = document.createElement("button");
       dl.type = "button";
       dl.className = "btn btn-primary";
-      dl.append(iconEl("download", 16), document.createTextNode(".streamerz"));
+      dl.append(packIcon("download"), document.createTextNode(".streamerz"));
       dl.onclick = doDownload;
-      actions.appendChild(dl);
+      dialogActions.appendChild(dl);
     } else if (item.price_cents === 0 && item.template_kind !== "pack") {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-primary";
-      btn.append(iconEl("download", 16), document.createTextNode(activeSession ? t("Claim & download") : t("Download free")));
+      btn.append(packIcon("download"), document.createTextNode(activeSession ? t("Claim & download") : t("Download free")));
       btn.onclick = async () => {
         if (!activeSession) return doDownload();
         btn.disabled = true;
@@ -248,80 +280,82 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
           btn.disabled = false;
         }
       };
-      actions.appendChild(btn);
+      dialogActions.appendChild(btn);
     } else {
       const link = document.createElement("a");
       link.className = "btn btn-primary";
       link.href = "/account/";
-      link.append(iconEl("user", 16), document.createTextNode(t("Open account")));
+      link.append(packIcon("user"), document.createTextNode(t("Open account")));
       modalStatus.textContent = t("For access, share your Streamerz handle with @{name}.", { name: item.creator_handle });
-      actions.appendChild(link);
+      dialogActions.appendChild(link);
     }
-    actions.appendChild(makeCloseBtn());
+    dialogActions.appendChild(makeCloseBtn());
     dialog.showModal();
   }
 
   function renderCommunity() {
-    const grid = el("community-grid");
     const q = searchInput.value.trim().toLowerCase();
     const cat = catSelect.value;
     const source = sourceSelect.value;
+    const showCommunity = communityEnabled && source !== "official";
 
-    el("community-section").hidden = !communityEnabled || source === "official";
+    communitySection.hidden = !showCommunity;
     sourceSelect.hidden = !communityEnabled;
 
-    const matches = (category: string, text: string) =>
-      (!cat || cat === category) && text.toLowerCase().includes(q);
-    const rows = communityListings.filter((item) => matches(item.category, `${item.title} ${item.summary}`));
-    const template = el<HTMLTemplateElement>("community-card");
-
-    grid.replaceChildren(...rows.map((item) => {
-      const card = template.content.cloneNode(true) as DocumentFragment;
-      card.querySelector("h3")!.textContent = item.title;
-      card.querySelector("p")!.textContent = item.summary;
-      card.querySelector(".badge")!.textContent = formatMoney(item.price_cents, item.currency, locale);
-      const state = item.owned ? " · " + t("Yours") : item.unlocked ? " · " + t("Unlocked") : "";
-      card.querySelector(".card-footer span")!.textContent = `@${item.creator_handle} · v${item.version}${state}`;
-      const details = card.querySelector("button")!;
-      details.setAttribute("aria-label", t("Details for {name}", { name: item.title }));
-      details.onclick = () => openCommunityModal(item);
-      return card;
-    }));
-    el("community-empty").hidden = rows.length > 0;
+    let communityVisible = 0;
+    if (showCommunity) {
+      const rows = communityListings.filter((item) => (!cat || cat === item.category) && (!q || item._search.includes(q)));
+      communityVisible = rows.length;
+      communityGrid.replaceChildren(...rows.map((item) => {
+        const card = communityTemplate.content.cloneNode(true) as DocumentFragment;
+        card.querySelector("h3")!.textContent = item.title;
+        card.querySelector("p")!.textContent = item.summary;
+        card.querySelector(".badge")!.textContent = formatMoney(item.price_cents, item.currency, locale);
+        const state = item.owned ? " · " + t("Yours") : item.unlocked ? " · " + t("Unlocked") : "";
+        card.querySelector(".card-footer span")!.textContent = `@${item.creator_handle} · v${item.version}${state}`;
+        const details = card.querySelector("button")!;
+        details.setAttribute("aria-label", t("Details for {name}", { name: item.title }));
+        details.onclick = () => openCommunityModal(item);
+        return card;
+      }));
+      communityEmpty.hidden = rows.length > 0;
+    }
 
     let officialVisible = 0;
-    for (const card of document.querySelectorAll<HTMLElement>("[data-official-card]")) {
-      card.hidden = !matches(card.dataset.category!, card.dataset.search!);
-      if (!card.hidden) officialVisible++;
+    for (const shelf of shelves) {
+      let shelfVisible = 0;
+      for (const card of shelf.cards) {
+        const hidden = Boolean((cat && cat !== card.category) || (q && !card.search.includes(q)));
+        if (card.el.hidden !== hidden) card.el.hidden = hidden;
+        if (!hidden) shelfVisible++;
+      }
+      const shelfHidden = shelfVisible === 0;
+      if (shelf.el.hidden !== shelfHidden) shelf.el.hidden = shelfHidden;
+      officialVisible += shelfVisible;
     }
 
-    for (const shelf of document.querySelectorAll<HTMLElement>("[data-shelf]")) {
-      shelf.hidden = !shelf.querySelector("[data-official-card]:not([hidden])");
-    }
-
-    el("official-section").hidden = source === "community" || officialVisible === 0;
-    const total = (source === "official" ? 0 : rows.length) + (source === "community" ? 0 : officialVisible);
-    el("mk-clear").hidden = total > 0 || !(q || cat || source !== "all");
-    el("mk-status").textContent = total ? t(total === 1 ? "{count} overlay" : "{count} overlays", { count: total }) : t("No matching overlays.");
+    officialSection.hidden = source === "community" || officialVisible === 0;
+    const total = communityVisible + (source === "community" ? 0 : officialVisible);
+    clearBtn.hidden = total > 0 || !(q || cat || source !== "all");
+    statusEl.textContent = total ? t(total === 1 ? "{count} overlay" : "{count} overlays", { count: total }) : t("No matching overlays.");
   }
 
-  for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-inspect-official]")) {
-    btn.addEventListener("click", () => {
-      const item = BUILTIN_OVERLAYS.find((x) => x.slug === btn.dataset.inspectOfficial);
-      if (item) openOfficialModal(item);
-    });
-  }
+  officialSection.addEventListener("click", (event) => {
+    const card = (event.target as Element).closest("[data-inspect-official]")?.closest<HTMLElement>("[data-official-card]");
+    if (card) openOfficialModal(card);
+  });
 
   // A search result points at one overlay.
   function openLinked() {
-    const item = BUILTIN_OVERLAYS.find(({ slug }) => slug === location.hash.slice(1));
-    if (item && !dialog.open) openOfficialModal(item);
+    const slug = location.hash.slice(1);
+    const card = slug && document.querySelector<HTMLElement>(`[data-inspect-official="${CSS.escape(slug)}"]`)?.closest<HTMLElement>("[data-official-card]");
+    if (card && !dialog.open) openOfficialModal(card);
   }
   addEventListener("hashchange", openLinked);
   openLinked();
   dialog.addEventListener("close", () => { if (location.hash) history.replaceState(null, "", location.pathname); });
 
-  el("mk-clear").onclick = () => {
+  clearBtn.onclick = () => {
     searchInput.value = catSelect.value = "";
     sourceSelect.value = "all";
     renderCommunity();
@@ -335,7 +369,9 @@ const search = (item: (typeof BUILTIN_OVERLAYS)[number]) => `${t(item.name)} ${t
     activeSession = session;
     try {
       const data = await apiJson("/api/marketplace", { token: session?.access_token ?? null });
-      communityListings = Array.isArray(data.listings) ? data.listings : [];
+      communityListings = Array.isArray(data.listings)
+        ? data.listings.map((item: any) => ({ ...item, _search: `${item.title} ${item.summary}`.toLowerCase() }))
+        : [];
       communityEnabled = Boolean(data.communityEnabled);
     } catch {
       communityListings = [];

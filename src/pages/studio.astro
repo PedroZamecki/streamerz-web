@@ -6,6 +6,7 @@ import InputField from "../components/InputField.astro";
 import Dialog from "../components/Dialog.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Icon from "../components/Icon.astro";
+import Words from "../components/Words.astro";
 import { KINDS } from "../lib/templates.js";
 import { PRESETS, ROLES } from "../lib/palette.js";
 import { STYLES } from "../lib/overlay-styles.js";
@@ -441,8 +442,20 @@ const samples = [
       </div>
     </form>
   </Dialog>
+  <template id="studio-icons">
+    <span data-icon="circle-check"><Icon name="circle-check" size={16} /></span>
+    <span data-icon="circle-alert"><Icon name="circle-alert" size={16} /></span>
+    <span data-icon="info"><Icon name="info" size={16} /></span>
+    <span data-icon="palette"><Icon name="palette" size={15} /></span>
+    <span data-icon="music"><Icon name="music" size={16} /></span>
+    <span data-icon="bell"><Icon name="bell" size={16} /></span>
+    <span data-icon="gift"><Icon name="gift" size={16} /></span>
+    <span data-icon="user-plus"><Icon name="user-plus" size={16} /></span>
+    <span data-icon="hand-coins"><Icon name="hand-coins" size={16} /></span>
+  </template>
 </Page>
 
+<Words />
 <script>
   import "../lib/studio-app.js";
 </script>

@@ -2,13 +2,22 @@
 // goes, a fragment shader moves them all, and the page only says where each one should end up (field-worker.js).
 // The numbers are kept as the bits of floats in whole-number textures, which every WebGL2 device can draw into;
 // float textures need an extension that iPhones don't always have.
-// An element with [data-field] is a shape: its own text, a picture or logos. The one nearest the middle of the
-// window holds the particles, and they fly from one to the next as the page scrolls.
+// An element with [data-field] is a shape: its own text, a picture or logos. The particles stay with the page: they
+// belong to a shape's place on it, the canvas scrolls with it, and between two shapes the scroll itself is what flies
+// them (field-scroll.js), so there is nothing to catch up with. Every shape is worked out before it is needed.
 // Nothing runs while no shape is on screen, and with reduced motion each shape is drawn once.
 
+import { between } from "./field-scroll.js";
 import { BARS, SIDE } from "./field-size.js";
 
 const FAR = 2.7;
+// How much of the window's height the canvas is taller than it, as in Field.astro.
+const TALLER = 1.25;
+
+// How far a particle is between two shapes. They leave one after the other, not as a block.
+const PART = `
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float part(vec2 at, float mixed) { return smoothstep(0., 1., clamp(mixed * 1.6 - hash(at.yx + 3.) * .6, 0., 1.)); }`;
 
 const QUAD = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`;
@@ -19,43 +28,65 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 uniform usampler2D uPos, uVel;
-uniform sampler2D uGoal, uCamera;
-uniform float uTime, uStep, uSince, uTurn, uEmit, uFloor;
-uniform vec2 uOrigin, uSeen;
+uniform sampler2D uGoal, uNext, uCamera;
+uniform float uTime, uStep, uSince, uTurn, uEmit, uMix, uMixed;
+uniform vec2 uFloor;
+uniform vec4 uPlace, uPlaced, uSeen;
+uniform bool uStill;
 uniform vec4 uPointer, uSource, uShock[4];
 uniform float uBars[${BARS}];
 layout(location = 0) out uvec4 oPos;
 layout(location = 1) out uvec4 oVel;
 
-float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+${PART}
 vec3 flow(vec3 p, float t) {
   vec3 a = vec3(sin(p.z * 2.3 + t) + cos(p.y * 1.9 - t), sin(p.x * 2.1 - t) + cos(p.z * 2.6 + t), sin(p.y * 2.4 + t) + cos(p.x * 1.7 - t));
   p = p * 2.7 + a * .6;
   return a + .5 * vec3(sin(p.z + t) + cos(p.y), sin(p.x) + cos(p.z - t), sin(p.y) + cos(p.x + t));
 }
 
+// A shape's own place for a particle, before it is put on the page.
+vec3 own(vec4 goal, vec2 seen) {
+  vec3 aim = goal.xyz;
+  if (seen.x > 0.) aim.z += (dot(texture(uCamera, .5 - goal.xy / seen).rgb, vec3(.3, .59, .11)) - .45) * .7;
+  if (goal.w > 1.5) aim.y *= uBars[clamp(int(goal.w) - 2, 0, ${BARS - 1})];
+  return aim;
+}
+
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0)), vel = uintBitsToFloat(texelFetch(uVel, at, 0)), goal = texelFetch(uGoal, at, 0);
+  vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0)), vel = uintBitsToFloat(texelFetch(uVel, at, 0));
+  vec4 goal = texelFetch(uGoal, at, 0), next = texelFetch(uNext, at, 0);
   float seed = hash(gl_FragCoord.xy), other = hash(gl_FragCoord.yx + 7.);
-  vec3 aim = goal.xyz;
+  float t = part(gl_FragCoord.xy, uMix);
+  vec3 aim;
   bool wall = goal.w < .5;
   float heat = pos.w * exp(-uStep * 1.1);
 
   if (wall) {
-    aim.z += .02 * sin(aim.x * 3. + uTime * .7) * cos(aim.y * 2. - uTime * .5) + uFloor * .05 * sin(aim.x * 2.4 + aim.z * 3. + uTime);
+    aim = mix(goal.xyz, next.xyz, t);
+    aim.z += .02 * sin(aim.x * 3. + uTime * .7) * cos(aim.y * 2. - uTime * .5) + mix(uFloor.x, uFloor.y, t) * .05 * sin(aim.x * 2.4 + aim.z * 3. + uTime);
   } else {
-    if (uSeen.x > 0.) aim.z += (dot(texture(uCamera, vec2(.5 - goal.x / uSeen.x, .5 - goal.y / uSeen.y)).rgb, vec3(.3, .59, .11)) - .45) * .7;
-    if (goal.w > 1.5) aim.y *= uBars[clamp(int(goal.w) - 2, 0, ${BARS - 1})];
+    // The page moved, or the shape did: the particle was carried along. Only what is left is a flight.
+    vec2 place = mix(uPlace.xy, uPlace.zw, t);
+    pos.xy += place - mix(uPlaced.xy, uPlaced.zw, part(gl_FragCoord.xy, uMixed));
+    aim = mix(own(goal, uSeen.xy), own(next, uSeen.zw), t);
     float c = cos(uTurn), s = sin(uTurn);
-    aim.xy = mat2(c, s, -s, c) * aim.xy + uOrigin;
-    aim += flow(aim * 1.4, uTime * .35) * .0022;
+    aim.xy = mat2(c, s, -s, c) * aim.xy + place;
+    aim += flow(aim * 1.4, uTime * .35) * (.0022 + .8 * t * (1. - t));
+  }
+
+  if (uStill) {
+    oPos = floatBitsToUint(vec4(aim, 0.));
+    oVel = uvec4(0u);
+    return;
   }
 
   float ready = clamp((uSince - seed * .5) / .75, 0., 1.);
   ready *= ready;
   float pull = mix(3., wall ? 46. : 78., ready), drag = mix(2.2, wall ? 9. : 13.5, ready);
-  vec3 force = (aim - pos.xyz) * pull + flow(pos.xyz * 1.3, uTime * .5) * mix(1.9, 0., ready);
+  vec3 force = (aim - pos.xyz) * pull;
+  if (ready < 1.) force += flow(pos.xyz * 1.3, uTime * .5) * 1.9 * (1. - ready);
 
   vec2 away = pos.xy - uPointer.xy;
   float near = exp(-dot(away, away) / (uPointer.z * uPointer.z)) * uPointer.w;
@@ -93,33 +124,44 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 uniform usampler2D uPos;
-uniform sampler2D uTint, uGoal, uCamera;
-uniform vec2 uView, uTilt, uSeen;
-uniform float uDot, uBlur, uWall, uTime, uThick;
-uniform vec4 uPointer;
+uniform sampler2D uTint, uTintNext, uGoal, uNext, uCamera;
+uniform vec2 uTilt, uThick;
+uniform vec3 uView;
+uniform float uDot, uBlur, uWall, uTime, uMix;
+uniform vec4 uPointer, uPlace, uSeen;
 uniform vec3 uHot;
 out vec4 vTint;
 out float vSize;
+${PART}
+vec3 seen(vec4 goal, vec2 size, vec3 tint) { return size.x > 0. ? texture(uCamera, .5 - goal.xy / size).rgb : tint; }
 void main() {
   ivec2 at = ivec2(gl_VertexID % ${SIDE}, gl_VertexID / ${SIDE});
-  vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0)), tint = texelFetch(uTint, at, 0);
-  vec4 goal = texelFetch(uGoal, at, 0);
+  vec4 pos = uintBitsToFloat(texelFetch(uPos, at, 0));
+  vec4 goal = texelFetch(uGoal, at, 0), next = texelFetch(uNext, at, 0);
+  vec4 tint = texelFetch(uTint, at, 0), tintNext = texelFetch(uTintNext, at, 0);
   bool wall = goal.w < .5;
-  if (!wall && uSeen.x > 0.) tint.rgb = texture(uCamera, vec2(.5 - goal.x / uSeen.x, .5 - goal.y / uSeen.y)).rgb;
+  float t = part(vec2(at) + .5, uMix);
+  if (!wall) { tint.rgb = seen(goal, uSeen.xy, tint.rgb); tintNext.rgb = seen(next, uSeen.zw, tintNext.rgb); }
+  tint = mix(tint, tintNext, t);
+  float thick = mix(uThick.x, uThick.y, t);
+  // A shape leans around its own middle, so it stays where the page has it.
+  vec2 middle = wall ? vec2(0) : mix(uPlace.xy, uPlace.zw, t);
   vec3 p = pos.xyz;
+  p.xy -= middle;
   p.xz = mat2(cos(uTilt.x), sin(uTilt.x), -sin(uTilt.x), cos(uTilt.x)) * p.xz;
   p.yz = mat2(cos(uTilt.y), sin(uTilt.y), -sin(uTilt.y), cos(uTilt.y)) * p.yz;
+  p.xy += middle;
   float depth = ${FAR.toFixed(1)} - p.z;
   float zoom = ${FAR.toFixed(1)} / max(depth, .05);
-  gl_Position = vec4(p.x * zoom / uView.x, p.y * zoom, 0., 1.);
+  gl_Position = vec4(p.x * zoom / uView.x, p.y * zoom / uView.y - uView.z, 0., 1.);
   float size = uDot * zoom * (wall ? .8 : 1.);
   float soft = size + max(0., abs(p.z) - .05) * uBlur * zoom;
   vSize = max(soft, 1.);
   gl_PointSize = depth < .3 ? 0. : vSize;
   // Light falls from above and a glint crosses now and then; the back of a shape is in its own shadow.
   float lit = 1.;
-  if (!wall && uThick > 0.) {
-    float front = clamp(goal.z / uThick + 1., 0., 1.);
+  if (!wall && thick > 0.) {
+    float front = clamp(mix(goal.z, next.z, t) / thick + 1., 0., 1.);
     float across = sin(p.x * .9 + p.y * .7 - uTime * .55);
     float glint = exp(-across * across * 9.);
     vec2 away = pos.xy - uPointer.xy;
@@ -166,21 +208,21 @@ export function startField(canvas) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const light = matchMedia("(prefers-color-scheme: light)");
   const root = document.documentElement;
-  const shapes = [...document.querySelectorAll("[data-field]")];
+  const shapes = [...document.querySelectorAll("[data-field]")].map((element) => ({ element, plain: null, held: null, asked: 0, holds: 0, fresh: false }));
   const worker = new Worker(new URL("./field-worker.js", import.meta.url), { type: "module" });
   const pad = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const pictures = new Map();
 
-  let move, show, spare, state, goalTexture, tintTexture;
+  let move, show, spare, state, cameraTexture;
   const most = innerWidth < 700 ? SIDE / 4 : SIDE;
   const total = most * SIDE;
   let rows = most;
-  let across = 1, wide = 1, tall = 1, ratio = 1;
-  let settled = null, rest = 0;
-  let active = null, special = null, since = 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
-  let thickness = 0;
+  let across = 1, wide = 1, tall = 1, ratio = 1, lead = 0, anchor = NaN, before = 0;
+  let active = null, since = 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
+  // The two shapes the window is between, how far along, and where that was when the particles were last moved.
+  let from = null, to = null, mixed = 0, lean = 0, scrollAt = -1e3, placed = null;
   let turn = 0, turning = null, emit = 0, source = [2, 0, 0, 1], hot = [1, 1, 1], tilt = [0, 0];
-  let shocks = [], levels = null, camera = null, cameraTexture = null, seenSize = [0, 0];
+  let shocks = [], levels = null, camera = null;
   const pointer = { x: 9, y: 9, force: 0, wanted: 0 };
   const bars = new Float32Array(BARS).fill(0.05);
 
@@ -217,12 +259,13 @@ export function startField(canvas) {
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("framebuffer");
       return { pos, vel, buffer };
     });
-    goalTexture = texture(gl.RGBA32F, gl.FLOAT, null);
-    tintTexture = texture(gl.RGBA8, gl.UNSIGNED_BYTE, null);
     cameraTexture = texture(gl.RGBA8, gl.UNSIGNED_BYTE, null);
     for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR);
     spare = gl.createVertexArray();
     gl.bindVertexArray(spare);
+    textures = [];
+    placed = null;
+    for (const shape of shapes) { shape.plain = shape.held = null; shape.fresh = false; }
   }
 
   // ---- shapes: each draws itself on the pad, and its pixels become places for the particles ----
@@ -285,42 +328,29 @@ export function startField(canvas) {
     pad.drawImage(image, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   }
 
-  // Asks for the places of a shape. Every question is answered, in order, but only the newest one is drawn.
-  let spareArrays = {}, next = null;
+  // The arrays go back and forth between the page and its worker, one question at a time or several.
+  let arrays = {}, textures = [];
   const waiting = [];
-  function ask(kind, what, then, pixels) {
-    const flat = active?.dataset.floor !== "true";
-    next = { job, ...then };
-    worker.postMessage({ job, kind, rows: most, wide, day: isLight(), floor: !flat, ...what, pixels, ...spareArrays },
-      [pixels, spareArrays.goals?.buffer, spareArrays.tints?.buffer].filter(Boolean));
-    spareArrays = {};
+  function ask(element, kind, what, pixels) {
+    worker.postMessage({ kind, rows: most, wide, day: isLight(), floor: element.dataset.floor === "true", ...what, pixels, ...arrays },
+      [pixels, arrays.goals?.buffer, arrays.tints?.buffer].filter(Boolean));
+    arrays = {};
     return new Promise((done) => { waiting.push(done); });
   }
-
-  /** The pixels of the pad, as places. */
-  function plot(scale, { thick = 0.16, deep = 0, ...options }, restart, size = [0, 0]) {
-    const { width, height } = pad.canvas;
-    const pixels = pad.getImageData(0, 0, width, height).data.buffer;
-    return ask("plot", { width, height, unit: unit() / scale, thick, deep, ...options }, { restart, size, thick: deep ? 0 : thick }, pixels);
-  }
-
-  worker.addEventListener("message", ({ data }) => {
-    spareArrays = { goals: data.goals, tints: data.tints };
-    waiting.shift()();
-    if (over || data.job !== next?.job || gl.isContextLost()) return;
-    seenSize = next.size;
-    thickness = next.thick;
-    gl.bindTexture(gl.TEXTURE_2D, goalTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, data.rows, gl.RGBA, gl.FLOAT, data.goals);
-    gl.bindTexture(gl.TEXTURE_2D, tintTexture);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, data.rows, gl.RGBA, gl.UNSIGNED_BYTE, data.tints);
-    if (next.restart) since = 0;
-    formed = true;
-    root.dataset.live = "";
-    settled = null;
-    run();
-  });
+  worker.addEventListener("message", ({ data }) => waiting.shift()(data));
   worker.addEventListener("error", giveUp);
+
+  /** Puts what the worker worked out on the graphics card. */
+  function keep({ goals, tints, rows: many }, look) {
+    arrays = { goals, tints };
+    const made = textures.pop() ?? { goals: texture(gl.RGBA32F, gl.FLOAT, null), tints: texture(gl.RGBA8, gl.UNSIGNED_BYTE, null) };
+    gl.bindTexture(gl.TEXTURE_2D, made.goals);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, many, gl.RGBA, gl.FLOAT, goals);
+    gl.bindTexture(gl.TEXTURE_2D, made.tints);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, many, gl.RGBA, gl.UNSIGNED_BYTE, tints);
+    return { ...made, ...look };
+  }
+  const drop = (made) => { if (made) textures.push({ goals: made.goals, tints: made.tints }); };
 
   function clearPad(box) {
     const scale = Math.min(2, 1200 / Math.max(box.width, box.height));
@@ -329,29 +359,31 @@ export function startField(canvas) {
     return scale;
   }
 
-  let job = 0, formed = false;
-  async function form(restart = true) {
-    if (!active) return;
-    const mine = job += 1;
-    const element = active, kind = element.dataset.field;
+  /** Works a shape out: its own, or what visits its place. Answers nothing when `wanted` says it is no longer that. */
+  async function make({ element }, special, wanted) {
+    const kind = element.dataset.field;
     let box = element.getBoundingClientRect();
-    if (!box.width || !box.height) return;
+    if (!box.width || !box.height) return null;
     // What visits the shape's place may use the whole room around it.
     if (special) box = { width: Math.min(across * 0.84, tall * 1.9), height: tall * 0.62 };
     const ink = isLight() ? [9, 9, 11] : [250, 250, 250];
-    let options = { ink };
+    const own = ["picture", "logos"].includes(kind);
+    // Words glow where points pile up. Logos and pictures keep their own colours.
+    const look = { size: [0, 0], thick: 0.16, dot: kind === "picture" ? 1.55 : 1, cover: own ? 1 : 0.55 };
+    let options = { ink }, answer;
     if (special?.kind === "camera" && camera) {
       const scale = clearPad(box);
       const shape = camera.videoWidth / camera.videoHeight || 4 / 3;
       const h = Math.min(pad.canvas.height, pad.canvas.width / shape), w = h * shape;
       pad.fillStyle = "#fff";
       pad.fillRect((pad.canvas.width - w) / 2, (pad.canvas.height - h) / 2, w, h);
-      return plot(scale, { ink, deep: 0.0001, thick: 0.004 }, restart, [w * unit() / scale, h * unit() / scale]);
-    }
-    const plain = { restart, size: [0, 0], thick: 0.16 };
-    if (special?.kind === "wheel") return ask("wheel", { size: Math.min(box.height * 1.05, box.width) * unit() * 0.5 }, plain);
-    if (special?.kind === "bars") return ask("bars", { w: box.width * unit(), h: box.height * unit() * 1.1 }, plain);
-    if (special?.words) {
+      Object.assign(look, { size: [w * unit() / scale, h * unit() / scale], dot: 1.55, cover: 1 });
+      options = { ink, deep: 0.0001, thick: 0.004 };
+    } else if (special?.kind === "wheel") {
+      answer = ask(element, "wheel", { size: Math.min(box.height * 1.05, box.width) * unit() * 0.5 });
+    } else if (special?.kind === "bars") {
+      answer = ask(element, "bars", { w: box.width * unit(), h: box.height * unit() * 1.1 });
+    } else if (special?.words) {
       drawWords(special.words, box, clearPad(box));
       if (special.color) options = { ink: hex(special.color) };
     } else if (kind === "text") {
@@ -365,7 +397,7 @@ export function startField(canvas) {
         urls = [urls[side % urls.length]];
       }
       const images = await Promise.all(urls.map(picture)).catch(() => []);
-      if (mine !== job || !images.length) return;
+      if (!images.length || !wanted()) return null;
       const scale = clearPad(box);
       pad.scale(scale, scale);
       if (kind === "logos") {
@@ -376,59 +408,132 @@ export function startField(canvas) {
           drawInside(image, box, (i % cols) * cw + gap, Math.floor(i / cols) * ch + gap, cw - gap * 2, ch - gap * 2);
         });
         options = { thick: 0.22, lift: !isLight() };
-      } else if (kind === "mark") {
-        drawInside(images[0], box, 0, 0, box.width, box.height);
-        options = { thick: 0.3, ink };
       } else {
         drawInside(images[0], box, 0, 0, box.width, box.height);
-        options = { deep: 0.2, thick: 0.01 };
+        options = kind === "mark" ? { thick: 0.3, ink } : { deep: 0.2, thick: 0.01 };
       }
     }
-    if (mine !== job) return;
-    return plot(pad.canvas.width / box.width, options, restart);
+    if (!answer) {
+      const { width, height } = pad.canvas;
+      const { thick = 0.16, deep = 0 } = options;
+      look.thick = deep ? 0 : thick;
+      answer = ask(element, "plot", { width, height, unit: unit() * box.width / width, ...options, thick, deep }, pad.getImageData(0, 0, width, height).data.buffer);
+    }
+    const data = await answer;
+    if (!over && !gl.isContextLost() && wanted()) return keep(data, look);
+    arrays = { goals: data.goals, tints: data.tints };
+    return null;
+  }
+
+  /** A shape as the page has it. `restart` lets the particles loose before they form it. */
+  async function form(shape, restart = false) {
+    const asked = shape.asked += 1;
+    shape.fresh = true;
+    const made = await make(shape, null, () => asked === shape.asked);
+    if (!made) return;
+    if (!shape.plain && (shape === from || shape === to)) restart = true;
+    drop(shape.plain);
+    shape.plain = made;
+    if (restart) since = 0;
+    root.dataset.live = "";
+    run();
+  }
+
+  /** What is held in the place of the active shape, or the shape itself again. */
+  async function hold(what) {
+    const shape = active;
+    turn = 0;
+    turning = null;
+    if (!shape) return;
+    const holds = shape.holds += 1;
+    const made = what && await make(shape, what, () => holds === shape.holds);
+    if (what ? !made : !shape.held) return;
+    drop(shape.held);
+    shape.held = made;
+    since = 0;
+    run();
+  }
+  function release(shape) {
+    shape.holds += 1;
+    drop(shape.held);
+    shape.held = null;
+  }
+
+  // The shapes are worked out one by one while the page has nothing else to do, the nearest first.
+  let preparing = false;
+  async function prepare() {
+    if (preparing) return;
+    preparing = true;
+    const far = (shape) => (shape === active ? -1 : Math.abs(shape.middle - scrolled - tall / 2));
+    for (;;) {
+      const next = row.filter(({ fresh }) => !fresh).sort((a, b) => far(a) - far(b))[0];
+      if (!next || over) break;
+      if (next !== from && next !== to) {
+        if (performance.now() - scrollAt < 250) { await wait(120); continue; }
+        await new Promise((idle) => { (globalThis.requestIdleCallback ?? setTimeout)(idle); });
+      }
+      await form(next).catch(() => {});
+    }
+    preparing = false;
+  }
+  /** The window, the letters or the colours are others: everything is worked out again, and stays until it is. */
+  function renew() {
+    for (const shape of shapes) shape.fresh = false;
+    prepare();
   }
 
   // ---- the loop ----
 
   // Where the shapes are on the page. Asking the browser on every frame makes it lay the page out again each time.
-  const places = new Map();
-  let scrolled = 0;
+  let scrolled = 0, row = [], sections = [];
   function measure() {
     scrolled = scrollY;
-    for (const shape of shapes) {
-      const { left, top, bottom, width, height } = shape.getBoundingClientRect();
-      places.set(shape, { left, top: top + scrolled, bottom: bottom + scrolled, width, height });
-    }
+    row = shapes.filter((shape) => {
+      const { left, top, width, height } = shape.element.getBoundingClientRect();
+      Object.assign(shape, { center: left + width / 2, middle: top + height / 2 + scrolled, width, height });
+      return width && height;
+    }).sort((a, b) => a.middle - b.middle);
+    sections = row.map(({ element }) => {
+      const { top, bottom } = (element.closest("section") ?? root).getBoundingClientRect();
+      return [top + scrolled, bottom + scrolled];
+    });
   }
-  function place(shape) {
-    const { left, top, bottom, width, height } = places.get(shape);
-    return { left, top: top - scrolled, bottom: bottom - scrolled, width, height };
-  }
+  /** The middle of a shape, in the particles' own measure: 2 is the window's height, 0 its middle. */
+  const at = ({ center, middle }) => [(center - across / 2) * unit(), (tall / 2 - middle + scrolled) * unit()];
 
-  function choose() {
-    let best = null, near = Infinity;
-    for (const shape of shapes) {
-      const box = place(shape);
-      if (!box.width || box.bottom < -tall * 0.15 || box.top > tall * 1.15) continue;
-      const away = Math.abs(box.top + box.height / 2 - tall / 2) - (shape === active ? tall * 0.06 : 0);
-      if (away < near) { near = away; best = shape; }
+  /** Finds the two shapes the window is between. Returns whether any of the canvas can be seen. */
+  function choose(dt) {
+    if (!row.length) return false;
+    const [a, b, part] = between(row.map(({ middle }) => middle), scrolled + tall / 2, tall);
+    if (row[a] !== from || row[b] !== to) {
+      [from, to] = [row[a], row[b]];
+      lean = 0;
+      for (const shape of shapes) if (shape.held && shape !== from && shape !== to) release(shape);
     }
-    if (best && best !== active) {
-      active?.removeAttribute("data-held");
+    // Left halfway, the particles finish the flight on their own.
+    const rested = still.matches || performance.now() - scrollAt > 160;
+    lean += ((rested ? Math.round(part) - part : 0) - lean) * (still.matches ? 1 : 1 - Math.exp(-dt * 7));
+    mixed = Math.min(1, Math.max(0, part + lean));
+    const best = mixed < 0.5 ? from : to;
+    if (active && Math.min(mixed, 1 - mixed) > 0.02) active.element.dispatchEvent(new Event("field:leave"));
+    if (best !== active) {
+      active?.element.removeAttribute("data-held");
       active = best;
-      special = null;
       turn = 0;
       turning = null;
-      active.setAttribute("data-held", "");
-      form();
+      active.element.setAttribute("data-held", "");
+      if (active.held) hold(null);
+      prepare();
     }
-    return best;
+    return sections.some(([top, bottom]) => bottom > scrolled - lead && top < scrolled + tall + lead);
   }
 
   function resize() {
     across = canvas.clientWidth || innerWidth;
-    tall = canvas.clientHeight || innerHeight;
+    tall = (canvas.clientHeight || innerHeight * TALLER) / TALLER;
     wide = across / tall;
+    lead = tall * (TALLER - 1) / 2;
+    anchor = NaN;
     sharpen();
     measure();
   }
@@ -441,7 +546,7 @@ export function startField(canvas) {
     ratio = Math.max(1, Math.min(devicePixelRatio || 1, 2) * EASE[ease][0]);
     rows = most * EASE[ease][1];
     canvas.width = Math.round(across * ratio);
-    canvas.height = Math.round(tall * ratio);
+    canvas.height = Math.round(tall * TALLER * ratio);
   }
   function keepUp(ms) {
     if (done || took.push(ms) < 60) return;
@@ -459,25 +564,37 @@ export function startField(canvas) {
     sharpen();
   }
 
-  function step(dt) {
-    const from = state[flip], to = state[flip ^= 1];
+  /** What both programs know of the two shapes. */
+  function both(of, first, second) {
+    const place = [...at(from), ...at(to)];
+    [first.goals, second.goals, cameraTexture].forEach((one, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, one); });
+    ["uGoal", "uNext", "uCamera"].forEach((name, i) => gl.uniform1i(of.at(name), i));
+    gl.uniform4f(of.at("uSeen"), ...first.size, ...second.size);
+    gl.uniform4f(of.at("uPlace"), ...place);
+    gl.uniform1f(of.at("uMix"), mixed);
+    return place;
+  }
+
+  function step(dt, first, second) {
+    const old = state[flip], now = state[flip ^= 1];
     gl.useProgram(move.made);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, to.buffer);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, now.buffer);
     gl.viewport(0, 0, SIDE, rows);
     gl.disable(gl.BLEND);
-    [from.pos, from.vel, goalTexture, cameraTexture].forEach((one, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, one); });
-    gl.uniform1i(move.at("uPos"), 0);
-    gl.uniform1i(move.at("uVel"), 1);
-    gl.uniform1i(move.at("uGoal"), 2);
-    gl.uniform1i(move.at("uCamera"), 3);
-    gl.uniform2fv(move.at("uSeen"), seenSize);
-    const box = place(active);
-    gl.uniform2f(move.at("uOrigin"), (box.left + box.width / 2 - across / 2) * unit(), (tall / 2 - box.top - box.height / 2) * unit());
+    const place = both(move, first, second);
+    [old.pos, old.vel].forEach((one, i) => { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, one); });
+    gl.uniform1i(move.at("uPos"), 3);
+    gl.uniform1i(move.at("uVel"), 4);
+    placed ??= { place, mixed };
+    gl.uniform4f(move.at("uPlaced"), ...placed.place);
+    gl.uniform1f(move.at("uMixed"), placed.mixed);
+    placed = { place, mixed };
+    gl.uniform1i(move.at("uStill"), still.matches ? 1 : 0);
     gl.uniform1f(move.at("uTime"), clock);
     gl.uniform1f(move.at("uStep"), dt);
     gl.uniform1f(move.at("uSince"), since);
     gl.uniform1f(move.at("uTurn"), turn);
-    gl.uniform1f(move.at("uFloor"), active.dataset.floor === "true" ? 1 : 0);
+    gl.uniform2f(move.at("uFloor"), from.element.dataset.floor === "true" ? 1 : 0, to.element.dataset.floor === "true" ? 1 : 0);
     gl.uniform1f(move.at("uEmit"), emit);
     gl.uniform4fv(move.at("uSource"), source);
     gl.uniform4f(move.at("uPointer"), pointer.x, pointer.y, 0.16, pointer.force);
@@ -486,7 +603,7 @@ export function startField(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function paint() {
+  function paint(first, second) {
     const day = isLight();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -495,33 +612,51 @@ export function startField(canvas) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(show.made);
-    [state[flip].pos, tintTexture, goalTexture, cameraTexture].forEach((one, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, one); });
-    gl.uniform1i(show.at("uPos"), 0);
-    gl.uniform1i(show.at("uTint"), 1);
-    gl.uniform1i(show.at("uGoal"), 2);
-    gl.uniform1i(show.at("uCamera"), 3);
-    gl.uniform2fv(show.at("uSeen"), seenSize);
-    gl.uniform2f(show.at("uView"), wide, 1);
+    both(show, first, second);
+    [state[flip].pos, first.tints, second.tints].forEach((one, i) => { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, one); });
+    ["uPos", "uTint", "uTintNext"].forEach((name, i) => gl.uniform1i(show.at(name), i + 3));
+    gl.uniform3f(show.at("uView"), wide, TALLER, 2 * (scrolled - anchor - lead) / (tall * TALLER));
     gl.uniform2fv(show.at("uTilt"), tilt);
-    gl.uniform1f(show.at("uDot"), ratio * 1.25 * Math.min(1.8, Math.sqrt(SIDE / rows)) * (active?.dataset.field === "picture" || seenSize[0] ? 1.55 : 1) * Math.max(1, tall / 1000));
+    const blend = (name) => first[name] + (second[name] - first[name]) * mixed;
+    gl.uniform1f(show.at("uDot"), ratio * 1.25 * Math.min(1.8, Math.sqrt(SIDE / rows)) * blend("dot") * Math.max(1, tall / 1000));
     gl.uniform1f(show.at("uBlur"), ratio * 9);
     gl.uniform1f(show.at("uWall"), day ? 0.8 : 0.85);
-    // Logos and pictures keep their own colours; only words glow where points pile up.
-    gl.uniform1f(show.at("uCover"), day || ["picture", "logos"].includes(active?.dataset.field) || seenSize[0] ? 1 : 0.55);
+    gl.uniform1f(show.at("uCover"), day ? 1 : blend("cover"));
     gl.uniform3fv(show.at("uHot"), hot);
     gl.uniform1f(show.at("uTime"), clock);
-    gl.uniform1f(show.at("uThick"), thickness);
+    gl.uniform2f(show.at("uThick"), first.thick, second.thick);
     gl.uniform4f(show.at("uPointer"), pointer.x, pointer.y, 0, pointer.force);
     gl.drawArrays(gl.POINTS, 0, rows * SIDE);
   }
 
+  /** Moves the canvas along when the window comes near its end, and then ahead of the way it goes. */
+  function follow() {
+    const by = scrolled - before, room = by < 0 ? scrolled - anchor : anchor + lead * 2 - scrolled;
+    before = scrolled;
+    if (room >= Math.min(lead * 1.6, Math.max(lead * 0.4, Math.abs(by) * 1.5)) && room <= lead * 2) return;
+    // Whole dots of the screen, or the picture would be blurred.
+    const at = scrolled - lead * (by ? 1 - Math.sign(by) * 0.8 : 1);
+    anchor = Math.round(at * devicePixelRatio) / devicePixelRatio;
+    canvas.style.transform = `translate3d(0, ${anchor}px, 0)`;
+  }
+
+  /** Moves the particles and draws them, in the same frame of the browser as the canvas they are on. */
+  function draw(dt) {
+    let [first, second] = [from, to].map(({ held, plain }) => held ?? plain);
+    first ??= second;
+    second ??= first;
+    if (!first) return false;
+    follow();
+    step(dt, first, second);
+    paint(first, second);
+    return true;
+  }
+
   function tick(now) {
     frame = 0;
-    if (!choose()) { last = 0; return; }
-    // The first shape is still being worked out.
-    if (!formed) return;
     const passed = last ? now - last : 16;
     const dt = Math.min(passed / 1000, 1 / 30);
+    if (!choose(dt)) { last = 0; return; }
     if (last) keepUp(passed);
     last = now;
 
@@ -535,22 +670,22 @@ export function startField(canvas) {
       turn = turning.to * (1 - (1 - part) ** 3);
     }
     if (levels) levels(bars);
-    if (seenSize[0] && camera?.readyState >= 2) {
-      gl.activeTexture(gl.TEXTURE3);
+    if (camera?.readyState >= 2) {
+      gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, cameraTexture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, camera);
     }
-    step(dt);
+    // Until the first shape is worked out there is nothing to draw; it starts this again.
+    if (!draw(dt)) { last = 0; return; }
     emit = 0;
-    paint();
     if (prove()) run();
   }
 
   /** Looks once, when the first shape has landed, whether it is there: a driver may take it all and draw nothing. */
   function prove() {
-    if (proven || since < 1.4) return true;
-    const box = place(active), x = (box.left + box.width / 2) * ratio, y = canvas.height - (box.top + box.height / 2) * ratio;
-    const w = Math.round(Math.min(box.width, 400) * ratio), h = Math.round(Math.min(box.height, 200) * ratio);
+    if (proven || since < 1.4 || mixed % 1) return true;
+    const x = active.center * ratio, y = canvas.height - (active.middle - anchor) * ratio;
+    const w = Math.round(Math.min(active.width, 400) * ratio), h = Math.round(Math.min(active.height, 200) * ratio);
     if (x < w / 2 || y < h / 2 || x + w / 2 > canvas.width || y + h / 2 > canvas.height) return true;
     proven = true;
     const seen = new Uint8Array(w * h * 4);
@@ -576,30 +711,12 @@ export function startField(canvas) {
   }
 
   function run() {
-    if (still.matches) {
-      frame ||= requestAnimationFrame(() => {
-        frame = 0;
-        if (!choose() || !formed) return;
-        // Jump to the end of the flight and draw it once. A scroll only nudges it, and settles when it stops.
-        const steps = active === settled ? 10 : 150;
-        settled = active;
-        clearTimeout(rest);
-        if (steps === 10) rest = setTimeout(() => { settled = null; run(); }, 140);
-        // A few steps are timed, after a warm-up, so a slow computer gets fewer points here too.
-        const done = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, new Uint32Array(4)); return performance.now(); };
-        let started = 0;
-        for (let i = 0; i < steps; i += 1) {
-          since = 3; clock += 1 / 60; step(1 / 60);
-          if (i === 2) started = done();
-          if (i !== 6) continue;
-          for (let each = (done() - started) / 4; each > 5 && rows > SIDE / 8; each /= 2) rows /= 2;
-        }
-        paint();
-        prove();
-      });
-      return;
-    }
-    frame ||= requestAnimationFrame(tick);
+    frame ||= requestAnimationFrame(still.matches ? () => {
+      frame = 0;
+      // Every particle is put in its place and drawn once.
+      since = 3;
+      if (choose(0) && draw(0)) prove();
+    } : tick);
   }
 
   try { setup(); } catch { giveUp(); return null; }
@@ -608,13 +725,15 @@ export function startField(canvas) {
   let settle = 0;
   addEventListener("resize", () => {
     // A phone's address bar comes and goes while scrolling; the canvas is as tall as the window ever gets.
-    if (canvas.clientWidth === across && canvas.clientHeight === tall) return;
+    const was = [across, tall];
+    if (canvas.clientWidth === across && canvas.clientHeight / TALLER === tall) return;
     resize();
+    placed = null;
     clearTimeout(settle);
-    settle = setTimeout(() => form(false), 120);
+    if (was[0] !== across || was[1] !== tall) settle = setTimeout(renew, 120);
     run();
   });
-  addEventListener("scroll", () => { scrolled = scrollY; run(); }, { passive: true });
+  addEventListener("scroll", () => { scrolled = scrollY; scrollAt = performance.now(); run(); }, { passive: true });
   addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch") return;
     pointer.x = (event.clientX - across / 2) * unit();
@@ -622,24 +741,23 @@ export function startField(canvas) {
     pointer.wanted = 1;
   }, { passive: true });
   document.addEventListener("pointerleave", () => { pointer.wanted = 0; });
-  light.addEventListener("change", () => form(false));
-  new MutationObserver(() => form(false)).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  light.addEventListener("change", renew);
+  new MutationObserver(renew).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   // The graphics driver can restart (sleep, an update): the field is built again and carries on.
   canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelAnimationFrame(frame); frame = -1; });
   canvas.addEventListener("webglcontextrestored", () => {
     if (over) return;
     try { setup(); } catch { return giveUp(); }
     frame = 0;
-    form();
+    renew();
   });
   // Anything that grows or shrinks moves what is below it.
   new ResizeObserver(() => { measure(); run(); }).observe(document.body);
-  document.fonts.ready.then(() => { measure(); form(); });
-  run();
+  document.fonts.ready.then(() => { measure(); run(); renew(); });
 
   const api = {
     /** Holds something else for a while: { words, color }, { kind: "wheel" } or { kind: "bars" }. */
-    hold(what) { special = what; turn = 0; turning = null; return form(); },
+    hold,
     /** A wave from a point of the window, in pixels. */
     shock(x = across / 2, y = tall / 2, force = 1) {
       shocks = [[(x - across / 2) * unit(), (tall / 2 - y) * unit(), clock, force], ...shocks].slice(0, 4);
@@ -651,8 +769,8 @@ export function startField(canvas) {
     listen(read) { levels = read; },
     /** A <video> of the visitor's own camera. It is read here, on their graphics card, and goes nowhere. */
     look(video) { camera = video; },
-    refresh: () => form(),
-    get shape() { return active; },
+    refresh: () => form(active, true),
+    get shape() { return active?.element; },
     get still() { return still.matches; },
     wait,
   };

@@ -76,7 +76,7 @@ const reference = path === "docs/reference/README.md"
     ))}
 
     <footer class="guide-footer">
-      <span class="muted" data-guide-version>{t("From Streamerz {version}", { version: source.tag })}</span>
+      <span class="muted" data-guide-version={t("From Streamerz {version}")}>{t("From Streamerz {version}", { version: source.tag })}</span>
       <div class="btn-row">
         <a class="btn btn-ghost" href={github} data-guide-github><Icon name="github" size={15} /><span>{t("Edit on GitHub")}</span></a>
         {raw && <a class="btn btn-ghost" href={raw} data-guide-raw><Icon name="code-2" size={15} /><span>Markdown</span></a>}
