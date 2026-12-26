@@ -46,6 +46,22 @@ export const GUIDE_DOCS = [
     text: "What each one does, its fields and the variables it gives." },
 ];
 
+const DOC_SLUGS = {
+  "docs/AUTOMATION.md": "automation",
+  "docs/CHAT.md": "chat",
+  "docs/COMMANDS.md": "commands",
+  "docs/OVERLAYS.md": "overlay-api",
+  "docs/SOUNDS.md": "sounds",
+  "docs/VOICES.md": "voices",
+  "docs/INTEGRATIONS.md": "integrations",
+  "docs/TIKTOK.md": "tiktok",
+  "docs/MCP.md": "mcp",
+  "docs/SCENARIOS.md": "scenarios",
+  "PLUGINS.md": "plugins",
+  "LOCALIZATION.md": "translate",
+  "docs/reference/README.md": "reference",
+};
+
 const REFERENCE = /^docs\/reference\/(triggers|subactions)\/([a-z0-9-]+)\.md$/;
 
 /** A repository path without a translation suffix: docs/CHAT.pt-BR.md becomes docs/CHAT.md. */
@@ -65,8 +81,7 @@ export function isReferencePage(path) {
 /** The site route for a repository Markdown path, or null when the site doesn't publish it. */
 export function guideRoute(path) {
   const source = sourcePath(path);
-  const doc = GUIDE_DOCS.find((item) => item.path === source);
-  if (doc) return `/guides/${doc.slug}/`;
+  if (Object.hasOwn(DOC_SLUGS, source)) return `/guides/${DOC_SLUGS[source]}/`;
   const reference = REFERENCE.exec(source);
   return reference ? `/guides/reference/${reference[1]}/${reference[2]}/` : null;
 }

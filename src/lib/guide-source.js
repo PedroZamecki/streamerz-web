@@ -5,7 +5,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DOCS_REPO, GUIDE_DOCS, guideRoute, isReferencePage, translationPath } from "./guides.js";
-import { headingId, renderDoc } from "./markdown.js";
+import { headingId } from "./markdown.js";
 
 const CACHE = path.resolve("node_modules/.cache/streamerz-docs");
 
@@ -118,12 +118,30 @@ export function guidePaths(source) {
   return [...listed, ...reference];
 }
 
+function h2Headings(markdown) {
+  const out = [];
+  let fence = "";
+  for (const rawLine of markdown.split(/\r?\n/)) {
+    const line = rawLine.trimEnd();
+    const match = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (match) {
+      if (!fence) fence = match[1][0];
+      else if (line.trimStart().startsWith(fence.repeat(3))) fence = "";
+      continue;
+    }
+    if (fence) continue;
+    const heading = /^ {0,3}##[ \t]+(.+?)(?:[ \t]+#+)?$/.exec(line);
+    if (heading) out.push(heading[1].trim());
+  }
+  return out;
+}
+
 /** `rows` rows of trigger and action names to look at, mixed so neighbours come from different pages. */
 export async function someAbilities(locale, rows, each) {
   const source = await loadDocs();
   const pages = [...source.files.keys()].filter(isReferencePage).sort().map((path) => {
     const platform = /\/(twitch|kick|youtube|tiktok|spotify|discord|obsstudio)/.exec(path.replace("obs-studio", "obsstudio").replace("integrations-discord", "discord"))?.[1];
-    return { platform, href: guideRoute(path), names: renderDoc(readDoc(source, path, locale).markdown, { path, tag: source.tag }).sections.filter((name) => name.length < 30 && /\S \S/.test(name) && !/^(Get|Basic)\b/.test(name)) };
+    return { platform, href: guideRoute(path), names: h2Headings(readDoc(source, path, locale).markdown).filter((name) => name.length < 30 && /\S \S/.test(name) && !/^(Get|Basic)\b/.test(name)) };
   }).filter(({ names }) => names.length);
   const found = [], seen = new Set();
   for (let turn = 0; found.length < rows * each && turn < 40; turn += 1) {
