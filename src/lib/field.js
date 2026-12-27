@@ -474,7 +474,10 @@ export function startField(canvas) {
       if (!next || over) break;
       if (next !== from && next !== to) {
         if (performance.now() - scrollAt < 350) { await wait(160); continue; }
-        await new Promise((idle) => { (globalThis.requestIdleCallback ?? setTimeout)(idle, 24); });
+        await new Promise((idle) => {
+          if (globalThis.requestIdleCallback) requestIdleCallback(idle);
+          else setTimeout(idle, 24);
+        });
       }
       await form(next).catch(() => {});
     }

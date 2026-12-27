@@ -1,5 +1,4 @@
 // The visitor's own camera, only after they ask for it. The picture stays on this page: it is shown, never sent.
-import { portuguese } from "./i18n.js";
 
 const HD_CONSTRAINTS = {
   video: {
@@ -14,11 +13,20 @@ const HD_CONSTRAINTS = {
 const BASIC_CONSTRAINTS = { video: { facingMode: "user" }, audio: false };
 
 const ERROR_MESSAGES = {
-  denied: "Camera access was blocked. Allow it in your browser and try again.",
-  missing: "No camera was found on this device.",
-  busy: "Your camera is already in use by another app.",
-  unsupported: "This browser does not support camera access here.",
-  unknown: "Could not open your camera. Check permissions and try again.",
+  en: {
+    denied: "Camera access was blocked. Allow it in your browser and try again.",
+    missing: "No camera was found on this device.",
+    busy: "Your camera is already in use by another app.",
+    unsupported: "This browser does not support camera access here.",
+    unknown: "Could not open your camera. Check permissions and try again.",
+  },
+  pt: {
+    denied: "O acesso à câmera foi bloqueado. Libere no navegador e tente de novo.",
+    missing: "Nenhuma câmera foi encontrada neste dispositivo.",
+    busy: "Sua câmera já está em uso por outro aplicativo.",
+    unsupported: "Este navegador não oferece acesso à câmera aqui.",
+    unknown: "Não foi possível abrir sua câmera. Verifique as permissões e tente de novo.",
+  },
 };
 
 let opening = null;
@@ -38,9 +46,8 @@ export function classifyCameraError(error) {
 
 export function cameraErrorMessage(error, lang = typeof document !== "undefined" ? document.documentElement.lang : "en") {
   const key = classifyCameraError(error);
-  const en = ERROR_MESSAGES[key] ?? ERROR_MESSAGES.unknown;
-  if (lang?.startsWith("pt")) return portuguese[en] ?? en;
-  return en;
+  const pack = lang?.startsWith("pt") ? ERROR_MESSAGES.pt : ERROR_MESSAGES.en;
+  return pack[key] ?? pack.unknown;
 }
 
 async function acquireStream() {
