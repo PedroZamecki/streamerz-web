@@ -644,31 +644,48 @@ for (const width of [375, 1280]) {
       if (!(await section.evaluate((el) => el === el.parentElement.lastElementChild))) await expect(section.locator(".lead").first()).toHaveText(/\w+ .+\./);
     }
 
-    // Lines from every platform keep arriving in one list.
+    // Lines from every platform keep arriving in one list, and visitors can filter, reply and moderate.
     const last = () => page.locator("#feed li").last().textContent();
     await page.locator("#feed").scrollIntoViewIfNeeded();
     const line = await last();
     await expect.poll(last).not.toBe(line);
     await expect(page.locator("#feed li")).toHaveCount(5);
+    await page.locator('.feed-filters [data-platform="kick"]').click();
+    await expect(page.locator('#feed li[data-platform="kick"]')).toHaveCount(5);
+    await page.locator('.feed-filters [data-platform="all"]').click();
+    const reply = page.locator(".feed-reply input");
+    await reply.fill("hello unified chat");
+    await reply.press("Enter");
+    await expect(page.locator("#feed li").last()).toContainText("hello unified chat");
+    await page.locator("#feed li .feed-mod").last().click();
+    await expect(page.locator("#feed")).not.toContainText("hello unified chat");
 
-    // The same stream runs wide and tall.
+    // The same stream runs wide and tall, and its controls trigger both together.
     const streams = page.locator("#streams");
     await streams.scrollIntoViewIfNeeded();
     for (const side of ["wide", "tall"]) {
       await expect(streams.locator(`[data-side=${side}] iframe`).first().contentFrame().locator("body")).toContainText("tofu_wizard", { timeout: 20_000 });
     }
+    await streams.locator('[data-stream-send="raid"]').click();
+    for (const side of ["wide", "tall"]) {
+      await expect(streams.locator(`[data-side=${side}] iframe`).first().contentFrame().locator("body")).toContainText("viewers", { timeout: 10_000 });
+    }
 
     const deck = page.locator("#sets");
     await deck.scrollIntoViewIfNeeded();
     await expect(deck.locator("[data-screen=wide] iframe")).toHaveCount(5);
+    // Sound toggle lives in the corner of the preview, not as a separate deck key below.
+    await expect(deck.locator(".deck [data-loud]")).toHaveCount(0);
+    await expect(deck.locator(".screen.wide .preview-sound[data-loud]")).toHaveCount(1);
     await deck.getByRole("button", { name: "Arcana" }).click();
     await expect(deck.locator('[data-screen=wide] iframe[src^="/sets/arcana/"]')).toHaveCount(5);
     await deck.getByRole("button", { name: "Break" }).click();
     await expect(deck.locator("[data-screen=wide] .camera")).toBeHidden();
-    // A camera that is refused leaves the page as it was.
+    // A refused or missing camera leaves the button unpressed and explains what happened.
     await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
     await deck.getByRole("button", { name: "Your camera" }).click();
     await expect(deck.getByRole("button", { name: "Your camera" })).toHaveAttribute("aria-pressed", "false");
+    await expect(deck.locator("[data-camera-note]")).toContainText("Camera access was blocked");
     await deck.getByLabel("Your channel").fill("moss_garden");
     await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="brb"]').locator("body")).toContainText("moss_garden");
     await deck.getByRole("button", { name: "Raid" }).click();
@@ -739,14 +756,35 @@ for (const width of [375, 1280]) {
       await expect(cue).toContainText(acts[id].text);
       if (id !== "wheel") await expect(so).toHaveText(acts[id].so);
       else await expect.poll(async () => prizes.includes(await so.textContent())).toBe(true);
-      if (id === "song") expect(await page.evaluate(() => player.state)).toBe("running");
+      if (id === "song") {
+        expect(await page.evaluate(() => player.state)).toBe("running");
+        await expect(show.locator("[data-stop-music]")).toBeVisible();
+      }
       // The song ends with its scene, and leaves nothing running.
-      if (id === "wheel") await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
+      if (id === "wheel") {
+        await expect(show.locator("[data-stop-music]")).toBeHidden();
+        await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
+      }
+      if (id === "camera") {
+        await expect(show.locator(".camera-stage video")).toBeVisible();
+      }
     }
+    // Stopping the song directly via the Stop music button suspends audio cleanly.
+    await show.locator('[data-act="song"]').click();
+    await expect(show.locator("[data-stop-music]")).toBeVisible();
+    await show.locator("[data-stop-music]").click();
+    await expect(show.locator("[data-stop-music]")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
     // Pressed again, the camera is given back.
+    await show.locator('[data-act="camera"]').click();
+    await expect(show.locator(".camera-stage video")).toBeVisible();
     await show.locator('[data-act="camera"]').click();
     await expect.poll(() => page.evaluate(() => taken.getTracks().every((track) => track.readyState === "ended"))).toBe(true);
     await expect(show).toHaveAttribute("data-act", "words");
+    // Missing camera reports clearly to the visitor.
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("missing", "NotFoundError")); });
+    await show.locator('[data-act="camera"]').click();
+    await expect(show.locator("[data-camera-note]")).toContainText("No camera was found");
     await show.getByLabel("Say something").fill("hello from the test");
     await expect(cue).toContainText("hello from the test");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -768,10 +806,23 @@ for (const width of [375, 1280]) {
     const made = {
       raid: () => expect(overlay).toContainText("GrumpyWaffle"),
       gift: () => expect(props).toContainText("x50"),
-      song: () => expect(overlay).toContainText("Playing Midnight Toast"),
-      // The spam was on the stream, and the overlay took it away.
-      spam: () => expect(overlay).not.toContainText("CHEAP VIEWERS"),
-      poll: () => expect(props.locator(".option.won")).toContainText("51%"),
+      song: async () => {
+        await expect(overlay).toContainText("Playing Midnight Toast");
+        await expect(props.locator(".music-ctl")).toBeVisible();
+        await expect(props.locator(".song-time")).toContainText("2:48");
+      },
+      // The spam was on the stream, and the overlay took it away, with a ticking timeout clock.
+      spam: async () => {
+        await expect(overlay).not.toContainText("CHEAP VIEWERS");
+        await expect(props.locator(".timeout-clock")).toContainText(":");
+      },
+      poll: async () => {
+        await expect(props.locator(".option.won")).toContainText("51%");
+        // Clicking an option really votes and updates the tally.
+        const before = await props.locator(".option").first().locator(".share").textContent();
+        await props.locator(".option").first().click();
+        await expect(props.locator(".option").first().locator(".share")).not.toHaveText(before);
+      },
       heart: () => expect(props.locator(".heart b")).toHaveText("141"),
       brb: () => expect(props.locator("iframe").last().contentFrame().locator("body")).toContainText("Be right back"),
     };

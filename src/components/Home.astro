@@ -52,7 +52,7 @@ const moments = [
     words: { out: t("out for 10 minutes") } },
   { id: "poll", icon: "chart-column", name: t("Poll"), platform: "youtube", who: "nyxhollow", text: t("!poll What's next?"),
     steps: [["chart-column", t("Ask every chat")], ["users", t("Count the votes together")], ["trophy", t("Pick the winner")]],
-    words: { ask: t("What's next?"), options: [t("One more game"), t("Horror night"), t("Cooking")] } },
+    words: { ask: t("What's next?"), hint: t("Click a bar to vote"), options: [t("One more game"), t("Horror night"), t("Cooking")] } },
   { id: "heart", icon: "activity", name: t("Heart rate"), platform: "", who: "141 bpm", text: t("from your watch"),
     steps: [["activity", t("Show the heartbeat")], ["zoom-in", t("Close in on the camera")], ["message-square", t("Tell the chat")]],
     words: { answer: t("141 bpm. Somebody hold their hand") } },
@@ -147,11 +147,24 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
     </div>
   </section>
 
-  <section class="act">
+  <section class="act" id="unified-chat">
     <h2>{t("Every chat in one place.")}</h2>
     <p class="lead">{t("Read, answer and moderate Twitch, Kick, YouTube and TikTok in one window.")}</p>
     <div class="shape" data-field="logos" data-pictures={platforms}>{platforms.split(" ").map((src) => <img {src} alt="" loading="lazy" />)}</div>
-    <ol id="feed" aria-hidden="true"></ol>
+    <div class="feed-box" data-feed-you={t("You")} data-feed-delete={t("Delete message")}>
+      <div class="feed-filters" role="group" aria-label={t("Filter by platform")}>
+        <button type="button" class="feed-pill" data-platform="all" aria-pressed="true">{t("All")}</button>
+        {(["twitch", "kick", "youtube", "tiktok"] as const).map((p) => (
+          <button type="button" class="feed-pill" data-platform={p} aria-pressed="false" aria-label={p[0].toUpperCase() + p.slice(1)} title={p[0].toUpperCase() + p.slice(1)}>
+            <img src={`/images/platforms/${p}.svg`} alt="" loading="lazy" />
+          </button>
+        ))}
+      </div>
+      <ol id="feed"></ol>
+      <form class="feed-reply">
+        <input type="text" maxlength="80" autocomplete="off" enterkeyhint="send" aria-label={t("Send a message")} placeholder={t("Send a message")} />
+      </form>
+    </div>
   </section>
 
   <section class="act" id="show" data-acts={JSON.stringify(acts)}>
@@ -224,9 +237,14 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
     <div class="container">
       <h2 id="streams-title">{t("Two formats, one OBS.")}</h2>
       <p class="lead">{t("Stream wide and tall at the same time, each with a layout of its own.")}</p>
-      <div class="pair" aria-hidden="true">
+      <div class="pair">
         {[["wide", "16x9", 1920, 1080, t("Twitch, YouTube and Kick")], ["tall", "9x16", 1080, 1920, t("TikTok")]].map(([side, name, width, height, where]) => (
           <figure><div data-side={side}><img src={`/images/overworld-${name}.webp`} alt="" {width} {height} loading="lazy" /></div><figcaption>{where}</figcaption></figure>
+        ))}
+      </div>
+      <div class="deck streams-deck" role="group" aria-label={t("Send to both")}>
+        {alerts.map(([kind, label, icon]) => (
+          <button type="button" class="key" data-stream-send={kind}><Icon name={icon} size={20} /><span>{label}</span></button>
         ))}
       </div>
     </div>

@@ -13,6 +13,7 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 const PLATFORM = { twitch: "#a970ff", kick: "#53fc18", youtube: "#ff0033", tiktok: "#fe2c55" };
 const HOST = "nyxhollow";
 let live, props, run = 0, at = -1, touched = false, timer = 0, near = false, cleanup = [];
+let giftCombo = 0, roseGoal = 412;
 
 const clean = () => {
   for (const fn of cleanup) fn();
@@ -139,19 +140,24 @@ const DO = {
   ],
   gift: [
     (words, alive) => {
-      const number = el("number", "x1", "b");
+      const startCombo = giftCombo;
+      giftCombo = startCombo + 50;
+      const number = el("number", `x${Math.max(1, startCombo)}`, "b");
       const who = el("who");
       who.append(el("", "lampgoblin", "strong"), el("", words.gift, "span"));
       put("combo gilded", picture("/sets/naturalist/roses.webp"), who, number);
-      return count(1, 50, 1100, (value) => { number.textContent = `x${value}`; }, alive);
+      return count(Math.max(1, startCombo), giftCombo, 1000, (value) => { number.textContent = `x${value}`; }, alive);
     },
     () => { light("#ff4d6d"); rain(["/sets/naturalist/roses.webp", "/sets/naturalist/poppy.webp"]); },
     (words) => { put("voice", iconEl("volume-2", 22), bars(16), el("", words.voice, "span")); },
     (words, alive) => {
-      const fill = el("fill"), number = el("", "412", "b"), track = el("track");
+      const from = roseGoal >= 500 ? 412 : roseGoal;
+      const to = Math.min(500, from + 50);
+      roseGoal = to;
+      const fill = el("fill"), number = el("", `${from} / 500`, "b"), track = el("track");
       track.append(fill);
       put("goal gilded", el("", words.goal, "span"), number, track);
-      return count(412, 462, 900, (value) => { number.textContent = `${value} / 500`; fill.style.inlineSize = `${value / 5}%`; }, alive);
+      return count(from, to, 900, (value) => { number.textContent = `${value} / 500`; fill.style.inlineSize = `${value / 5}%`; }, alive);
     },
   ],
   song: [
@@ -173,34 +179,79 @@ const DO = {
     () => live.say("fr33_v1ews", "CHEAP VIEWERS >>> best-v1ews .example", "spam"),
     () => { put("caught", iconEl("shield-check", 26)); },
     () => live.remove("spam"),
-    (words) => { put("note gilded", iconEl("clock", 22), el("", "fr33_v1ews", "strong"), el("", words.out, "span")); },
+    (words) => {
+      let remaining = 600;
+      const clock = el("timeout-clock", formatClock(remaining), "span");
+      put("note gilded", iconEl("clock", 22), el("", "fr33_v1ews", "strong"), el("", words.out, "span"), clock);
+      const tick = setInterval(() => {
+        if (!clock.isConnected || !near || document.hidden) return;
+        remaining = Math.max(0, remaining - 1);
+        clock.textContent = formatClock(remaining);
+      }, 1000);
+      cleanup.push(() => clearInterval(tick));
+    },
   ],
   poll: [
     (words) => {
       const board = put("poll gilded", el("", words.ask, "strong"));
+      const counts = [[9, 3, 6, 4], [16, 12, 9, 14], [7, 6, 5, 9]];
+      board._counts = counts.map((row) => [...row]);
+      const render = (scale = 1, pickWinner = false) => {
+        const totals = board._counts.map((r) => r.reduce((a, b) => a + b, 0));
+        const grand = totals.reduce((a, b) => a + b, 0) || 1;
+        const max = Math.max(...totals);
+        const rows = [...board.querySelectorAll(".option")];
+        rows.forEach((row, i) => {
+          [...row.querySelectorAll(".vote")].forEach((vote, k) => {
+            vote.style.inlineSize = `${(board._counts[i][k] / grand) * 100 * scale}%`;
+          });
+          row.querySelector(".share").textContent = `${Math.round((totals[i] / grand) * 100 * scale)}%`;
+          if (pickWinner) row.classList.toggle("won", totals[i] === max);
+        });
+      };
+      board._render = render;
       words.options.forEach((option, i) => {
-        const row = el("option"), track = el("track");
+        const row = el("option", "", "button"), track = el("track");
+        row.type = "button";
+        row.title = words.hint || option;
         track.append(...Object.values(PLATFORM).map((color) => Object.assign(el("vote"), { style: `background:${color}` })));
         row.append(el("", String(i + 1), "b"), el("", option, "span"), track, el("share", "0%", "em"));
+        row.addEventListener("click", () => {
+          board._counts[i][0] += 6;
+          render(1, true);
+          live.say("you", String(i + 1));
+        });
         board.append(row);
       });
     },
     (words, alive) => {
-      const votes = [[9, 3, 6, 4], [16, 12, 9, 14], [7, 6, 5, 9]];
-      const rows = [...props.querySelectorAll(".option")];
+      const board = props.querySelector(".poll");
       ["mossy_toad", "soupdragon", "ohnoezra"].forEach((user, i) => setTimeout(() => alive() && live.say(user, ["2", "2 2 2", "3"][i]), i * 420));
-      return count(0, 100, 1700, (value) => rows.forEach((row, i) => {
-        [...row.querySelectorAll(".vote")].forEach((vote, k) => { vote.style.inlineSize = `${votes[i][k] * value / 60}%`; });
-        row.querySelector(".share").textContent = `${Math.round(votes[i].reduce((a, b) => a + b) * value / 100)}%`;
-      }), alive);
+      return count(0, 100, 1400, (value) => board?._render(value / 100, false), alive);
     },
-    () => { props.querySelectorAll(".option")[1].classList.add("won"); light("#ffd978"); },
+    () => {
+      const board = props.querySelector(".poll");
+      board?._render(1, true);
+      light("#ffd978");
+    },
   ],
   heart: [
     (words, alive) => {
       const number = el("number", "88", "b");
-      put("heart gilded", iconEl("heart", 34), number, el("", "bpm", "span"));
-      return count(88, 141, 1500, (value) => { number.textContent = String(value); props.querySelector(".heart").style.setProperty("--beat", `${60 / value}s`); }, alive);
+      const badge = put("heart gilded", iconEl("heart", 34), number, el("", "bpm", "span"));
+      return count(88, 141, 1300, (value) => { number.textContent = String(value); badge.style.setProperty("--beat", `${60 / value}s`); }, alive).then(() => {
+        if (!alive() || still.matches) return;
+        const deltas = [2, -1, 3, -2, 1, -3, 0];
+        let step = 0;
+        const pulse = setInterval(() => {
+          if (!badge.isConnected || !near || document.hidden) return;
+          const bpm = 141 + deltas[step % deltas.length];
+          step += 1;
+          number.textContent = String(bpm);
+          badge.style.setProperty("--beat", `${60 / bpm}s`);
+        }, 1800);
+        cleanup.push(() => clearInterval(pulse));
+      });
     },
     () => { light("#ff2d2d"); stage.dataset.close = ""; },
     (words) => live.say(HOST, words.answer),
