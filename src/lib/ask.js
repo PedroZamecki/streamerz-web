@@ -1,7 +1,7 @@
 // "Just ask.": a request in plain words, and what it asked for turns up on a stream that starts with nothing on it.
 // Every request adds to what is already there, as it does in the app. Left alone, it goes through them by itself.
 import { iconEl } from "./icons.js";
-import { stream } from "./stage.js";
+import { revealStream, stream } from "./stage.js";
 
 const section = document.getElementById("ask");
 const room = section?.querySelector(".room");
@@ -132,23 +132,31 @@ function later(ms) {
   }, ms);
 }
 
+function ensureLive() {
+  if (live) return;
+  live = stream("desk", "wide", []);
+  person = live.root.querySelector(".person");
+  props = el("props");
+  live.root.querySelector(".cam").append(el("wash"));
+  live.root.append(props);
+  revealStream(room, live);
+}
+
 if (section) {
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     section.toggleAttribute("data-near", near);
+    live?.setVisible(near && !document.hidden);
     if (!near || live) return;
-    live = stream("desk", "wide", []);
-    person = live.root.querySelector(".person");
-    props = el("props");
-    live.root.querySelector(".cam").append(el("wash"));
-    live.root.append(props);
-    room.replaceChildren(live.root);
+    ensureLive();
     play(0);
   }, { rootMargin: "160px" }).observe(section);
+  addEventListener("visibilitychange", () => live?.setVisible(near && !document.hidden));
   for (const button of section.querySelectorAll("[data-ask]")) {
     button.addEventListener("click", () => {
       touched = true;
-      if (live) play(asks.findIndex(({ id }) => id === button.dataset.ask));
+      ensureLive();
+      play(asks.findIndex(({ id }) => id === button.dataset.ask));
     });
   }
 }

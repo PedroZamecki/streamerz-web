@@ -176,8 +176,16 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
       <p class="lead">{t("Scenes, chat and alerts that belong together. Pick a look and send yourself an alert.")}</p>
       <div class="console">
         <div class="set-stage">
-          <div class="screen wide" data-screen="wide"><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
-          <div class="screen tall" data-screen="tall"><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+          <div class="screen wide" data-screen="wide">
+            <div class="set-layer" data-layer><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+            <button type="button" class="preview-sound" data-loud aria-pressed="false" aria-label={t("Sound")} title={t("Sound")}>
+              <span class="sound-off"><Icon name="volume-x" size={16} /></span>
+              <span class="sound-on"><Icon name="volume-2" size={16} /></span>
+            </button>
+          </div>
+          <div class="screen tall" data-screen="tall">
+            <div class="set-layer" data-layer><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+          </div>
         </div>
         <div class="deck">
           <div role="group" aria-label={t("Look")}>
@@ -201,7 +209,6 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
             {alerts.map(([kind, label, icon]) => (
               <button type="button" class="key" data-send={kind}><Icon name={icon} size={22} /><span>{label}</span></button>
             ))}
-            <button type="button" class="key" data-loud aria-pressed="false"><Icon name="volume-2" size={22} /><span>{t("Sound")}</span></button>
           </div>
           <div>
             <label class="deck-name" for="set-name">{t("Your channel")}</label>

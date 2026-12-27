@@ -2,7 +2,8 @@
 // Left alone, it goes through them by itself while it is on the screen.
 import { iconEl } from "./icons.js";
 import { isMusicPlaying, musicElapsed, onMusicChange, readSpectrum, startMusic, stopMusic } from "./music.js";
-import { stream } from "./stage.js";
+import { waitAllReady, waitFrame } from "./preload.js";
+import { revealStream, stream } from "./stage.js";
 
 const section = document.getElementById("machine");
 const stage = section?.querySelector(".machine-stage");
@@ -206,14 +207,19 @@ const DO = {
   ],
   brb: [
     () => { put("muted", iconEl("mic-off", 26)); },
-    () => {
+    async (words, alive) => {
+      const wrap = el("brb-stage staging");
       const frame = el("scene", "", "iframe");
       const settings = { channel: HOST, minutes: 5, socials: [{ platform: "Twitch", handle: "@" + HOST }], main: "#17302a", second: "#d2a64c", display: "Cinzel Decorative", hand: "Grenze Gotisch", text: "IM Fell English" };
       frame.src = "/sets/arcana/background#" + encodeURIComponent(JSON.stringify({ settings }));
       const card = el("scene", "", "iframe");
       card.src = "/sets/arcana/brb#" + encodeURIComponent(JSON.stringify({ lang: document.documentElement.lang, settings }));
       for (const page of [frame, card]) { page.tabIndex = -1; page.setAttribute("aria-hidden", "true"); }
-      props.prepend(frame, card);
+      wrap.append(frame, card);
+      props.prepend(wrap);
+      await waitAllReady([waitFrame(frame, 3500), waitFrame(card, 3500)], 3500);
+      if (alive() && wrap.isConnected) wrap.classList.remove("staging");
+      else wrap.remove();
     },
     (words, alive, fromUser) => {
       light("#d2a64c");
@@ -281,18 +287,20 @@ function ensureLive() {
   live = stream("rift");
   props = el("props");
   live.root.append(props);
-  stage.replaceChildren(live.root);
+  revealStream(stage, live);
 }
 
 if (section) {
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     section.toggleAttribute("data-near", near);
+    live?.setVisible(near && !document.hidden);
     if (!near) { stopMusic("machine"); return; }
     if (live) return;
     ensureLive();
     play(0, false);
   }, { rootMargin: "160px" }).observe(section);
+  addEventListener("visibilitychange", () => live?.setVisible(near && !document.hidden));
   for (const button of section.querySelectorAll("[data-moment]")) {
     button.addEventListener("click", () => {
       touched = true;

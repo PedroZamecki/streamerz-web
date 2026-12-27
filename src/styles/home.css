@@ -242,16 +242,53 @@
   .falling { position: absolute; top: 0; z-index: -1; }
 
   .set-stage { display: grid; grid-template-columns: 256fr 81fr; gap: 1rem; }
-  .screen { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--surface-2); }
+  .screen { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--surface-2); isolation: isolate; }
   .screen.wide { aspect-ratio: 16 / 9; }
   .screen.tall { aspect-ratio: 9 / 16; }
-  .screen { isolation: isolate; }
+  .set-layer { position: absolute; inset: 0; isolation: isolate; }
+  .set-layer.staging { opacity: 0; pointer-events: none; z-index: -2; }
   .screen iframe[data-page="background"] { z-index: -1; }
-  .camera { position: absolute; z-index: 0; overflow: hidden; }
-  .camera { inline-size: 100%; block-size: 100%; }
+  .camera { position: absolute; z-index: 0; overflow: hidden; inline-size: 100%; block-size: 100%; }
   .camera :is(img, video) { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center; }
   .camera video { scale: -1 1; }
   .screen iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; pointer-events: none; color-scheme: light; }
+  .preview-sound {
+    position: absolute;
+    inset-block-start: 0.65rem;
+    inset-inline-end: 0.65rem;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 0.22);
+    border-radius: 999px;
+    background: rgb(9 9 11 / 0.72);
+    color: #fafafa;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transition: opacity 150ms, background 120ms, scale 120ms;
+  }
+  .preview-sound .sound-on { display: none; }
+  .preview-sound .sound-off { display: grid; }
+  .preview-sound[aria-pressed="true"] .sound-on { display: grid; }
+  .preview-sound[aria-pressed="true"] .sound-off { display: none; }
+  .preview-sound:hover { background: rgb(9 9 11 / 0.92); }
+  .preview-sound:active { scale: 0.92; }
+  .screen.wide:hover .preview-sound,
+  .set-stage:hover .preview-sound,
+  .preview-sound:focus-visible,
+  .preview-sound:focus { opacity: 1; }
+  @media (hover: none), (pointer: coarse) {
+    .preview-sound { opacity: 0.65; }
+    .preview-sound:is(:focus-visible, [aria-pressed="true"]) { opacity: 1; }
+  }
+  .stage-hold { position: relative; }
+  .stage-staging { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+  .brb-stage { position: absolute; inset: 0; z-index: 1; }
+  .brb-stage.staging { opacity: 0; pointer-events: none; }
 
   .deck { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem 1rem; margin-block-start: 1.25rem; }
   .deck > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
@@ -285,6 +322,7 @@
 
   /* The same stream in both formats, as tall as each other. */
   .pair { display: grid; grid-template-columns: 256fr 81fr; gap: clamp(0.75rem, 2vw, 1.5rem); }
+  .pair figure > div { position: relative; }
   .pair img { display: block; inline-size: 100%; block-size: auto; border-radius: var(--radius-lg); }
   .pair figcaption { margin-block-start: 0.75rem; color: var(--muted); font-size: 0.9375rem; text-align: center; }
   #streams:not([data-near]) :is(.depth, .person) { animation-play-state: paused; }
