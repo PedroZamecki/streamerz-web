@@ -47,11 +47,13 @@ const rest = (frame) => frame.contentWindow?.dispatchEvent(new CustomEvent("obsS
 const narrow = matchMedia("(width < 48rem)");
 const activeScreens = () => [...section.querySelectorAll("[data-screen]")].filter((screen) => !(narrow.matches && screen.dataset.screen === "tall"));
 
-async function show() {
+async function show(force = false) {
   if (!ready) return;
+  if (!force && section.dataset.set === set && section.dataset.scene === scene && !section.hasAttribute("data-loading")) return;
   const mine = ++loadRun;
   const wanted = set;
   const wantedScene = scene;
+  section.dataset.loading = "";
   try {
     if (!cameras[wanted]) {
       const [own, { scenes }] = await Promise.all(["settings", "scenes"].map(async (name) => (await fetch(`/sets/${wanted}/${name}.json`)).json()));
@@ -59,7 +61,10 @@ async function show() {
       defaults[wanted] = own;
       cameras[wanted] = { wide, tall };
     }
-  } catch { return; }
+  } catch {
+    if (mine === loadRun) delete section.dataset.loading;
+    return;
+  }
   if (mine !== loadRun) return;
 
   const start = encodeURIComponent(JSON.stringify({ lang, settings: settings(), loud }));
@@ -131,6 +136,7 @@ async function show() {
   }
   section.dataset.set = wanted;
   section.dataset.scene = wantedScene;
+  delete section.dataset.loading;
   tell({ settings: settings(), loud });
 }
 
@@ -217,6 +223,6 @@ if (section) {
     ready = true;
     show();
   }, { rootMargin: "300px" }).observe(section);
-  narrow.addEventListener("change", () => { if (ready) show(); });
+  narrow.addEventListener("change", () => { if (ready) show(true); });
   addEventListener("visibilitychange", () => { for (const frame of activeFrames()) rest(frame); });
 }

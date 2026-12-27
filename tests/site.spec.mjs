@@ -678,8 +678,10 @@ for (const width of [375, 1280]) {
     await expect(deck.locator(".deck [data-loud]")).toHaveCount(0);
     await expect(deck.locator(".screen.wide .preview-sound[data-loud]")).toHaveCount(1);
     await deck.getByRole("button", { name: "Arcana" }).click();
+    await expect(deck).toHaveAttribute("data-set", "arcana");
     await expect(deck.locator('[data-screen=wide] iframe[src^="/sets/arcana/"]')).toHaveCount(5);
     await deck.getByRole("button", { name: "Break" }).click();
+    await expect(deck).toHaveAttribute("data-scene", "brb");
     await expect(deck.locator("[data-screen=wide] .camera")).toBeHidden();
     // A refused or missing camera leaves the button unpressed and explains what happened.
     await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
@@ -715,6 +717,7 @@ test("every look has its files, its camera where its frame is, and one canvas th
     const slug = await key.getAttribute("data-set");
     await key.click();
     await expect(deck).toHaveAttribute("data-set", slug);
+    await expect(deck).not.toHaveAttribute("data-loading", "");
     const { camera } = JSON.parse(await readFile(`public/sets/${slug}/scenes.json`, "utf8")).scenes.find(({ name }) => name === "Just Chatting");
     const place = await deck.locator("[data-screen=wide] .camera").evaluate((el) => [el.offsetLeft / el.parentElement.offsetWidth * 1920, el.offsetWidth / el.parentElement.offsetWidth * 1920]);
     expect(Math.abs(place[0] - camera.x) + Math.abs(place[1] - camera.w), slug).toBeLessThan(12);
