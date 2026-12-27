@@ -38,7 +38,9 @@ test("real browser account flow via local Supabase + Mailpit OTP", async ({ page
   // A backup from the desktop and an overlay saved long ago, stored for real through the same API.
   const design = randomUUID();
   await page.evaluate(async (id) => {
-    const session = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith("streamerz-pilot-"))));
+    // The sign-in leaves a "-code-verifier" beside the session, and browsers don't promise an order.
+    const key = Object.keys(localStorage).find((key) => key.startsWith("streamerz-pilot-") && !key.endsWith("-code-verifier"));
+    const session = JSON.parse(localStorage.getItem(key));
     const send = async (method, path, body) => {
       const answer = await fetch(path, { method, headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!answer.ok) throw new Error(path + " " + answer.status);
