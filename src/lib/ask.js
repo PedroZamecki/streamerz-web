@@ -1,6 +1,7 @@
 // "Just ask.": a request in plain words, and what it asked for turns up on a stream that starts with nothing on it.
 // Every request adds to what is already there, as it does in the app. Left alone, it goes through them by itself.
 import { iconEl } from "./icons.js";
+import { isPhoneViewport, whenScrollSettles } from "./idle-mount.js";
 import { revealStream, stream } from "./stage.js";
 
 const section = document.getElementById("ask");
@@ -173,18 +174,25 @@ function ensureLive() {
 }
 
 if (section) {
+  let cancelMount = () => {};
+  const phone = isPhoneViewport();
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     section.toggleAttribute("data-near", near);
     live?.setVisible(near && !document.hidden);
+    cancelMount();
     if (!near || live) return;
-    ensureLive();
-    play(0, false);
-  }, { rootMargin: "160px" }).observe(section);
+    cancelMount = whenScrollSettles(() => {
+      if (!near || live || document.hidden) return;
+      ensureLive();
+      play(0, false);
+    }, 240, phone);
+  }, phone ? { threshold: 0.15 } : { rootMargin: "160px" }).observe(section);
   addEventListener("visibilitychange", () => live?.setVisible(near && !document.hidden));
   for (const button of section.querySelectorAll("[data-ask]")) {
     button.addEventListener("click", () => {
       touched = true;
+      cancelMount();
       ensureLive();
       play(asks.findIndex(({ id }) => id === button.dataset.ask), true);
     });

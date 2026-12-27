@@ -1,6 +1,7 @@
 // One chat: lines from the four platforms keep arriving in the same list while it is on the screen.
 // Visitors can filter by platform, reply right into the feed, and moderate (delete) any line.
 import { iconEl } from "./icons.js";
+import { isScrolling } from "./idle-mount.js";
 
 const feed = document.getElementById("feed");
 const box = feed?.closest(".feed-box");
@@ -65,6 +66,10 @@ if (feed) {
   const go = () => {
     clearTimeout(timer);
     if (!near || document.hidden) return;
+    if (isScrolling(220)) {
+      timer = setTimeout(go, 260);
+      return;
+    }
     add();
     timer = setTimeout(go, 420 + (next * 577) % 1100);
   };

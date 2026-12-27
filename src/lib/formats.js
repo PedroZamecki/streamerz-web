@@ -1,4 +1,5 @@
 // "Two formats, one OBS.": the same stream wide and tall, side by side. Both get the same chat and the same alert.
+import { isPhoneViewport, whenScrollSettles } from "./idle-mount.js";
 import { STREAMS, stream } from "./stage.js";
 
 const section = document.getElementById("streams");
@@ -49,16 +50,23 @@ const syncVisibility = () => {
 };
 
 if (section) {
+  let cancelMount = () => {};
+  const phone = isPhoneViewport();
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     section.toggleAttribute("data-near", near);
     syncVisibility();
+    cancelMount();
     if (!near || live) return;
-    ensureLive();
-  }, { rootMargin: "160px" }).observe(section);
+    cancelMount = whenScrollSettles(() => {
+      if (!near || live || document.hidden) return;
+      ensureLive();
+    }, 240, phone);
+  }, phone ? { threshold: 0.15 } : { rootMargin: "160px" }).observe(section);
 
   for (const button of section.querySelectorAll("[data-stream-send]")) {
     button.addEventListener("click", () => {
+      cancelMount();
       const kind = button.dataset.streamSend;
       const user = SENDERS[sent % SENDERS.length];
       sent += 1;

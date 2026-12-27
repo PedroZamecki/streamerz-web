@@ -387,6 +387,8 @@
   }
 
   @media (width < 48rem) {
+    /* Avoid per-frame header backdrop blur compositing while scrolling on phones. */
+    .site-bar { background: color-mix(in oklab, var(--bg) 96%, transparent); backdrop-filter: none; animation: none !important; }
     .solid { padding-block: clamp(2.75rem, 6vh, 4.5rem); }
     .act:not(.hero) { min-block-size: auto; padding-block: calc(var(--header-height) + 1.5rem) 2.5rem; }
     .ask-box { flex-wrap: wrap; min-block-size: 6.5rem; align-content: center; }

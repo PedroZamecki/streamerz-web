@@ -3,6 +3,7 @@
 // then swaps them in all at once (with a time limit so a single failed asset never leaves it blank).
 import { SETS, SET_CAMERAS } from "./sets.js";
 import { attachCameraVideo, cameraErrorMessage, cameraStream, cameraVideo, closeCamera, openCamera } from "./camera.js";
+import { isPhoneViewport, whenScrollSettles } from "./idle-mount.js";
 import { waitAllReady, waitFrame, waitImage } from "./preload.js";
 
 const section = document.getElementById("sets");
@@ -216,13 +217,19 @@ if (section) {
       });
     });
   }
+  let cancelMount = () => {};
+  const phone = isPhoneViewport();
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     for (const frame of activeFrames()) rest(frame);
+    cancelMount();
     if (!near || ready) return;
-    ready = true;
-    show();
-  }, { rootMargin: "300px" }).observe(section);
+    cancelMount = whenScrollSettles(() => {
+      if (!near || ready || document.hidden) return;
+      ready = true;
+      show();
+    }, 240, phone);
+  }, phone ? { threshold: 0.15 } : { rootMargin: "300px" }).observe(section);
   narrow.addEventListener("change", () => { if (ready) show(true); });
   addEventListener("visibilitychange", () => { for (const frame of activeFrames()) rest(frame); });
 }

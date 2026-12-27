@@ -1,6 +1,7 @@
 // "When this, do that.": pick something that happens on a stream and its steps run, one after the other, on a live one.
 // Left alone, it goes through them by itself while it is on the screen.
 import { iconEl } from "./icons.js";
+import { isPhoneViewport, whenScrollSettles } from "./idle-mount.js";
 import { isMusicPlaying, musicElapsed, onMusicChange, readSpectrum, startMusic, stopMusic } from "./music.js";
 import { waitAllReady, waitFrame } from "./preload.js";
 import { revealStream, stream } from "./stage.js";
@@ -342,19 +343,26 @@ function ensureLive() {
 }
 
 if (section) {
+  let cancelMount = () => {};
+  const phone = isPhoneViewport();
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     section.toggleAttribute("data-near", near);
     live?.setVisible(near && !document.hidden);
+    cancelMount();
     if (!near) { stopMusic("machine"); return; }
     if (live) return;
-    ensureLive();
-    play(0, false);
-  }, { rootMargin: "160px" }).observe(section);
+    cancelMount = whenScrollSettles(() => {
+      if (!near || live || document.hidden) return;
+      ensureLive();
+      play(0, false);
+    }, 240, phone);
+  }, phone ? { threshold: 0.15 } : { rootMargin: "160px" }).observe(section);
   addEventListener("visibilitychange", () => live?.setVisible(near && !document.hidden));
   for (const button of section.querySelectorAll("[data-moment]")) {
     button.addEventListener("click", () => {
       touched = true;
+      cancelMount();
       ensureLive();
       play(moments.findIndex(({ id }) => id === button.dataset.moment), true);
     });
