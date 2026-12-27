@@ -192,12 +192,12 @@
   /* What the steps put on the stream. Sizes follow the stream itself. */
   .props { inset: 0; overflow: hidden; pointer-events: none; color: #fff6df; font-family: "IM Fell English", serif; font-size: 1.6cqw; line-height: 1.15; }
   .props button { pointer-events: auto; }
-  .music-ctl { display: inline-grid; place-items: center; flex: none; inline-size: 3.2cqw; block-size: 3.2cqw; min-inline-size: 1.75rem; min-block-size: 1.75rem; padding: 0; border: 1px solid #ffd97866; border-radius: 999px; background: #18181bcc; color: #ffd978; cursor: pointer; transition: background 120ms, scale 120ms; }
+  .music-ctl { display: inline-grid; place-items: center; flex: none; inline-size: 3.4cqw; block-size: 3.4cqw; min-inline-size: 1.25rem; min-block-size: 1.25rem; padding: 0; border: 1px solid #ffd97866; border-radius: 999px; background: #18181bcc; color: #ffd978; cursor: pointer; transition: background 120ms, scale 120ms; }
   .music-ctl:hover { background: #27272ae6; }
   .music-ctl:active { scale: 0.92; }
-  .music-ctl svg { inline-size: 55%; block-size: 55%; }
-  .song-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8cqw; font-size: 1.25cqw; }
-  .song-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; opacity: 0.85; }
+  .music-ctl svg { inline-size: 52%; block-size: 52%; }
+  .song-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8cqw; font-size: 1.2cqw; white-space: nowrap; }
+  .song-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; opacity: 0.85; white-space: nowrap; }
   .bars.live-bars div { animation: none; transform-origin: 50% 100%; transition: transform 60ms linear; }
   .bars.paused div { animation-play-state: paused; }
   .song .fill.live-fill { animation: none; transform: scaleX(0); }
@@ -221,7 +221,7 @@
   .bars { display: flex; align-items: center; gap: 0.25cqw; block-size: 2.2cqw; }
   .bars i, .bars div { inline-size: 0.3cqw; block-size: 100%; border-radius: 1cqw; background: currentColor; animation: hear 0.9s ease-in-out infinite; }
   @keyframes hear { 0%, 100% { scale: 1 0.2; } 30% { scale: 1 0.95; } 60% { scale: 1 0.4; } 80% { scale: 1 0.8; } }
-  .song { left: 4cqw; top: 7cqw; inline-size: 38cqw; padding-inline-start: 1cqw; }
+  .song { left: 4cqw; top: 7cqw; inline-size: 46cqw; padding-inline-start: 1cqw; }
   .song img { block-size: 9.5cqw; inline-size: auto; border-radius: 0.3cqw; margin-block: -0.5cqw; }
   .song .who { flex: 1; gap: 0.5cqw; }
   .song .track { block-size: 0.5cqw; }

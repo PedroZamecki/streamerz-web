@@ -66,7 +66,7 @@ function musicControl(words, barWrap, progressFill, timeLabel, autoStart) {
     }
     if (!document.hidden && near) raf = requestAnimationFrame(loop);
   };
-  const kick = () => { if (!raf && barWrap.isConnected && !document.hidden && near) { lastTick = performance.now(); raf = requestAnimationFrame(loop); } };
+  const kick = () => { if (!raf && !document.hidden && near) { lastTick = performance.now(); raf = requestAnimationFrame(loop); } };
   kick();
   const offKick = onMusicChange(kick);
   cleanup.push(() => {
@@ -168,7 +168,7 @@ const DO = {
       const meta = el("song-meta");
       meta.append(el("", "The Left Shoes", "span"), time);
       info.append(el("", "Midnight Toast", "strong"), meta, line);
-      const wave = bars(9);
+      const wave = bars(7);
       wave.classList.add("live-bars");
       const btn = musicControl(words, wave, fill, time, fromUser);
       put("song gilded", picture("/sets/arcana/moon.webp"), info, wave, btn);
