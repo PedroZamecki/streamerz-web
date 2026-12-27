@@ -714,7 +714,7 @@ for (const width of [375, 1280]) {
 }
 
 test("every look has its files, its camera where its frame is, and one canvas that is heard", async ({ page }) => {
-  // Eight looks of ten pages each.
+  // Every look has ten pages.
   test.slow();
   const errors = troubles(page);
   // The particles have tests of their own.

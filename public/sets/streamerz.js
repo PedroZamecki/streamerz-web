@@ -22,6 +22,9 @@
   const element = (tag, name, text = "") => Object.assign(document.createElement(tag), { className: name, textContent: text });
 
   window.streamerz = {
+    // The website waits for a page's load, fonts and pictures from outside (src/lib/preload.js).
+    ready: new Promise((resolve) => addEventListener("load", () => resolve(), { once: true })),
+    waitFor: (work) => work,
     lang: start.lang || "en",
     // Test lines fade by themselves in some overlays; a page that speaks for itself keeps its own.
     testing: !own,

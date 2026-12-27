@@ -17,19 +17,40 @@ for (const { slug } of SETS) {
   const to = path.join(out, slug);
   await rm(to, { recursive: true, force: true });
   await mkdir(to);
-  for (const from of [path.join(examples, "kit"), path.join(examples, "theme-" + slug, "files")]) {
+  const files = path.join(examples, "theme-" + slug, "files");
+  // Some sets draw their own pages; the others are built with the kit.
+  const own = (await readdir(files)).includes("chat.html");
+  for (const from of own ? [files] : [path.join(examples, "kit"), files]) {
     for (const file of await readdir(from)) {
       if (!["page.html", "CREDITS.txt"].includes(file)) await cp(path.join(from, file), path.join(to, file));
     }
   }
+  if (own) await cp(path.join(examples, "kit/marks.css"), path.join(to, "marks.css"));
   // Streamerz draws the alert sounds itself; the website keeps a small copy of each.
-  const kit = await readFile(path.join(to, "kit.js"), "utf8");
-  if (!kit.includes('"sounds/" + (sounds[kind] || "follow") + ".wav"')) throw new Error("the kit's sounds moved");
-  await writeFile(path.join(to, "kit.js"), kit.replace('"sounds/" + (sounds[kind] || "follow") + ".wav"', '"../sounds/" + (sounds[kind] || "follow") + ".mp3"'));
+  else {
+    const kit = await readFile(path.join(to, "kit.js"), "utf8");
+    if (!kit.includes('"sounds/" + (sounds[kind] || "follow") + ".wav"')) throw new Error("the kit's sounds moved");
+    await writeFile(path.join(to, "kit.js"), kit.replace('"sounds/" + (sounds[kind] || "follow") + ".wav"', '"../sounds/" + (sounds[kind] || "follow") + ".mp3"'));
+  }
   const template = JSON.parse(await readFile(path.join(examples, "theme-" + slug, "template.json"), "utf8"));
   const settings = Object.fromEntries(template.meta.variables.filter((v) => "default" in v).map((v) => [v.name, v.default]));
   await writeFile(path.join(to, "settings.json"), JSON.stringify(settings));
   fonts[slug] = ["display", "text", "hand"].map((key) => settings[key]).filter(Boolean);
+
+  if (own) {
+    // Their fonts are named in the style sheet, not in the settings.
+    const style = await readFile(path.join(to, "theme.css"), "utf8");
+    fonts[slug] = [...new Set([...style.matchAll(/"([A-Z][A-Za-z0-9 ]+)"/g)].map(([, name]) => name))];
+    for (const file of await readdir(to)) {
+      if (!file.endsWith(".html")) continue;
+      const html = await readFile(path.join(to, file), "utf8");
+      if (!html.includes('<link rel="stylesheet" href="theme.css">') || !html.includes('<script src="theme.js">')) throw new Error(`${slug}/${file} changed shape`);
+      await writeFile(path.join(to, file), html
+        .replace('<link rel="stylesheet" href="theme.css">', '<link rel="stylesheet" href="../fonts.css">\n<link rel="stylesheet" href="theme.css">')
+        .replace('<script src="theme.js">', '<script src="../streamerz.js"></script>\n<script src="theme.js">'));
+    }
+    continue;
+  }
 
   const page = (await readFile(path.join(examples, "kit/page.html"), "utf8"))
     .replace('<link rel="stylesheet" href="kit.css">', '<link rel="stylesheet" href="../fonts.css">\n<link rel="stylesheet" href="kit.css">')
@@ -57,7 +78,7 @@ for (const name of new Set(Object.values(fonts).flat())) {
 await writeFile(path.join(out, "fonts.css"), css.join("\n") + "\n");
 await cp(path.join(repo, "assets/overlays/fonts/LICENSES.txt"), path.join(out, "fonts/LICENSES.txt"));
 await cp(path.join(repo, "assets/icons/twitch.svg"), path.join(out, "icons/twitch.svg"));
-for (const name of ["heart", "star", "gem", "hand-coins"]) {
+for (const name of ["heart", "star", "gem", "hand-coins", "gift", "sparkles"]) {
   const shapes = ICONS[name].map(([tag, values]) => `<${tag} ${Object.entries(values).map(([key, value]) => `${key}="${value}"`).join(" ")}/>`);
   await writeFile(path.join(out, `icons/${name}.svg`),
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes.join("")}</svg>\n`);

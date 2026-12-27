@@ -15,4 +15,10 @@ export const SETS = [
   { slug: "naturalist", name: "Naturalist" },
   { slug: "arcana", name: "Arcana" },
   { slug: "tiny-town", name: "Tiny Town" },
+  { slug: "liner-notes", name: "Liner Notes" },
+  { slug: "mission-control", name: "Mission Control" },
+  { slug: "night-market", name: "Night Market" },
+  { slug: "meadow", name: "Meadow" },
+  { slug: "afterglow", name: "Afterglow" },
+  { slug: "matrix", name: "Matrix" },
 ];
