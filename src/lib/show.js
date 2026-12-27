@@ -1,16 +1,19 @@
 // Starts the particles of a page, and lets chat play with them: somebody does something, the points act it out.
 // Left alone it goes from one to the next while it is on the screen.
 import { attachCameraVideo, cameraErrorMessage, closeCamera, openCamera } from "./camera.js";
-import { startField } from "./field.js";
+import { isCompactDevice, startField } from "./field.js";
 import { iconEl } from "./icons.js";
 import { isMusicPlaying, onMusicChange, readSpectrum, startMusic, stopMusic } from "./music.js";
+import { startLiteShow } from "./show-lite.js";
 
 // Building them takes a moment: the page's own words are on screen first.
 await new Promise((painted) => { requestAnimationFrame(() => setTimeout(painted)); });
 
 const canvas = document.getElementById("field");
-const field = canvas && startField(canvas);
 const section = document.getElementById("show");
+const compact = isCompactDevice();
+const field = canvas && startField(canvas);
+const stage = field || (compact && section ? startLiteShow(section.querySelector(".shape")) : null);
 
 const heard = new Uint8Array(128);
 function sound(act, bars) {
@@ -63,8 +66,8 @@ const pump = (part) => Math.exp(-part * 7);
 const beating = (act) => { const part = (act * 141 / 60) % 1; return [0, pump(part) + 0.55 * pump((part + 0.74) % 1)]; };
 const purple = [145, 70, 255], still = matchMedia("(prefers-reduced-motion: reduce)");
 
-if (field && section) {
-  addEventListener("field:gone", () => section.remove());
+if (stage && section) {
+  if (field) addEventListener("field:gone", () => section.remove());
   const acts = Object.fromEntries(JSON.parse(section.dataset.acts).map((act) => [act.id, act]));
   const cue = section.querySelector(".cue"), so = section.querySelector(".so"), input = section.querySelector("input");
   const shapeBox = section.querySelector(".shape");
@@ -146,7 +149,7 @@ if (field && section) {
     say(so, act.so);
     so.style.removeProperty("--late");
     for (const key of keys) key.setAttribute("aria-pressed", String(key.dataset.act === id));
-    field.play(scene ?? SCENES[id](words ?? act.text));
+    stage.play(scene ?? SCENES[id](words ?? act.text));
   }
 
   // One after the other, until somebody plays; then it waits for them to be done.
@@ -214,9 +217,10 @@ if (field && section) {
   input.addEventListener("blur", () => go(8000));
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
+    stage.setActive?.(near);
     if (!near) stopMusic("show");
     go(section.dataset.act ? 6000 : 0);
-  }, { threshold: 0.35 }).observe(section);
+  }, { threshold: 0.25 }).observe(section);
   addEventListener("visibilitychange", () => {
     if (document.hidden) stopMusic("show");
     else go(4000);

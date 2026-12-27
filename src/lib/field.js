@@ -228,8 +228,17 @@ function program(gl, vertex, fragment) {
   return { made, at: (name) => (places[name] ??= gl.getUniformLocation(made, name)) };
 }
 
-/** Starts the field on a canvas. Answers whether this browser can run it. */
+/** True on phones and coarse-pointer viewports where crisp real text and a lightweight 2D stage win. */
+export function isCompactDevice() {
+  return innerWidth < 768 || matchMedia("(pointer: coarse)").matches;
+}
+
+/** Starts the field on a canvas. Answers whether this browser should run the full WebGL particle field. */
 export function startField(canvas) {
+  if (isCompactDevice()) {
+    canvas.hidden = true;
+    return false;
+  }
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
   if (!gl || typeof Worker !== "function") return false;
 
@@ -460,6 +469,7 @@ export function startField(canvas) {
     drop(shape.plain);
     shape.plain = made;
     root.dataset.live = "";
+    if (ease === 0) root.dataset.liveText = "";
     run();
   }
 
@@ -548,6 +558,8 @@ export function startField(canvas) {
     rows = Math.max(SIDE / 16, Math.round(most * EASE[ease][1]));
     canvas.width = Math.round(across * ratio);
     canvas.height = Math.round(tall * TALLER * ratio);
+    if (ease > 0) delete root.dataset.liveText;
+    else if (root.hasAttribute("data-live")) root.dataset.liveText = "";
   }
   function keepUp(ms) {
     if (done || took.push(ms) < 16) return;
@@ -721,6 +733,7 @@ export function startField(canvas) {
     worker.terminate();
     canvas.hidden = true;
     delete root.dataset.live;
+    delete root.dataset.liveText;
     dispatchEvent(new Event("field:gone"));
   }
 
