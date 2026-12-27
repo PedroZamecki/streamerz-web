@@ -29,11 +29,7 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
   title={t("OBS overlays for Twitch, YouTube, Kick and TikTok")}
   description={t("Free OBS overlays: full stream sets, alerts, chat, goals, timers, polls and docks. All of them come with Streamerz.")}
 >
-  <PageHeader title={t("Marketplace")}>
-    <div class="btn-row">
-      <a class="btn btn-primary" href="/studio/"><Icon name="palette" size={16} /><span>{t("Build in Studio")}</span></a>
-    </div>
-  </PageHeader>
+  <PageHeader title={t("Overlays")} description={t("All of these are free and come with Streamerz. To add one, open Overlays in the app, then Examples.")} />
 
   <section class="section">
     <div class="container stack-md">
@@ -58,16 +54,21 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
       </div>
 
       <div id="official-section">
-        {[["sets", t("Full sets"), sets], ["singles", t("Overlays"), singles]].map(([id, title, items]) => (
+        {([
+          ["sets", t("Full sets"), t("Your whole stream in one style: background, camera frame, alerts, chat, starting and ending screens. Wide and vertical."), sets],
+          ["singles", t("One at a time"), t("Add only the ones you need. They work with any set, and with each other."), singles],
+        ] as const).map(([id, title, about, items]) => (
           <section class="shelf" data-shelf>
             <h2>{title}</h2>
+            <p class="muted">{about}</p>
             <div class="wall" data-wall={id}>
-              {(items as typeof BUILTIN_OVERLAYS).map((item) => (
-                <article data-official-card data-category={item.category} data-name={item.name} data-summary={t(item.summary)} data-english={english(item)} data-places={places(item)} data-studio={item.studioKind}>
+              {items.map((item) => (
+                <article data-official-card data-category={item.category} data-name={item.name} data-summary={t(item.summary)} data-english={english(item)} data-places={places(item)}>
                   <div class="print">
                     <img src={`/images/overlays/${item.slug}.webp`} alt="" width={sizes.get(item.slug)!.width} height={sizes.get(item.slug)!.height} loading="lazy" decoding="async" />
                   </div>
                   <h3><button type="button" data-inspect-official={item.slug} aria-label={t("Details for {name}", { name: t(item.name) })}>{t(item.name)}</button></h3>
+                  <p>{t(item.summary)}</p>
                 </article>
               ))}
             </div>
@@ -77,7 +78,6 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
 
       <section class="stack-md" id="community-section" hidden>
         <h2>{t("Creator packs")}</h2>
-        <p class="muted" id="community-empty" hidden>{t("No matching creator packs.")}</p>
         <div class="card-grid" id="community-grid"></div>
         <template id="community-card">
           <article class="card stack-sm">
@@ -99,7 +99,6 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
   </Dialog>
 
   <template id="pack-icons">
-    <span data-icon="wand"><Icon name="wand" size={16} /></span>
     <span data-icon="download"><Icon name="download" size={16} /></span>
     <span data-icon="user"><Icon name="user" size={16} /></span>
   </template>
@@ -122,7 +121,6 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
   const officialSection = el("official-section");
   const communitySection = el("community-section");
   const communityGrid = el("community-grid");
-  const communityEmpty = el("community-empty");
   const communityTemplate = el<HTMLTemplateElement>("community-card");
   const clearBtn = el("mk-clear");
   const statusEl = el("mk-status");
@@ -146,7 +144,6 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
 
   let activeSession: any = null;
   let communityListings: any[] = [];
-  let communityEnabled = false;
 
   function makeCloseBtn() {
     const btn = document.createElement("button");
@@ -159,7 +156,7 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
   }
 
   function openOfficialModal(card: HTMLElement) {
-    const { name, summary, places, studio } = card.dataset;
+    const { name, summary, places } = card.dataset;
     const tile = card.querySelector("img")!;
     dialogTitle.textContent = card.querySelector("h3")!.textContent;
     dialogBody.replaceChildren();
@@ -181,13 +178,6 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
     dialogBody.append(print, p, where, how);
 
     dialogActions.replaceChildren();
-    if (studio) {
-      const link = document.createElement("a");
-      link.className = "btn btn-primary";
-      link.href = `/studio/#template=${studio}`;
-      link.append(packIcon("wand"), document.createTextNode(t("Customize")));
-      dialogActions.appendChild(link);
-    }
     dialogActions.appendChild(makeCloseBtn());
 
     // The picture grows out of its tile into the dialog.
@@ -297,10 +287,9 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
     const q = searchInput.value.trim().toLowerCase();
     const cat = catSelect.value;
     const source = sourceSelect.value;
-    const showCommunity = communityEnabled && source !== "official";
+    const showCommunity = communityListings.length > 0 && source !== "official";
 
-    communitySection.hidden = !showCommunity;
-    sourceSelect.hidden = !communityEnabled;
+    sourceSelect.hidden = communityListings.length === 0;
 
     let communityVisible = 0;
     if (showCommunity) {
@@ -318,8 +307,8 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
         details.onclick = () => openCommunityModal(item);
         return card;
       }));
-      communityEmpty.hidden = rows.length > 0;
     }
+    communitySection.hidden = communityVisible === 0;
 
     let officialVisible = 0;
     for (const shelf of shelves) {
@@ -372,10 +361,8 @@ const english = (item: (typeof BUILTIN_OVERLAYS)[number]) =>
       communityListings = Array.isArray(data.listings)
         ? data.listings.map((item: any) => ({ ...item, _search: `${item.title} ${item.summary}`.toLowerCase() }))
         : [];
-      communityEnabled = Boolean(data.communityEnabled);
     } catch {
       communityListings = [];
-      communityEnabled = false;
     }
     renderCommunity();
   });

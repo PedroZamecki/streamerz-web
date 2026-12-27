@@ -22,6 +22,10 @@ for (const { slug } of SETS) {
       if (!["page.html", "CREDITS.txt"].includes(file)) await cp(path.join(from, file), path.join(to, file));
     }
   }
+  // Streamerz draws the alert sounds itself; the website keeps a small copy of each.
+  const kit = await readFile(path.join(to, "kit.js"), "utf8");
+  if (!kit.includes('"sounds/" + (sounds[kind] || "follow") + ".wav"')) throw new Error("the kit's sounds moved");
+  await writeFile(path.join(to, "kit.js"), kit.replace('"sounds/" + (sounds[kind] || "follow") + ".wav"', '"../sounds/" + (sounds[kind] || "follow") + ".mp3"'));
   const template = JSON.parse(await readFile(path.join(examples, "theme-" + slug, "template.json"), "utf8"));
   const settings = Object.fromEntries(template.meta.variables.filter((v) => "default" in v).map((v) => [v.name, v.default]));
   await writeFile(path.join(to, "settings.json"), JSON.stringify(settings));
@@ -48,7 +52,7 @@ const css = [];
 for (const name of new Set(Object.values(fonts).flat())) {
   const file = name.toLowerCase().replaceAll(" ", "-");
   await cp(path.join(repo, `assets/overlays/fonts/${file}.woff2`), path.join(out, `fonts/${file}.woff2`));
-  css.push(`@font-face{font-family:"${name}";src:url(fonts/${file}.woff2);font-weight:${["DynaPuff", "Nunito", "Grenze Gotisch", "Fraunces"].includes(name) ? "400 900" : "400"}}`);
+  css.push(`@font-face{font-family:"${name}";src:url(fonts/${file}.woff2);font-weight:${["DynaPuff", "Nunito", "Gabarito", "Grenze Gotisch", "Fraunces"].includes(name) ? "400 900" : "400"}}`);
 }
 await writeFile(path.join(out, "fonts.css"), css.join("\n") + "\n");
 await cp(path.join(repo, "assets/overlays/fonts/LICENSES.txt"), path.join(out, "fonts/LICENSES.txt"));

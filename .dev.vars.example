@@ -1,5 +1,5 @@
 # Copy to .dev.vars for local Wrangler / dev server testing against hosted or local Supabase.
-# Leave PILOT_ENABLED=false for public static-only mode (Studio, 24-pack catalog, and guides work without Supabase).
+# Leave PILOT_ENABLED=false for public static-only mode (the home page, overlays and guides work without Supabase).
 PILOT_ENABLED=false
 PILOT_OPEN_SIGNUPS=false
 PILOT_GOOGLE_ENABLED=false

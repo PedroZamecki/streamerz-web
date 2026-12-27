@@ -23,10 +23,7 @@ import { translator } from "../lib/i18n.js";
 </Page>
 
 <script>
-  import { startField } from "../lib/field.js";
-  const canvas = document.getElementById("field") as HTMLCanvasElement;
-  const field = startField(canvas);
-  addEventListener("pointerdown", (event) => field?.shock(event.clientX, event.clientY, 1.6));
+  import "../lib/show.js";
 </script>
 
 <style>

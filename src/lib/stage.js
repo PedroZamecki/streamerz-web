@@ -1,7 +1,7 @@
 // A stream put together from its parts, as OBS does it: the game, the camera, and the real overlay page on top.
 // Nothing in it is a recording; every alert and chat line is told to the overlay when it happens.
 const COMMON = { latestFollower: "", latestSubscriber: "", latestCheerer: "", latestDonator: "" };
-const BEACH = { channel: "captain_noot", main: "#5b7a68", second: "#b23a24", display: "IM Fell English", hand: "Reenie Beanie", text: "Courier Prime", socials: [], ...COMMON };
+const PAPER = { main: "#5b7a68", second: "#b23a24", display: "IM Fell English", hand: "Reenie Beanie", text: "Courier Prime", socials: [], ...COMMON };
 
 export const STREAMS = {
   rift: {
@@ -9,7 +9,7 @@ export const STREAMS = {
     pages: { wide: [["studio/?style=League"]], tall: [["studio/?style=League"]] },
     settings: { channel: "nyxhollow" },
     chat: [["mossy_toad", "THAT FLASH"], ["kiwi.exe", "ok who taught you that"], ["soupdragon", "baron next pls"]],
-    alert: { kind: "raid", user: "GrumpyWaffle", args: { viewers: 250 } },
+    alert: { kind: "raid", user: "GrumpyWaffle", args: { viewers: 214 } },
   },
   overworld: {
     layers: { wide: ["game minecraft", "cam cozy"], tall: ["game minecraft", "cam cozy"] },
@@ -22,15 +22,8 @@ export const STREAMS = {
   desk: {
     layers: { wide: ["cam cozy"], tall: ["cam cozy"] },
     pages: { wide: [["naturalist/chat", "notes"], ["naturalist/alerts", "post"]], tall: [["naturalist/chat-vertical", "notes"], ["naturalist/alerts-vertical", "post"]] },
-    settings: { ...BEACH, channel: "juniperbean" },
+    settings: { ...PAPER, channel: "juniperbean" },
     chat: [],
-    alert: { kind: "follow", user: "sandydune" },
-  },
-  beach: {
-    layers: { wide: ["game beach"], tall: ["game beach"] },
-    pages: { wide: [["naturalist/chat", "notes"], ["naturalist/alerts", "post"]], tall: [["naturalist/chat-vertical", "notes"], ["naturalist/alerts-vertical", "post"]] },
-    settings: BEACH,
-    chat: [["pickle_rick0", "the WATER"], ["sandydune", "is that a turtle behind you"], ["bento.box", "sunscreen!!!"]],
     alert: { kind: "follow", user: "sandydune" },
   },
 };

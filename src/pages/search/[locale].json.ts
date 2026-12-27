@@ -15,8 +15,7 @@ export const GET: APIRoute = async ({ params }) => {
   const source = await loadDocs();
   const found: [name: string, kind: string, href: string, group?: string][] = [
     [t("Install"), "page", "/guides/install/"],
-    [t("Overlay Studio"), "page", "/studio/"],
-    [t("Marketplace"), "page", "/marketplace/"],
+    [t("Overlays"), "page", "/marketplace/"],
     [t("Guides"), "page", "/guides/"],
     [t("Account"), "page", "/account/"],
     [t("OBS Overlays"), "guide", "/guides/overlays/"],

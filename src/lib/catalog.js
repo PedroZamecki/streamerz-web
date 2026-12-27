@@ -1,7 +1,27 @@
-// The overlays that come with Streamerz, OAuth providers and platform capabilities. Each overlay has a picture in
+// The overlays that come with Streamerz, and their categories. Each overlay has a picture in
 // public/images/overlays, taken by dev/overlay-pictures.mjs.
 
 export const BUILTIN_OVERLAYS = [
+  {
+    slug: "theme-curtain-call", name: "Curtain Call", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "You are the show: red curtains, a lit sign for every alert and chat in the front rows.",
+  },
+  {
+    slug: "theme-front-page", name: "Front Page", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A newspaper about your stream. Every alert is an extra edition.",
+  },
+  {
+    slug: "theme-porthole", name: "Porthole", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A submarine with a round window, and every raid shows up on the sonar.",
+  },
+  {
+    slug: "theme-departures", name: "Departures", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A station hall. The board turns its letters for each alert, and chat comes on tickets.",
+  },
   {
     slug: "theme-doodles", name: "Doodles", category: "sets",
     platforms: ["twitch", "kick", "youtube", "tiktok"],
@@ -86,13 +106,11 @@ export const BUILTIN_OVERLAYS = [
     slug: "clock", name: "Clock", category: "clocks",
     platforms: ["local"],
     summary: "The time of day in the font you like.",
-    studioKind: "clock",
   },
   {
     slug: "countdown-to", name: "Countdown to", category: "clocks",
     platforms: ["local"],
     summary: "Counts down to a day and time, then says so with a sound.",
-    studioKind: "starting-soon",
   },
   {
     slug: "subathon", name: "Subathon", category: "goals",
@@ -103,7 +121,6 @@ export const BUILTIN_OVERLAYS = [
     slug: "goal", name: "Goal bar", category: "goals",
     platforms: ["twitch", "kick", "youtube", "tiktok"],
     summary: "Fills with follows, subs, cheers or coins, and remembers its count.",
-    studioKind: "goal",
   },
   {
     slug: "top-gifters", name: "Top gifters", category: "goals",
@@ -114,7 +131,6 @@ export const BUILTIN_OVERLAYS = [
     slug: "now-playing", name: "Now playing", category: "music",
     platforms: ["spotify"],
     summary: "Cover, title and progress of the song on Spotify. No login.",
-    studioKind: "now-playing",
   },
   {
     slug: "song-queue", name: "Song request queue", category: "music",
@@ -155,7 +171,6 @@ export const BUILTIN_OVERLAYS = [
     slug: "starting-soon", name: "Starting soon", category: "screens",
     platforms: ["local"],
     summary: "Your picture, a countdown and music before the stream.",
-    studioKind: "starting-soon",
   },
   {
     slug: "scene-banner", name: "Scene banner", category: "screens",
@@ -166,44 +181,6 @@ export const BUILTIN_OVERLAYS = [
     slug: "credits", name: "Credits roll", category: "screens",
     platforms: ["twitch", "kick", "youtube", "tiktok"],
     summary: "The people who followed, subbed and helped, as in a movie.",
-  },
-];
-
-export const OAUTH_PROVIDERS = [
-  {
-    id: "twitch",
-    name: "Twitch",
-    mode: "Direct desktop + Managed web",
-    defaultScopes: ["chat:read", "chat:edit", "channel:manage:broadcast", "moderator:read:followers"],
-    notes: "Desktop already connects directly with broadcaster and bot roles. Web hub adds synced channel status and multi-device pairing.",
-  },
-  {
-    id: "kick",
-    name: "Kick",
-    mode: "Managed OAuth priority",
-    defaultScopes: ["user:read", "channel:read", "chat:write"],
-    notes: "Lets streamers connect Kick chat and events without manually creating their own Kick developer app.",
-  },
-  {
-    id: "youtube",
-    name: "YouTube",
-    mode: "Google OAuth + Quota audit",
-    defaultScopes: ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl"],
-    notes: "Separate consent from website Google sign-in. Powers live chat writes, Super Chats, and broadcast metadata.",
-  },
-  {
-    id: "tiktok",
-    name: "TikTok",
-    mode: "Live reader + Login Kit",
-    defaultScopes: ["user.info.basic"],
-    notes: "Public live gift and chat reading works locally in desktop. Web account connection uses official Login Kit identity only.",
-  },
-  {
-    id: "spotify",
-    name: "Spotify",
-    mode: "Local app + Web API",
-    defaultScopes: ["user-read-playback-state", "user-modify-playback-state", "user-read-currently-playing"],
-    notes: "Now Playing works locally with zero login via OS media sessions. OAuth unlocks chat song requests (!sr), queue, and volume.",
   },
 ];
 

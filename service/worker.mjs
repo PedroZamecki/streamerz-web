@@ -31,7 +31,7 @@ const TEMPLATE_KINDS = new Set([
   "starting-soon",
   "pack",
 ]);
-const STUDIO_KINDS = new Set(["clock", "goal", "now-playing", "starting-soon"]);
+const DESIGN_KINDS = new Set(["clock", "goal", "now-playing", "starting-soon"]);
 const CATEGORIES = new Set([
   "alerts",
   "chat",
@@ -435,7 +435,7 @@ async function answer(request, env, upstream) {
     return json({ profile: data });
   }
 
-  // 3. Studio designs & private creator grants
+  // 3. Saved overlays & private creator grants
   if (path === "/api/designs") {
     const data = await call("list_designs");
     return json({ designs: Array.isArray(data) ? data : [] });
@@ -449,7 +449,7 @@ async function answer(request, env, upstream) {
     }
     const { template_kind, title, config } = await read(12_000);
     if (
-      !STUDIO_KINDS.has(template_kind) ||
+      !DESIGN_KINDS.has(template_kind) ||
       !validString(title, 1, 60) ||
       !config ||
       typeof config !== "object" ||
@@ -716,6 +716,8 @@ export default {
 export async function servePage(request, env) {
   const url = new URL(request.url);
   const built = splitLocalePath(url.pathname);
+  // Overlays used to be drawn on their own page. They are made in Streamerz now.
+  if (/^\/studio\/?$/.test(built.path)) return Response.redirect(new URL("/marketplace/", url).href, 301);
   if (built.locale !== "en") {
     // Search engines read Portuguese at /pt-br/. A person who lands there keeps that language at the plain URLs.
     const found = await env.ASSETS.fetch(request);

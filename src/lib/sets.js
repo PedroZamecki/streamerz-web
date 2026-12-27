@@ -1,10 +1,15 @@
-// The sample camera each full set is shown with: the room that suits it. Pictures in public/images/cameras.
+// The sample camera each full set is shown with: somebody who suits it. Pictures in public/images/cameras.
 export const SET_CAMERAS = {
-  doodles: "pink", meadow: "pink", naturalist: "cozy", "tiny-town": "cozy", arcana: "dark", afterglow: "neon", matrix: "dark",
+  "curtain-call": "puppet", "front-page": "press", porthole: "round", departures: "night",
+  doodles: "guitar", naturalist: "cozy", arcana: "dark", "tiny-town": "hands", meadow: "pink", afterglow: "neon", matrix: "dark",
 };
 
 // The full overlay sets the home page runs.
 export const SETS = [
+  { slug: "curtain-call", name: "Curtain Call" },
+  { slug: "front-page", name: "Front Page" },
+  { slug: "porthole", name: "Porthole" },
+  { slug: "departures", name: "Departures" },
   { slug: "doodles", name: "Doodles" },
   { slug: "naturalist", name: "Naturalist" },
   { slug: "arcana", name: "Arcana" },

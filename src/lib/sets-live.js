@@ -11,6 +11,8 @@ const names = ["bia.live", "noodle", "River", "mossy", "duda", "Leo"];
 let set = SETS[0].slug;
 let scene = "chatting";
 let defaults = {};
+let cameras = {};
+let loud = false;
 let ready = false;
 let near = false;
 let sent = 0;
@@ -44,19 +46,27 @@ async function show() {
   if (!ready) return;
   const wanted = set;
   try {
-    defaults[wanted] ??= await (await fetch(`/sets/${wanted}/settings.json`)).json();
+    if (!cameras[wanted]) {
+      const [own, { scenes }] = await Promise.all(["settings", "scenes"].map(async (name) => (await fetch(`/sets/${wanted}/${name}.json`)).json()));
+      const { camera: wide, verticalCamera: tall } = scenes.find(({ name }) => name === "Just Chatting");
+      defaults[wanted] = own;
+      cameras[wanted] = { wide, tall };
+    }
   } catch { return; }
   if (wanted !== set) return;
-  const start = encodeURIComponent(JSON.stringify({ lang, settings: settings() }));
+  const start = encodeURIComponent(JSON.stringify({ lang, settings: settings(), loud }));
   for (const screen of section.querySelectorAll("[data-screen]")) {
     const tall = screen.dataset.screen === "tall" ? "-vertical" : "";
     const camera = screen.querySelector(".camera");
+    const { x, y, w, h } = cameras[set][screen.dataset.screen], [width, height] = tall ? [1080, 1920] : [1920, 1080];
     camera.hidden = !SCENES[scene].includes("camera");
+    Object.assign(camera.style, { left: `${x / width * 100}%`, top: `${y / height * 100}%`, width: `${w / width * 100}%`, height: `${h / height * 100}%` });
     camera.querySelector("img").src = `/images/cameras/${SET_CAMERAS[set]}.webp`;
     const pages = SCENES[scene].filter((name) => name !== "camera").map((name) => {
       const frame = document.createElement("iframe");
       frame.src = `/sets/${set}/${name}${tall}#${start}`;
       frame.tabIndex = -1;
+      frame.allow = "autoplay";
       frame.setAttribute("aria-hidden", "true");
       frame.dataset.page = name;
       frame.addEventListener("load", () => rest(frame));
@@ -109,12 +119,20 @@ if (section) {
     own.setAttribute("aria-pressed", "false");
     for (const copy of section.querySelectorAll(".camera video")) copy.remove();
   });
+  // Quiet until asked. Both canvases show an alert, one of them is heard.
+  const speaker = section.querySelector("[data-loud]");
+  speaker.addEventListener("click", () => {
+    loud = !loud;
+    speaker.setAttribute("aria-pressed", String(loud));
+    tell({ loud });
+    if (loud) section.querySelector("[data-send]").click();
+  });
   for (const button of section.querySelectorAll("[data-send]")) {
     button.addEventListener("click", () => {
       sent += 1;
       const user = names[sent % names.length];
       const raid = button.dataset.send === "raid";
-      const args = { raid: { viewers: 250 }, cheer: { bits: 500 } }[button.dataset.send] ?? {};
+      const args = { raid: { viewers: 214 }, cheer: { bits: 500 } }[button.dataset.send] ?? {};
       tell({
         alert: { platform: "twitch", kind: button.dataset.send, user, args },
         settings: raid ? undefined : settings(),

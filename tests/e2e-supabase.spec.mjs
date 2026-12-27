@@ -1,14 +1,14 @@
 // Real browser E2E test against official local Supabase CLI (Postgres 17 + GoTrue + Mailpit + PostgREST).
 // Zero mocked auth or API routes: uses real email OTP captured from Mailpit!
 import { test, expect } from "@playwright/test";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { resolveSupabaseEnv } from "../dev/supabase-env.mjs";
 import { clearMailpit, waitForOtpCode } from "./mailpit.mjs";
 
 const resolved = resolveSupabaseEnv({ preferLocal: true });
 
-test("real browser Account Hub & Studio cloud flow via local Supabase + Mailpit OTP", async ({ page }) => {
+test("real browser account flow via local Supabase + Mailpit OTP", async ({ page }) => {
   expect(resolved.source, "Start local Supabase with `npm run db:start` first").toBe("local-supabase");
   const mailpitUrl = resolved.mailpitUrl;
 
@@ -35,31 +35,33 @@ test("real browser Account Hub & Studio cloud flow via local Supabase + Mailpit 
   await expect(page.locator("#identity")).toHaveText("alice@streamerz.local");
   await expect(page.locator("#handle-pill")).toHaveText("@alice_fx");
 
-  // Save a real backup snapshot in PostgreSQL 17, reload to verify persistence, then delete it.
-  await page.getByRole("button", { name: "Sample" }).click();
-  await expect(page.locator("#backups-list")).toContainText("Sample portable snapshot");
+  // A backup from the desktop and an overlay saved long ago, stored for real through the same API.
+  const design = randomUUID();
+  await page.evaluate(async (id) => {
+    // The sign-in leaves a "-code-verifier" beside the session, and browsers don't promise an order.
+    const key = Object.keys(localStorage).find((key) => key.startsWith("streamerz-pilot-") && !key.endsWith("-code-verifier"));
+    const session = JSON.parse(localStorage.getItem(key));
+    const send = async (method, path, body) => {
+      const answer = await fetch(path, { method, headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!answer.ok) throw new Error(path + " " + answer.status);
+    };
+    await send("POST", "/api/backups", { label: "Browser backup", desktop_version: "v1.16.0", payload: { actions: [{ name: "Raid" }], commands: [], timers: [] } });
+    await send("PUT", "/api/designs/" + id, { template_kind: "clock", title: "Browser clock", config: {} });
+  }, design);
   await page.reload();
-  await expect(page.locator("#backups-list")).toContainText("Sample portable snapshot");
-
-  await page.getByRole("button", { name: "Delete Sample portable snapshot" }).first().click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(dialog).toBeHidden();
-
-  // Channels tab stays safely disabled until real OAuth ships.
-  await page.locator('#hub-tabs button[data-tab="connections"]').click();
-  await expect(page.locator("#connections-grid button", { hasText: "Coming soon" }).first()).toBeDisabled();
-
-  // Studio cloud save against real Postgres.
-  await page.goto("/studio/");
-  await expect(page.locator("#st-save-cloud")).toBeVisible();
-  await page.locator("#st-save-cloud").click();
-  await expect(page.locator("#studio-status")).toContainText("Saved to account.");
+  for (const [list, name] of [["#backups-list", "Browser backup"], ["#library-list", "Browser clock"]]) {
+    await expect(page.locator(list)).toContainText(name);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download: " + name }).first().click()]);
+    expect(file.suggestedFilename()).toMatch(/^browser-(backup\.json|clock\.streamerz)$/);
+    await page.getByRole("button", { name: "Delete: " + name }).first().click();
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(list)).not.toContainText(name);
+  }
 
   // Sign out cleanly.
-  await page.goto("/account/");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.locator("#signout").click();
   await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
 
   expect(errors).toEqual([]);
@@ -145,7 +147,6 @@ for (const width of [375, 1280]) {
       expect(token.ok()).toBe(true);
       accessToken = (await token.json()).access_token;
       await page.goto("/account/");
-      await page.getByRole("button", { name: portuguese ? "Dispositivos" : "Devices" }).click();
       await expect(page.locator("#devices-list")).toContainText("Playwright Linux");
       expect(errors).toEqual([]);
     } finally {

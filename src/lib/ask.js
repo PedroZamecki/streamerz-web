@@ -18,7 +18,6 @@ function light(...colors) {
   room.style.setProperty("--one", colors[0] ?? "transparent");
   room.style.setProperty("--two", colors[1] ?? colors[0] ?? "transparent");
   room.toggleAttribute("data-lit", colors.length > 0);
-  dispatchEvent(new CustomEvent("lights", { detail: colors[0] || "#ffffff" }));
 }
 
 // Two wings beat, and the way across the room is a curve of its own for each one.
@@ -152,20 +151,4 @@ if (section) {
       if (live) play(asks.findIndex(({ id }) => id === button.dataset.ask));
     });
   }
-}
-
-// Blocks that keep joining into something new: a trigger, and two things to do about it.
-const mix = document.getElementById("mix");
-if (mix) {
-  const names = [...document.querySelectorAll(".wall-row > div > a:nth-child(-n + 26)")];
-  const starts = names.filter(({ pathname }) => pathname.includes("/triggers/")), acts = names.filter(({ pathname }) => pathname.includes("/subactions/"));
-  let turn = 0, seen = false;
-  const swap = () => {
-    const place = [0, 1, 2][turn % 3], from = place ? acts : starts;
-    const next = from[(turn * 7 + place * 3) % from.length].cloneNode(true);
-    turn += 1;
-    mix.querySelectorAll("a")[place].replaceWith(next);
-  };
-  new IntersectionObserver((entries) => { seen = entries.at(-1).isIntersecting; }).observe(mix);
-  if (!still.matches) setInterval(() => { if (seen && !document.hidden && !mix.matches(":hover, :focus-within")) swap(); }, 700);
 }

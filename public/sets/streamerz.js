@@ -3,6 +3,9 @@
 (() => {
   const start = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
   const changed = [];
+  // Quiet, until the visitor turns the sound on; then the wide canvas is the one that is heard.
+  let loud = start.loud;
+  const volume = () => (loud && !location.pathname.includes("-vertical") ? 45 : 0);
   const alerted = [];
   const chats = {
     en: [["bia.live", "first!! made it"], ["Leo", "what are we playing today?"], ["ana_plays", "this overlay is gorgeous, who made it?"],
@@ -22,7 +25,7 @@
     lang: start.lang || "en",
     // Test lines fade by themselves in some overlays; a page that speaks for itself keeps its own.
     testing: !own,
-    settings: { ...start.settings, volume: 0 },
+    settings: { ...start.settings, volume: volume() },
     onSettings(tell) { changed.push(tell); tell(this.settings); },
     alerts(tell) { alerted.push(tell); },
     log(text) { console.warn(text); },
@@ -65,8 +68,9 @@
 
   addEventListener("message", ({ origin, data }) => {
     if (origin !== location.origin || !data) return;
-    if (data.settings) {
-      Object.assign(window.streamerz.settings, data.settings, { volume: 0 });
+    if ("loud" in data) loud = data.loud;
+    if (data.settings || "loud" in data) {
+      Object.assign(window.streamerz.settings, data.settings, { volume: volume() });
       for (const tell of changed) tell(window.streamerz.settings);
     }
     if (data.line) speak(data.line);

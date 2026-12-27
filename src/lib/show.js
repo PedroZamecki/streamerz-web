@@ -1,37 +1,26 @@
-// The home page's own chat box. What you type happens in the particles behind the page: a raid comes in from the
-// side, a song moves the bars, a wheel spins. Left alone, it plays one by itself now and then.
-import { startField } from "./field.js";
+// Starts the particles of a page, and lets chat play with them: somebody does something, the points act it out.
+// Left alone it goes from one to the next while it is on the screen.
 import { closeCamera, openCamera } from "./camera.js";
-import { STREAMS, stream } from "./stage.js";
-import "./feed.js";
+import { startField } from "./field.js";
 
-// Building the particles takes a moment. The page's own words are on screen first.
+// Building them takes a moment: the page's own words are on screen first.
 await new Promise((painted) => { requestAnimationFrame(() => setTimeout(painted)); });
 
 const canvas = document.getElementById("field");
 const field = canvas && startField(canvas);
-const form = document.getElementById("prompt");
-const input = form?.querySelector("input");
-const words = { ...form?.dataset };
-const COLORS = ["#9146ff", "#53fc18", "#ff0033", "#25f4ee"];
-let turn = 0;
-let touched = false;
-let typing = 0;
-let back = 0;
-let looking = false;
+const section = document.getElementById("show");
 
 // A short loop made on the spot; nothing to download. The bars follow what is really playing.
-let audio, ear;
+let audio, ear, out;
 function song(seconds) {
   audio ??= new AudioContext();
   audio.resume();
   ear ??= new AnalyserNode(audio, { fftSize: 256, smoothingTimeConstant: 0.72 });
-  const out = new GainNode(audio, { gain: 0.16 });
+  out = new GainNode(audio, { gain: 0.16 });
   out.connect(ear).connect(audio.destination);
   const beat = 60 / 118, start = audio.currentTime + 0.05;
   const play = (type, from, to, at, length, level) => {
-    const voice = new OscillatorNode(audio, { type, frequency: from });
-    const gain = new GainNode(audio, { gain: 0 });
+    const voice = new OscillatorNode(audio, { type, frequency: from }), gain = new GainNode(audio, { gain: 0 });
     voice.frequency.exponentialRampToValueAtTime(to, at + length);
     gain.gain.setValueAtTime(level, at);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
@@ -47,189 +36,161 @@ function song(seconds) {
     play("square", chord[0] / 2, chord[0] / 2 + 0.1, at + beat / 2, 0.22, 0.4);
     play("triangle", 7200, 5200, at + beat / 2, 0.05, 0.5);
   }
-  out.gain.setValueAtTime(0.16, start + seconds - 0.4);
+  out.gain.setValueAtTime(0.16, start + seconds - 0.6);
   out.gain.linearRampToValueAtTime(0, start + seconds);
+}
+function hush() {
+  out?.gain.cancelScheduledValues(0);
+  out?.gain.setTargetAtTime(0, audio.currentTime, 0.05);
+  // Nothing of it goes on running.
+  if (audio) setTimeout(() => { if (section.dataset.act !== "song") audio.suspend(); }, 400);
 }
 
 const heard = new Uint8Array(128);
-function follow(bars) {
-  if (ear && audio.state === "running") {
-    ear.getByteFrequencyData(heard);
-    for (let i = 0; i < bars.length; i += 1) {
-      const loud = heard[Math.floor(2 + (i / bars.length) ** 1.35 * 78)] / 255 * (0.8 + i / bars.length * 0.7);
-      bars[i] += (0.03 + Math.min(1, loud) ** 1.5 * 0.95 - bars[i]) * 0.45;
-    }
-    return;
-  }
-  const now = performance.now() / 1000;
+function sound(act, bars) {
+  const loud = out && audio.state === "running" && out.gain.value > 0.01;
+  if (loud) ear.getByteFrequencyData(heard);
   for (let i = 0; i < bars.length; i += 1) {
-    const beat = Math.exp(-((now * 1.97) % 1) * 3);
-    const tall = 0.12 + 0.5 * Math.abs(Math.sin(i * 1.7 + now * 2.1) * Math.cos(i * 0.43 - now * 1.3)) + 0.4 * beat * Math.exp(-i / 9);
-    bars[i] += (tall - bars[i]) * 0.3;
+    // The same notes go around twice, from the lowest in front to the highest at the back.
+    const place = Math.abs(i / bars.length * 2 - 1), beat = Math.exp(-((act * 1.97) % 1) * 3.2);
+    const tall = loud ? Math.min(1, heard[Math.floor(2 + (1 - place) ** 1.35 * 70)] / 255 * (0.85 + (1 - place) * 0.6)) ** 1.5
+      : 0.1 + 0.5 * Math.abs(Math.sin(place * 11 + act * 2.1) * Math.cos(place * 5 - act * 1.3)) + 0.42 * beat * place * place;
+    bars[i] += ((act < 0.6 ? 0.02 : 0.05 + tall * 0.95) - bars[i]) * 0.35;
   }
+  return [-act * 2.4, 0];
 }
 
-function later(ms) {
-  clearTimeout(back);
-  back = setTimeout(() => { field.listen(null); field.hold(null); }, ms);
+const SLICES = ["#9146ff", "#fafafa", "#1fb141", "#27272a", "#e5173f", "#fafafa", "#12a5b5", "#27272a"];
+/** Drawn flat; the points turn it. */
+function drawWheel(names) {
+  return (pad, { width, height }) => {
+    const r = Math.min(width, height) * 0.44, slice = Math.PI / 4;
+    pad.translate(width / 2, height / 2);
+    names.forEach((name, i) => {
+      pad.save();
+      pad.rotate(i * slice);
+      pad.fillStyle = SLICES[i];
+      pad.beginPath();
+      pad.moveTo(0, 0);
+      pad.arc(0, 0, r, 0.012, slice - 0.012);
+      pad.fill();
+      pad.rotate(slice / 2);
+      pad.fillStyle = SLICES[i] === "#fafafa" ? "#18181b" : "#ffffff";
+      let size = r * 0.21;
+      do pad.font = `900 ${size}px ${getComputedStyle(document.body).fontFamily}`; while (pad.measureText(name).width > r * 0.68 && (size *= 0.94));
+      pad.textAlign = "right";
+      pad.textBaseline = "middle";
+      pad.fillText(name, r * 0.91, 0);
+      pad.restore();
+    });
+    pad.lineWidth = r * 0.035;
+    pad.strokeStyle = "#ffc233";
+    pad.beginPath(); pad.arc(0, 0, r, 0, 7); pad.stroke();
+    pad.fillStyle = "#ffc233";
+    pad.beginPath(); pad.arc(0, 0, r * 0.13, 0, 7); pad.fill();
+    // The hand it stops under.
+    pad.fillStyle = "#ff3358";
+    pad.beginPath(); pad.moveTo(-r * 0.1, -r * 1.135); pad.lineTo(r * 0.1, -r * 1.135); pad.lineTo(0, -r * 1.025); pad.fill();
+  };
 }
 
-function wave(force = 1) {
-  const box = field.shape?.getBoundingClientRect();
-  if (box) field.shock(box.left + box.width / 2, box.top + box.height / 2, force);
-}
+const pump = (part) => Math.exp(-part * 7);
+const beating = (act) => { const part = (act * 141 / 60) % 1; return [0, pump(part) + 0.55 * pump((part + 0.74) % 1)]; };
+const purple = [145, 70, 255], still = matchMedia("(prefers-reduced-motion: reduce)");
 
-const COMMANDS = {
-  async raid() {
-    field.color("#9146ff");
-    await field.hold({ words: `${words.raid} 250`, color: "#a970ff" });
-    for (const part of [0.35, 0.3, 0.25, 0.2]) { field.rush(part, 1); await field.wait(170); }
-    wave(1);
-    later(4600);
-  },
-  async song(sound) {
-    field.color("#1ed760");
-    if (sound) song(7.5);
-    field.listen(follow);
-    await field.hold({ kind: "bars" });
-    later(7600);
-  },
-  async clip() {
-    field.color("#ffffff");
-    wave(-1.6);
-    await field.wait(420);
-    await field.hold({ words: words.clip });
-    wave(1.4);
-    later(3400);
-  },
-  async spin() {
-    field.color("#ffffff");
-    await field.hold({ kind: "wheel" });
-    await field.wait(700);
-    field.spin(4 + Math.random(), 4.2);
-    await field.wait(4400);
-    if (!field.still) wave(1.2);
-    await field.hold({ words: words.spin });
-    later(3200);
-  },
-};
+if (field && section) {
+  addEventListener("field:gone", () => section.remove());
+  const acts = Object.fromEntries(JSON.parse(section.dataset.acts).map((act) => [act.id, act]));
+  const cue = section.querySelector(".cue"), so = section.querySelector(".so"), input = section.querySelector("input");
+  const keys = [...section.querySelectorAll("[data-act]")], ALONE = ["raid", "song", "wheel", "rose", "words", "train", "heart"];
+  const [logo, who, text] = cue.children;
+  let next = 0, timer = 0, later = 0, near = false, spins = 0;
 
-COMMANDS.cam = async (asked) => {
-  if (!asked) return undefined;
-  if (looking) return closeCamera();
-  try {
-    field.look(await openCamera());
-    looking = true;
-    field.color("#ffffff");
-    await field.hold({ kind: "camera" });
-    return wave(1);
-  } catch {
-    return wave(-1);
+  const SCENES = {
+    raid: () => ({ model: "crowd", glow: purple }),
+    song: () => ({ model: "record", glow: [30, 215, 96], each: sound }),
+    rose: () => ({ model: "rose", glow: [255, 40, 80] }),
+    heart: () => ({ model: "heart", glow: [255, 30, 60], each: beating }),
+    train: () => ({ model: "train", glow: [255, 170, 40], each: (act) => [Math.max(0, act - 0.3) * 5, 0] }),
+    words: (words) => ({ words, glow: [80, 160, 255] }),
+    wheel() {
+      const { prizes, after } = acts.wheel, won = (spins * 3 + 2) % prizes.length;
+      spins += 1;
+      const end = (won + 0.5) * Math.PI / 4 + Math.PI / 2 - Math.PI * 12;
+      later = setTimeout(() => say(so, after.replace("{prize}", prizes[won])), still.matches ? 300 : 6300);
+      return { wheel: drawWheel(prizes), glow: [255, 194, 51], each: (act) => [end * (1 - (1 - Math.min(1, Math.max(0, act - 0.9) / 4.6)) ** 3.2), 0] };
+    },
+  };
+
+  function say(place, words) {
+    place.classList.remove("new");
+    if (words !== undefined) place.textContent = words;
+    void place.offsetWidth;
+    place.classList.add("new");
   }
-};
-addEventListener("camera:closed", () => {
-  if (!looking) return;
-  looking = false;
-  field.look(null);
-  field.hold(null);
-});
 
-function say(text, sound) {
-  const command = /^!?(raid|song|clip|spin|cam)\b/i.exec(text)?.[1].toLowerCase();
-  clearTimeout(back);
-  field.listen(null);
-  if (looking && command !== "cam") {
-    looking = false;
-    field.look(null);
-    closeCamera();
+  function show(id, scene, words) {
+    clearTimeout(later);
+    if (section.dataset.act === "song") hush();
+    if (section.dataset.act === "camera" && id !== "camera") closeCamera();
+    section.dataset.act = id;
+    const act = acts[id];
+    if (act.platform) logo.src = `/images/platforms/${act.platform}.svg`; else logo.removeAttribute("src");
+    who.textContent = act.who;
+    text.textContent = words ?? act.text;
+    say(cue);
+    so.style.setProperty("--late", "0.9s");
+    say(so, act.so);
+    so.style.removeProperty("--late");
+    for (const key of keys) key.setAttribute("aria-pressed", String(key.dataset.act === id));
+    field.play(scene ?? SCENES[id](words ?? act.text));
   }
-  if (command) return COMMANDS[command](sound);
-  field.color(COLORS[turn++ % COLORS.length]);
-  wave(1.2);
-  field.hold({ words: text });
-  return later(5000);
-}
 
-if (field && form) {
-  form.hidden = false;
-  addEventListener("field:gone", () => { form.hidden = true; touched = true; });
-  form.addEventListener("submit", (event) => {
+  // One after the other, until somebody plays; then it waits for them to be done. With reduced motion the first stays.
+  function go(after) {
+    clearTimeout(timer);
+    if (!near || (still.matches && section.dataset.act) || document.hidden || section.dataset.act === "camera" || document.activeElement === input) return;
+    timer = setTimeout(() => { show(ALONE[next % ALONE.length]); next += 1; go(8200); }, after);
+  }
+
+  for (const key of keys) {
+    key.addEventListener("click", async () => {
+      const id = key.dataset.act;
+      clearTimeout(timer);
+      if (id !== "camera") {
+        show(id);
+        if (id === "song") song(9);
+        next = ALONE.indexOf(id) + 1;
+        return go(14000);
+      }
+      if (section.dataset.act === "camera") return closeCamera();
+      const video = await openCamera().catch(() => null);
+      if (video) show("camera", { video, glow: [120, 160, 255] });
+      return go(8000);
+    });
+  }
+  addEventListener("camera:closed", () => {
+    if (section.dataset.act !== "camera") return;
+    section.dataset.act = "";
+    show("words", undefined, acts.camera.who);
+    go(5000);
+  });
+  section.querySelector("form").addEventListener("submit", (event) => {
     event.preventDefault();
-    const text = (input.value || input.placeholder).trim();
-    touched = true;
-    if (text) say(text, true);
-    input.value = "";
+    clearTimeout(timer);
+    show("words", undefined, input.value.trim() || acts.words.text);
   });
+  let typing = 0;
   input.addEventListener("input", () => {
-    touched = true;
+    clearTimeout(timer);
     clearTimeout(typing);
-    clearTimeout(back);
-    // Commands wait for Enter. Anything else is written by the particles while you type.
-    typing = setTimeout(() => {
-      const text = input.value.trim();
-      field.listen(null);
-      field.hold(text && !text.startsWith("!") ? { words: text } : null);
-    }, 90);
+    typing = setTimeout(() => { if (input.value.trim()) show("words", undefined, input.value.trim()); }, 250);
   });
-  for (const chip of form.querySelectorAll("[data-say]")) {
-    chip.addEventListener("click", () => { touched = true; say(chip.dataset.say, true); });
-  }
-  const alone = ["!raid", "!spin", "!song", "!clip"];
-  const loop = setInterval(() => {
-    if (touched) return clearInterval(loop);
-    if (field.still || document.hidden || field.shape?.tagName !== "H1") return;
-    say(alone[turn++ % alone.length], false);
-  }, 9500);
-}
-
-// The lights of the stream below are the lights of the page.
-addEventListener("lights", ({ detail }) => field?.color(detail));
-
-// Three streams, each wide and then tall. The points build one, it comes alive for a while, and they take it apart.
-const streams = document.getElementById("streams");
-if (field && streams) {
-  const pictures = streams.children.length;
-  let turns = 0;
-  const order = ["rift", "overworld", "beach"].flatMap((kind) => [[kind, "wide"], [kind, "tall"]]);
-  let on = null, coming = 0;
-  function leave() {
-    clearTimeout(coming);
-    const old = on?.root;
-    on = null;
-    if (!old) return;
-    old.classList.remove("sharp");
-    setTimeout(() => old.remove(), 400);
-  }
-  // Ready behind the points first, so nothing pops in once it shows.
-  function prepare(side) {
-    if (on) return;
-    const [kind, shape] = order[side];
-    on = stream(kind, shape);
-    streams.append(on.root);
-  }
-  function show(side) {
-    prepare(side);
-    if (on.root.classList.contains("sharp")) return;
-    on.root.classList.add("sharp");
-    const now = on;
-    coming = setTimeout(() => { if (on === now) now.alert(STREAMS[order[side][0]].alert); }, 900);
-  }
-  // It goes before the points do.
-  streams.addEventListener("field:leave", () => { turns = 0; leave(); });
-  setInterval(() => {
-    if (document.hidden) return;
-    if (field.shape !== streams) {
-      turns = 0;
-      return leave();
-    }
-    turns += 1;
-    const side = Number(streams.dataset.side ?? 0);
-    if (turns === 1) prepare(side);
-    if (turns === 3) show(side);
-    if (turns < 13 || field.still) return;
-    turns = 0;
-    leave();
-    streams.dataset.side = String((side + 1) % pictures);
-    field.refresh();
-  }, 600);
-}
+  input.addEventListener("blur", () => go(8000));
+  new IntersectionObserver((entries) => {
+    near = entries.at(-1).isIntersecting;
+    if (!near && section.dataset.act === "song") hush();
+    go(section.dataset.act ? 6000 : 0);
+  }, { threshold: 0.35 }).observe(section);
+  addEventListener("visibilitychange", () => go(4000));
+} else section?.remove();

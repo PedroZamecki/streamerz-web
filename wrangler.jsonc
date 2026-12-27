@@ -50,8 +50,6 @@
       "!/search/*",
       "!/sets/*",
       "!/studio-fonts/*",
-      "!/studio-overlay.css",
-      "!/studio-live.css",
       "!/ui.js",
       "!/theme.js",
       "!/language.js",
