@@ -70,6 +70,8 @@ function board(parent, { cols, rows, wide, tall, gap = 8, className = "" }) {
   let last = [];
   function show(text) {
     last = text;
+    // What the flaps say, for who can't see them.
+    canvas.textContent = text.map(row => row.map(part => part.text).join(" ")).join(" ").trim();
     const start = performance.now();
     for (let row = 0; row < rows; row++) {
       const signs = (text[row] ?? []).flatMap(({ text: part, long = [...part].length, color = WHITE, right }) => {
