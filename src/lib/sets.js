@@ -1,7 +1,8 @@
 // The sample camera each full set is shown with: somebody who suits it. Pictures in public/images/cameras.
 export const SET_CAMERAS = {
-  "curtain-call": "puppet", "front-page": "press", porthole: "round", departures: "night",
-  doodles: "guitar", naturalist: "cozy", arcana: "dark", "tiny-town": "hands", meadow: "pink", afterglow: "neon", matrix: "dark",
+  "curtain-call": "puppet", "front-page": "press", porthole: "round", departures: "conductor",
+  doodles: "sketch", naturalist: "cozy", arcana: "dark", "tiny-town": "hands", meadow: "pink", afterglow: "neon", matrix: "dark",
+  "liner-notes": "guitar", "mission-control": "orbit", "night-market": "lantern",
 };
 
 // The full overlay sets the home page runs.
