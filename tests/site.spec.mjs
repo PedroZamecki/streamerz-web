@@ -755,6 +755,8 @@ for (const width of [375, 1280]) {
   });
 
   test(`every moment and every request on the home page really happens at ${width}px`, async ({ browser }) => {
+    // Seven moments and five requests, each waited for: over half a minute on a busy computer.
+    test.slow();
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     const errors = troubles(page);
@@ -814,11 +816,13 @@ for (const width of [375, 1280]) {
     // Every name that goes by opens a part of the guides that is there.
     const links = await page.locator(".passing ul:not([aria-hidden]) a").evaluateAll((all) => all.map((one) => one.getAttribute("href")));
     expect(links.length).toBeGreaterThan(20);
+    const pages = new Map(await Promise.all([...new Set(links.map((link) => link.split("#")[0]))].map(async (path) => {
+      const answer = await page.request.get(path);
+      return [path, answer.status() === 200 ? await answer.text() : ""];
+    })));
     for (const link of links) {
       const [path, id] = link.split("#");
-      const answer = await page.request.get(path);
-      expect(answer.status(), link).toBe(200);
-      expect(await answer.text(), link).toContain(`id="${id}"`);
+      expect(pages.get(path), link).toContain(`id="${id}"`);
     }
     expect(errors).toEqual([]);
     await context.close();
