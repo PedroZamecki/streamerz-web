@@ -1,6 +1,7 @@
 // "When this, do that.": pick something that happens on a stream and its steps run, one after the other, on a live one.
 // Left alone, it goes through them by itself while it is on the screen.
 import { iconEl } from "./icons.js";
+import { isMusicPlaying, musicElapsed, onMusicChange, readSpectrum, startMusic, stopMusic } from "./music.js";
 import { stream } from "./stage.js";
 
 const section = document.getElementById("machine");
@@ -10,7 +11,70 @@ const moments = section ? JSON.parse(section.dataset.moments) : [];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const PLATFORM = { twitch: "#a970ff", kick: "#53fc18", youtube: "#ff0033", tiktok: "#fe2c55" };
 const HOST = "nyxhollow";
-let live, props, run = 0, at = -1, touched = false, timer = 0, near = false;
+let live, props, run = 0, at = -1, touched = false, timer = 0, near = false, cleanup = [];
+
+const clean = () => {
+  for (const fn of cleanup) fn();
+  cleanup = [];
+};
+const formatClock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec) % 60).padStart(2, "0")}`;
+
+function musicControl(words, barWrap, progressFill, timeLabel, autoStart) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "music-ctl";
+  const paintBtn = () => {
+    const on = isMusicPlaying("machine");
+    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-label", on ? words.stop : words.play);
+    btn.title = on ? words.stop : words.play;
+    btn.replaceChildren(iconEl(on ? "square" : "play", 14));
+    barWrap.classList.toggle("paused", !on);
+  };
+  btn.addEventListener("click", () => {
+    if (isMusicPlaying("machine")) stopMusic("machine");
+    else startMusic("machine");
+  });
+  if (autoStart) startMusic("machine");
+  paintBtn();
+  const off = onMusicChange(paintBtn);
+  const spectrum = new Uint8Array(128);
+  const items = [...barWrap.children];
+  let raf = 0;
+  let elapsed = 0;
+  let lastTick = performance.now();
+  const loop = (now) => {
+    raf = 0;
+    if (!barWrap.isConnected) return;
+    const on = isMusicPlaying("machine");
+    const dt = Math.min(0.2, (now - lastTick) / 1000);
+    lastTick = now;
+    if (on) {
+      elapsed = musicElapsed();
+      if (readSpectrum(spectrum)) {
+        for (let i = 0; i < items.length; i += 1) {
+          const val = spectrum[Math.floor(3 + (i / items.length) * 42)] / 255;
+          items[i].style.transform = `scaleY(${(0.18 + Math.min(1, val * 1.15) * 0.82).toFixed(2)})`;
+        }
+      }
+      if (progressFill) progressFill.style.transform = `scaleX(${((elapsed % 168) / 168).toFixed(4)})`;
+      if (timeLabel) timeLabel.textContent = `${formatClock(elapsed % 168)} / 2:48`;
+    } else if (dt > 0) {
+      for (const bar of items) bar.style.transform = "scaleY(0.2)";
+    }
+    if (!document.hidden && near) raf = requestAnimationFrame(loop);
+  };
+  const kick = () => { if (!raf && barWrap.isConnected && !document.hidden && near) { lastTick = performance.now(); raf = requestAnimationFrame(loop); } };
+  kick();
+  const offKick = onMusicChange(kick);
+  cleanup.push(() => {
+    off();
+    offKick();
+    cancelAnimationFrame(raf);
+    stopMusic("machine");
+  });
+  return btn;
+}
 
 const el = (name, text = "", tag = "div") => Object.assign(document.createElement(tag), { className: name, textContent: text });
 const picture = (src, name = "") => Object.assign(new Image(), { src, className: name, alt: "" });
@@ -91,11 +155,16 @@ const DO = {
   ],
   song: [
     () => live.say("kiwi.exe", "!song midnight toast"),
-    () => {
-      const words = el("who"), line = el("track");
-      line.append(el("fill"));
-      words.append(el("", "Midnight Toast", "strong"), el("", "The Left Shoes", "span"), line);
-      put("song gilded", picture("/sets/arcana/moon.webp"), words, bars(9));
+    (words, alive, fromUser) => {
+      const info = el("who"), line = el("track"), fill = el("fill live-fill"), time = el("song-time", "0:00 / 2:48", "span");
+      line.append(fill);
+      const meta = el("song-meta");
+      meta.append(el("", "The Left Shoes", "span"), time);
+      info.append(el("", "Midnight Toast", "strong"), meta, line);
+      const wave = bars(9);
+      wave.classList.add("live-bars");
+      const btn = musicControl(words, wave, fill, time, fromUser);
+      put("song gilded", picture("/sets/arcana/moon.webp"), info, wave, btn);
     },
     (words) => live.say(HOST, words.answer),
   ],
@@ -146,13 +215,20 @@ const DO = {
       for (const page of [frame, card]) { page.tabIndex = -1; page.setAttribute("aria-hidden", "true"); }
       props.prepend(frame, card);
     },
-    () => { light("#d2a64c"); put("voice music", iconEl("music", 22), bars(16), el("", "Midnight Toast", "span")); },
+    (words, alive, fromUser) => {
+      light("#d2a64c");
+      const wave = bars(12);
+      wave.classList.add("live-bars");
+      const btn = musicControl(words, wave, null, null, fromUser);
+      put("voice music", iconEl("music", 22), wave, el("", "Midnight Toast", "span"), btn);
+    },
   ],
 };
 
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 function reset() {
+  clean();
   props.replaceChildren();
   delete stage.dataset.close;
   light("");
@@ -166,7 +242,7 @@ function node(icon, label) {
   return item;
 }
 
-async function play(index) {
+async function play(index, fromUser = false) {
   const mine = ++run, alive = () => mine === run, moment = moments[index];
   at = index;
   for (const button of section.querySelectorAll("[data-moment]")) button.setAttribute("aria-pressed", String(button.dataset.moment === moment.id));
@@ -180,11 +256,11 @@ async function play(index) {
   when.append(tile, said);
   const steps = moment.steps.map(([icon, label]) => node(icon, label));
   chain.replaceChildren(when, ...steps);
-  await pause(still.matches ? 0 : 650);
+  await pause(still.matches ? 0 : fromUser ? 220 : 650);
   for (const [i, step] of steps.entries()) {
     if (!alive()) return;
     step.classList.add("on");
-    await Promise.all([DO[moment.id][i](moment.words ?? {}, alive), pause(still.matches ? 0 : 1050)]);
+    await Promise.all([DO[moment.id][i](moment.words ?? {}, alive, fromUser), pause(still.matches ? 0 : fromUser ? 680 : 1050)]);
     if (alive()) step.classList.add("done");
   }
   if (alive() && !touched) later(3200);
@@ -200,21 +276,28 @@ function later(ms) {
   }, ms);
 }
 
+function ensureLive() {
+  if (live) return;
+  live = stream("rift");
+  props = el("props");
+  live.root.append(props);
+  stage.replaceChildren(live.root);
+}
+
 if (section) {
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
     section.toggleAttribute("data-near", near);
-    if (!near || live) return;
-    live = stream("rift");
-    props = el("props");
-    live.root.append(props);
-    stage.replaceChildren(live.root);
-    play(0);
+    if (!near) { stopMusic("machine"); return; }
+    if (live) return;
+    ensureLive();
+    play(0, false);
   }, { rootMargin: "160px" }).observe(section);
   for (const button of section.querySelectorAll("[data-moment]")) {
     button.addEventListener("click", () => {
       touched = true;
-      if (live) play(moments.findIndex(({ id }) => id === button.dataset.moment));
+      ensureLive();
+      play(moments.findIndex(({ id }) => id === button.dataset.moment), true);
     });
   }
 }

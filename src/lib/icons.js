@@ -69,6 +69,7 @@ import {
   ShieldCheck,
   SkipForward,
   Sparkles,
+  Square,
   Star,
   Store,
   Sun,
@@ -86,6 +87,7 @@ import {
   UserPlus,
   Users,
   Volume2,
+  VolumeX,
   X,
   Zap,
 } from "lucide";
@@ -166,6 +168,7 @@ export const ICONS = {
   "shield-check": ShieldCheck,
   "skip-forward": SkipForward,
   sparkles: Sparkles,
+  square: Square,
   star: Star,
   store: Store,
   sun: Sun,
@@ -183,6 +186,7 @@ export const ICONS = {
   "user-plus": UserPlus,
   users: Users,
   "volume-2": Volume2,
+  "volume-x": VolumeX,
   x: X,
   zap: Zap,
 };

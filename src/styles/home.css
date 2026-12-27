@@ -69,6 +69,7 @@
   .cue img { inline-size: 1.25em; block-size: 1.25em; object-fit: contain; }
   .cue img:not([src]) { display: none; }
   .so { min-block-size: 1.5em; font-size: clamp(1.0625rem, 1.6vw, 1.25rem); color: var(--muted); }
+  .stop-music { display: inline-flex; align-items: center; gap: 0.45rem; min-block-size: 2.25rem; padding-inline: 0.9rem; font-size: 0.875rem; }
   :is(.cue, .so).new { animation: put-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .so.new { animation-delay: var(--late, 0.9s); }
   @keyframes put-in { from { opacity: 0; transform: translateY(0.6rem); } }
@@ -169,6 +170,16 @@
 
   /* What the steps put on the stream. Sizes follow the stream itself. */
   .props { inset: 0; overflow: hidden; pointer-events: none; color: #fff6df; font-family: "IM Fell English", serif; font-size: 1.6cqw; line-height: 1.15; }
+  .props button { pointer-events: auto; }
+  .music-ctl { display: inline-grid; place-items: center; flex: none; inline-size: 3.2cqw; block-size: 3.2cqw; min-inline-size: 1.75rem; min-block-size: 1.75rem; padding: 0; border: 1px solid #ffd97866; border-radius: 999px; background: #18181bcc; color: #ffd978; cursor: pointer; transition: background 120ms, scale 120ms; }
+  .music-ctl:hover { background: #27272ae6; }
+  .music-ctl:active { scale: 0.92; }
+  .music-ctl svg { inline-size: 55%; block-size: 55%; }
+  .song-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8cqw; font-size: 1.25cqw; }
+  .song-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; opacity: 0.85; }
+  .bars.live-bars div { animation: none; transform-origin: 50% 100%; transition: transform 60ms linear; }
+  .bars.paused div { animation-play-state: paused; }
+  .song .fill.live-fill { animation: none; transform: scaleX(0); }
   .prop { position: absolute; display: flex; align-items: center; gap: 1cqw; animation: put 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
   @keyframes put { from { opacity: 0; transform: translateY(2.5cqw) scale(0.9); } }
   .props :is(b, strong) { font-family: "Grenze Gotisch", serif; font-weight: 700; color: #ffd978; text-shadow: 0 0.1cqw 0 #7d4a08, 0 0.3cqw 0.5cqw #000c; }

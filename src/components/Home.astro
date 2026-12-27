@@ -46,7 +46,7 @@ const moments = [
     words: { gift: t("sent roses"), voice: t("Fifty roses! Thank you, lampgoblin."), goal: t("Rose goal") } },
   { id: "song", icon: "music", name: t("Song"), platform: "kick", who: "kiwi.exe", text: "!song midnight toast",
     steps: [["terminal", t("Read the command")], ["music", t("Play it on Spotify")], ["message-square", t("Answer in chat")]],
-    words: { answer: t("Playing Midnight Toast for kiwi.exe") } },
+    words: { answer: t("Playing Midnight Toast for kiwi.exe"), play: t("Play music"), stop: t("Stop music") } },
   { id: "spam", icon: "shield-check", name: t("Spam"), platform: "twitch", who: "fr33_v1ews", text: t("CHEAP VIEWERS >>>"),
     steps: [["message-square", t("Read every message")], ["shield-check", t("Spot the link")], ["trash-2", t("Delete it")], ["clock", t("Time them out")]],
     words: { out: t("out for 10 minutes") } },
@@ -57,7 +57,8 @@ const moments = [
     steps: [["activity", t("Show the heartbeat")], ["zoom-in", t("Close in on the camera")], ["message-square", t("Tell the chat")]],
     words: { answer: t("141 bpm. Somebody hold their hand") } },
   { id: "brb", icon: "keyboard", name: t("Hotkey"), platform: "", who: "F9", text: t("one key for a break"),
-    steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]] },
+    steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]],
+    words: { play: t("Play music"), stop: t("Stop music") } },
 ];
 
 // Asked in plain words. ask.js makes each one happen on a stream that starts empty.
@@ -118,7 +119,7 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
       <h2 id="machine-title">{t("When this, do that.")}</h2>
       <p class="lead">{t("Choose what sets it off and everything that happens next. Pick one and watch the stream.")}</p>
       <div class="machine">
-        <div class="machine-stage" aria-hidden="true"><img src="/images/rift-16x9.webp" alt="" width="1920" height="1080" loading="lazy" /></div>
+        <div class="machine-stage"><img src="/images/rift-16x9.webp" alt="" width="1920" height="1080" loading="lazy" /></div>
         <ol class="chain">
           <li class="when on"><span class="tile"><Icon name="users" size={20} /></span><span class="said"><strong>{moments[0].who}</strong><span>{moments[0].text}</span></span></li>
           {moments[0].steps.map(([icon, label]) => <li class="on"><span class="tile"><Icon name={icon as any} size={20} /></span><span>{label}</span></li>)}
@@ -159,6 +160,7 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
     <p class="cue"><img src={`/images/platforms/${acts[0].platform}.svg`} alt="" loading="lazy" /><b>{acts[0].who}</b> <span>{acts[0].text}</span></p>
     <div class="shape" data-field="scene" aria-hidden="true"></div>
     <p class="so">{acts[0].so}</p>
+    <button type="button" class="btn stop-music" data-stop-music hidden><Icon name="square" size={14} /><span>{t("Stop music")}</span></button>
     <div class="deck" role="group" aria-label={t("Something happens")}>
       {acts.filter(({ icon }) => icon).map(({ id, icon, name }) => (
         <button type="button" class="key" data-act={id} aria-pressed="false"><Icon name={icon as any} size={22} /><span>{name}</span></button>
