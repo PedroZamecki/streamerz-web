@@ -104,7 +104,9 @@ async function show(force = false) {
     }
     layer.append(camera);
 
-    const pages = SCENES[wantedScene].filter((name) => name !== "camera").map((name) => {
+    screen.append(layer);
+    const pages = [];
+    for (const name of SCENES[wantedScene].filter((n) => n !== "camera")) {
       const frame = document.createElement("iframe");
       frame.src = `/sets/${wanted}/${name}${tall}#${start}`;
       frame.tabIndex = -1;
@@ -112,10 +114,11 @@ async function show(force = false) {
       frame.setAttribute("aria-hidden", "true");
       frame.dataset.page = name;
       waits.push(waitFrame(frame, 3500));
-      return frame;
-    });
-    layer.append(...pages);
-    screen.append(layer);
+      layer.append(frame);
+      pages.push(frame);
+      if (narrow.matches) await new Promise((r) => requestAnimationFrame(r));
+      if (mine !== loadRun) { layer.remove(); return; }
+    }
     staged.push({ screen, layer, pages });
   }
 
@@ -228,7 +231,7 @@ if (section) {
       if (!near || ready || document.hidden) return;
       ready = true;
       show();
-    }, 240, phone);
+    }, 420, phone);
   }, phone ? { threshold: 0.15 } : { rootMargin: "300px" }).observe(section);
   narrow.addEventListener("change", () => { if (ready) show(true); });
   addEventListener("visibilitychange", () => { for (const frame of activeFrames()) rest(frame); });

@@ -186,7 +186,7 @@ if (section) {
       if (!near || live || document.hidden) return;
       ensureLive();
       play(0, false);
-    }, 240, phone);
+    }, 420, phone);
   }, phone ? { threshold: 0.15 } : { rootMargin: "160px" }).observe(section);
   addEventListener("visibilitychange", () => live?.setVisible(near && !document.hidden));
   for (const button of section.querySelectorAll("[data-ask]")) {

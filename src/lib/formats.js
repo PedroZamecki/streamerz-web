@@ -61,7 +61,7 @@ if (section) {
     cancelMount = whenScrollSettles(() => {
       if (!near || live || document.hidden) return;
       ensureLive();
-    }, 240, phone);
+    }, 420, phone);
   }, phone ? { threshold: 0.15 } : { rootMargin: "160px" }).observe(section);
 
   for (const button of section.querySelectorAll("[data-stream-send]")) {

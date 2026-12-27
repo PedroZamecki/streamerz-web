@@ -25,7 +25,7 @@ export function isScrolling(quietMs = 240) {
 }
 
 /** Calls `fn` once scrolling has settled for `quietMs` on phones (or immediately on desktop). Returns a cancel function. */
-export function whenScrollSettles(fn, quietMs = 240, phone = isPhoneViewport()) {
+export function whenScrollSettles(fn, quietMs = 420, phone = isPhoneViewport()) {
   ensureListener();
   let timer = 0;
   let cancelled = false;
