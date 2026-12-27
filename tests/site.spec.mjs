@@ -632,16 +632,30 @@ for (const width of [375, 1280]) {
     const page = await context.newPage();
     const errors = troubles(page);
     await page.goto("/");
-    // The particles took over the headline, which is still there for whoever reads the page another way.
-    await expect(page.locator("html")).toHaveAttribute("data-live", "");
-    await expect(page.locator("h1")).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    if (width >= 768) {
+      // Desktop: sharp particles take over the headline, while the text stays in DOM for readers.
+      await expect(page.locator("html")).toHaveAttribute("data-live", "");
+      await expect(page.locator("html")).toHaveAttribute("data-live-text", "");
+      await expect(page.locator("h1")).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    } else {
+      // Phones: headlines and big numbers stay crisp real text from the first painted frame.
+      await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+      await expect(page.locator(".numbers")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+      await expect(page.locator("#field")).toBeHidden();
+    }
     // Whoever arrives reads what this is before anything else.
     await expect(page.locator(".hero .lead")).toBeInViewport();
     await expect(page.locator(".hero .btn-primary")).toBeInViewport();
-    // Every section says what it shows.
+    // Every section says what it shows, and no heading sits on top of its lead paragraph.
     for (const section of await page.locator("main > section:not(.hero)").all()) {
-      await expect(section.locator("h2")).toHaveCount(1);
-      if (!(await section.evaluate((el) => el === el.parentElement.lastElementChild))) await expect(section.locator(".lead").first()).toHaveText(/\w+ .+\./);
+      const heading = section.locator("h2");
+      await expect(heading).toHaveCount(1);
+      if (!(await section.evaluate((el) => el === el.parentElement.lastElementChild))) {
+        const lead = section.locator(".lead").first();
+        await expect(lead).toHaveText(/\w+ .+\./);
+        const [hb, lb] = await Promise.all([heading.boundingBox(), lead.boundingBox()]);
+        if (hb && lb) expect(lb.y).toBeGreaterThanOrEqual(hb.y + hb.height + 6);
+      }
     }
 
     // Lines from every platform keep arriving in one list, and visitors can filter, reply and moderate.
@@ -745,7 +759,8 @@ for (const width of [375, 1280]) {
       globalThis.AudioContext = class extends own { constructor() { super(); globalThis.player = this; } };
     });
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    if (width >= 768) await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    else await expect(page.locator("#show canvas.show-stage")).toBeVisible();
     const show = page.locator("#show"), cue = show.locator(".cue"), so = show.locator(".so");
     await show.scrollIntoViewIfNeeded();
     const acts = Object.fromEntries(JSON.parse(await show.getAttribute("data-acts")).map((act) => [act.id, act]));
@@ -949,26 +964,45 @@ for (const [what, broken] of [
   });
 }
 
-test("the particles ask nothing of a phone that it may not have", async ({ page }) => {
+test("the particles ask nothing of a device that it may not have", async ({ page }) => {
   const errors = troubles(page);
   await page.addInitScript(() => {
-    // An iPhone without float drawing, and its address bar going away while the page scrolls.
+    // A GPU without float drawing extensions.
     const real = WebGL2RenderingContext.prototype.getExtension;
     WebGL2RenderingContext.prototype.getExtension = function (name) { return /float/.test(name) ? null : real.call(this, name); };
     const compile = WebGL2RenderingContext.prototype.shaderSource;
     globalThis.shaders = [];
     WebGL2RenderingContext.prototype.shaderSource = function (shader, source) { globalThis.shaders.push(source); compile.call(this, shader, source); };
   });
-  await page.setViewportSize({ width: 390, height: 664 });
+  await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(1800);
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
   // pow() of a number below zero is "not a number" on Apple's chips, and every point it touches is gone.
   const code = (await page.evaluate(() => globalThis.shaders)).join("\n").replaceAll(/\/\/.*/g, "");
   expect(code).toContain("floatBitsToUint");
   expect(code).not.toContain("pow(");
   expect(errors).toEqual([]);
+});
+
+test("opening an overlay dialog on mobile does not cross-fade page text through it", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors = troubles(page);
+  await page.goto("/marketplace/");
+  const oldRootHidden = await page.evaluate(() =>
+    [...document.styleSheets].some((sheet) => {
+      try {
+        return [...sheet.cssRules].some((rule) => /view-transition-old\(root\)/.test(rule.cssText) && /opacity:\s*0/.test(rule.cssText));
+      } catch { return false; }
+    }),
+  );
+  expect(oldRootHidden).toBe(true);
+  await page.locator('[data-inspect-official]').first().tap();
+  await expect(page.locator("#pack-dialog")).toHaveAttribute("open", "");
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 for (const locale of ["en-US", "pt-BR"]) {

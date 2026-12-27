@@ -42,3 +42,8 @@
   #community-grid article { grid-template-rows: auto 1fr auto; }
 
 }
+
+/* Prevent the previous page snapshot from cross-fading over the opaque overlay details dialog. */
+::view-transition-old(root) { animation: none; opacity: 0; }
+::view-transition-new(root) { animation: none; }
+::view-transition-group(overlay) { z-index: 2; }
