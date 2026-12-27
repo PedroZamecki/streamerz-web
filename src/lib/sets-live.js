@@ -1,7 +1,7 @@
 // Runs the real overlay pages of a set, one over the other as OBS does. They load when the section is near and
 // leave when another set comes, so only one set is ever running.
 import { SETS, SET_CAMERAS } from "./sets.js";
-import { cameraVideo, closeCamera, openCamera } from "./camera.js";
+import { attachCameraVideo, cameraErrorMessage, cameraStream, cameraVideo, closeCamera, openCamera } from "./camera.js";
 
 const section = document.getElementById("sets");
 const lang = document.documentElement.lang;
@@ -111,20 +111,34 @@ if (section) {
   section.querySelector("#set-name").addEventListener("input", () => tell({ settings: settings() }));
   // The visitor's own camera takes the place of the sample one, in both canvases.
   const own = section.querySelector("[data-own-camera]");
+  const cameraNote = section.querySelector("[data-camera-note]");
+  const setCameraNote = (message = "") => {
+    if (!cameraNote) return;
+    cameraNote.textContent = message;
+    cameraNote.hidden = !message;
+  };
+  const syncCamera = () => {
+    const stream = cameraStream();
+    for (const place of section.querySelectorAll(".camera")) {
+      if (stream) attachCameraVideo(place, stream);
+      else for (const copy of place.querySelectorAll("video")) copy.remove();
+    }
+  };
   own.addEventListener("click", async () => {
+    setCameraNote("");
     if (cameraVideo()) return closeCamera();
-    const video = await openCamera().catch(() => null);
-    own.setAttribute("aria-pressed", String(Boolean(video)));
-    for (const place of video ? section.querySelectorAll(".camera") : []) {
-      const copy = document.createElement("video");
-      copy.muted = copy.playsInline = copy.autoplay = true;
-      copy.srcObject = video.srcObject;
-      place.append(copy);
+    try {
+      await openCamera();
+      own.setAttribute("aria-pressed", "true");
+      syncCamera();
+    } catch (err) {
+      own.setAttribute("aria-pressed", "false");
+      setCameraNote(cameraErrorMessage(err));
     }
   });
   addEventListener("camera:closed", () => {
     own.setAttribute("aria-pressed", "false");
-    for (const copy of section.querySelectorAll(".camera video")) copy.remove();
+    syncCamera();
   });
   // Quiet until asked. Both canvases show an alert, one of them is heard.
   const speaker = section.querySelector("[data-loud]");

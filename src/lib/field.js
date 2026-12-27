@@ -102,12 +102,12 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 uniform usampler2D uPos;
-uniform sampler2D uTint, uTintNext, uGoal, uNext, uCamera;
+uniform sampler2D uTint, uTintNext, uGoal, uNext;
 uniform vec2 uTilt, uThick;
 uniform vec3 uView;
 uniform float uDot, uBlur, uWall, uTime, uMix, uAct, uTurn, uBeat, uSize;
 uniform vec4 uPointer, uPlace, uLean, uGlow;
-uniform vec2 uSeen, uSpot;
+uniform vec2 uSpot;
 uniform vec3 uAxles[${AXLES.length}];
 uniform float uBars[${BARS}];
 out vec4 vTint;
@@ -148,7 +148,6 @@ vec4 moved(vec4 goal) {
     p.x += cos(phase) * .006 * uSize;
   }
   else if (kind == 11) p.x += mod(uTurn * .235, .26) * uSize;
-  else if (kind == 12) p.z += (dot(texture(uCamera, .5 - p.xy / uSeen).rgb, vec3(.3, .59, .11)) - .45) * .55;
   return vec4(p, seen);
 }
 void main() {
@@ -169,7 +168,6 @@ void main() {
     vec4 now = moved(goal);
     p += now.xyz - goal.xyz;
     seen = now.w;
-    if (goal.w >= 12.) tint.rgb = texture(uCamera, .5 - goal.xy / uSeen).rgb;
   }
   vec2 tilt = uTilt + (wall ? vec2(0) : second ? uLean.zw : uLean.xy);
   p.xz = spun(p.xz, tilt.x);
@@ -254,7 +252,7 @@ export function startField(canvas) {
   let from = null, to = null, mixed = 0, lean = 0, scrollAt = -1e3, pointerAt = -1e3, placed = null;
   let tilt = [0, 0];
   // The scene chat asked for: how long it has been on, how far it has turned, its beat and what the bars show.
-  let act = 99, turn = 0, beat = 0, cameraTexture;
+  let act = 99, turn = 0, beat = 0;
   const bars = new Float32Array(BARS).fill(0.1), glow = [0, 0, 0, 0], stage = shapes.find(({ element }) => element.dataset.field === "scene");
   const pointer = { x: 9, y: 9, force: 0, wanted: 0 };
 
@@ -291,8 +289,6 @@ export function startField(canvas) {
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("framebuffer");
       return { pos, vel, buffer };
     });
-    cameraTexture = texture(gl.RGBA8, gl.UNSIGNED_BYTE, null);
-    for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR);
     gl.bindVertexArray(gl.createVertexArray());
     textures = [];
     placed = null;
@@ -400,7 +396,7 @@ export function startField(canvas) {
   }
 
   /** What a scene is made of, as places for the points. */
-  async function makeScene({ words, wheel, model, video }, box, wanted) {
+  async function makeScene({ words, wheel, model, blank }, box, wanted) {
     const size = Math.min(box.height, box.width / 1.1) / 2 * unit();
     let data, look = { thick: 0, cover: 1, size, seen: [1, 1] };
     if (words || wheel) {
@@ -412,10 +408,8 @@ export function startField(canvas) {
       look = { ...look, thick: words ? 0.16 : 0.1, cover: words ? 0.55 : 1 };
       data = await ask({ width, height, unit: unit() * box.width / width, thick: look.thick, wheel: words ? 0 : Math.min(width, height) * 0.449, ink: words && (isLight() ? [9, 9, 11] : [250, 250, 250]) },
         pad.getImageData(0, 0, width, height).data.buffer);
-    } else if (video) {
-      const high = size * 1.85, across = Math.min(high * video.videoWidth / video.videoHeight, box.width * unit());
-      look.seen = [across, across * video.videoHeight / video.videoWidth];
-      data = await ask({ camera: look.seen }, new ArrayBuffer(0));
+    } else if (blank) {
+      data = await ask({ blank: true }, new ArrayBuffer(0));
     } else {
       data = await ask({ model, size }, new ArrayBuffer(0));
       look.lean = [data.lean.yaw, data.lean.pitch];
@@ -633,13 +627,8 @@ export function startField(canvas) {
       gl.uniform1f(show.at("uTurn"), turn);
       gl.uniform1f(show.at("uBeat"), beat);
       gl.uniform1f(show.at("uSize"), scene.size);
-      gl.uniform2fv(show.at("uSeen"), scene.seen);
       gl.uniform3fv(show.at("uAxles"), AXLES.flatMap(([x, r]) => [x, r - 0.72, 0.235 / r]));
       gl.uniform1fv(show.at("uBars"), bars);
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, cameraTexture);
-      gl.uniform1i(show.at("uCamera"), 6);
-      if (stage.scene.video?.readyState > 1) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, stage.scene.video);
     }
     gl.uniform2fv(show.at("uSpot"), stage ? at(stage) : [0, 0]);
     gl.uniform4fv(show.at("uGlow"), glow);

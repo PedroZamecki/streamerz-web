@@ -1,7 +1,8 @@
 // Starts the particles of a page, and lets chat play with them: somebody does something, the points act it out.
 // Left alone it goes from one to the next while it is on the screen.
-import { closeCamera, openCamera } from "./camera.js";
+import { attachCameraVideo, cameraErrorMessage, closeCamera, openCamera } from "./camera.js";
 import { startField } from "./field.js";
+import { iconEl } from "./icons.js";
 import { isMusicPlaying, onMusicChange, readSpectrum, startMusic, stopMusic } from "./music.js";
 
 // Building them takes a moment: the page's own words are on screen first.
@@ -66,10 +67,39 @@ if (field && section) {
   addEventListener("field:gone", () => section.remove());
   const acts = Object.fromEntries(JSON.parse(section.dataset.acts).map((act) => [act.id, act]));
   const cue = section.querySelector(".cue"), so = section.querySelector(".so"), input = section.querySelector("input");
+  const shapeBox = section.querySelector(".shape");
+  const cameraNote = section.querySelector("[data-camera-note]");
   const stopBtn = section.querySelector("[data-stop-music]");
   const keys = [...section.querySelectorAll("[data-act]")], ALONE = ["raid", "song", "wheel", "rose", "words", "train", "heart"];
   const [logo, who, text] = cue.children;
+  const portuguese = document.documentElement.lang.startsWith("pt");
   let next = 0, timer = 0, later = 0, near = false, spins = 0;
+
+  const setCameraNote = (message = "") => {
+    if (!cameraNote) return;
+    cameraNote.textContent = message;
+    cameraNote.hidden = !message;
+  };
+  const clearCameraPreview = () => {
+    shapeBox?.querySelector(".camera-stage")?.remove();
+  };
+  const mountCameraPreview = (stream) => {
+    if (!shapeBox) return;
+    clearCameraPreview();
+    const frame = document.createElement("div");
+    frame.className = "camera-stage";
+    attachCameraVideo(frame, stream);
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.className = "camera-stop";
+    const label = portuguese ? "Parar câmera" : "Stop camera";
+    stop.setAttribute("aria-label", label);
+    stop.title = label;
+    stop.append(iconEl("x", 16));
+    stop.addEventListener("click", () => closeCamera());
+    frame.append(stop);
+    shapeBox.append(frame);
+  };
 
   const syncMusicUi = () => {
     const active = isMusicPlaying("show");
@@ -102,7 +132,9 @@ if (field && section) {
 
   function show(id, scene, words) {
     clearTimeout(later);
+    setCameraNote("");
     if (id !== "song") stopMusic("show");
+    if (id !== "camera") clearCameraPreview();
     if (section.dataset.act === "camera" && id !== "camera") closeCamera();
     section.dataset.act = id;
     const act = acts[id];
@@ -150,12 +182,19 @@ if (field && section) {
         return go(14000);
       }
       if (section.dataset.act === "camera") return closeCamera();
-      const video = await openCamera().catch(() => null);
-      if (video) show("camera", { video, glow: [120, 160, 255] });
+      setCameraNote("");
+      try {
+        const video = await openCamera();
+        mountCameraPreview(video.srcObject);
+        show("camera", { blank: true, glow: [120, 160, 255] });
+      } catch (err) {
+        setCameraNote(cameraErrorMessage(err));
+      }
       return go(8000);
     });
   }
   addEventListener("camera:closed", () => {
+    clearCameraPreview();
     if (section.dataset.act !== "camera") return;
     section.dataset.act = "";
     show("words", undefined, acts.camera.who);

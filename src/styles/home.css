@@ -64,7 +64,14 @@
 
   /* What chat does, the particles act out. */
   #show { gap: clamp(0.75rem, 2.2vh, 1.5rem); }
-  #show .shape { inline-size: min(76rem, 100%); block-size: min(50svh, 34rem); }
+  #show .shape { position: relative; inline-size: min(76rem, 100%); block-size: min(50svh, 34rem); }
+  .camera-stage { position: relative; inline-size: min(100%, 44rem); max-block-size: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: #09090b; box-shadow: 0 18px 48px rgb(0 0 0 / 0.28); }
+  .camera-stage video { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center; scale: -1 1; }
+  .camera-stop { position: absolute; inset-block-start: 0.65rem; inset-inline-end: 0.65rem; display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; padding: 0; border: 1px solid rgb(255 255 255 / 0.22); border-radius: 999px; background: rgb(9 9 11 / 0.72); color: #fafafa; cursor: pointer; backdrop-filter: blur(8px); transition: background 120ms, scale 120ms; }
+  .camera-stop:hover { background: rgb(9 9 11 / 0.92); }
+  .camera-stop:active { scale: 0.92; }
+  .camera-note { max-inline-size: 36rem; margin-inline: auto; color: var(--danger); font-size: 0.875rem; text-align: center; }
+  .deck .camera-note { flex-basis: 100%; margin-block: 0.25rem 0; }
   .cue { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-block-size: 1.6em; font-size: clamp(1.125rem, 2vw, 1.5rem); letter-spacing: -0.015em; }
   .cue img { inline-size: 1.25em; block-size: 1.25em; object-fit: contain; }
   .cue img:not([src]) { display: none; }
@@ -242,7 +249,7 @@
   .screen iframe[data-page="background"] { z-index: -1; }
   .camera { position: absolute; z-index: 0; overflow: hidden; }
   .camera { inline-size: 100%; block-size: 100%; }
-  .camera :is(img, video) { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .camera :is(img, video) { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center; }
   .camera video { scale: -1 1; }
   .screen iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; pointer-events: none; color-scheme: light; }
 

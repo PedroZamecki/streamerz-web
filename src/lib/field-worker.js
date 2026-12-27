@@ -67,9 +67,13 @@ function plot(many, { pixels, width, height, unit, wide, lift, ink, thick, day, 
   }
 }
 
-/** A flat screen for the visitor's camera. Its colours and depth come from the picture itself, on the card. */
-function screen(many, { camera: [w, h] }) {
-  for (let i = 0; i < many; i += 1) if (i % WALL_EVERY) put(i, (random() - 0.5) * w, (random() - 0.5) * h, 0, 12, DUST, 255);
+/** Sparse ambient dust while a live DOM surface (like the visitor's camera) holds the stage. */
+function ambient(many, { wide, day }) {
+  for (let i = 0; i < many; i += 1) {
+    if (i % WALL_EVERY === 0) continue;
+    if (random() < 0.04) put(i, (random() - 0.5) * wide * 2.6, (random() - 0.5) * 2.4, (random() - 0.55) * 2.4, 1, DUST, day ? 40 : 95);
+    else put(i, 0, 0, -4, 1, DUST, 0);
+  }
 }
 
 self.addEventListener("message", ({ data }) => {
@@ -80,7 +84,7 @@ self.addEventListener("message", ({ data }) => {
   wall(many, data);
   let lean = null;
   if (data.model) lean = build(data.model, { ...data, many, wall: WALL_EVERY, random, put });
-  else if (data.camera) screen(many, data);
+  else if (data.blank) ambient(many, data);
   else plot(many, data);
   self.postMessage({ rows: data.rows, goals, tints, lean }, [goals.buffer, tints.buffer]);
 });
