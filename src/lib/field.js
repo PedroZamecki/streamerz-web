@@ -107,7 +107,8 @@ uniform vec2 uTilt, uThick;
 uniform vec3 uView;
 uniform float uDot, uBlur, uWall, uTime, uMix, uAct, uTurn, uBeat, uSize;
 uniform vec4 uPointer, uPlace, uLean, uGlow;
-uniform vec2 uSeen, uSpot, uAxles[4];
+uniform vec2 uSeen, uSpot;
+uniform vec3 uAxles[${AXLES.length}];
 uniform float uBars[${BARS}];
 out vec4 vTint;
 out float vSize;
@@ -130,13 +131,22 @@ vec4 moved(vec4 goal) {
     p += mix(vec3(0., .12, 0.) * uSize, way, out_);
     seen = out_ * smoothstep(0., .08, down) * smoothstep(1., .9, down);
   } else if (kind == 6) p *= 1. + uBeat * .11;
-  else if (kind == 7) { vec2 hub = uAxles[int(f * 8.)] * uSize; p.xy = hub + spun(p.xy - hub, uTurn); }
+  else if (kind == 7) {
+    vec3 axle = uAxles[clamp(int(f * ${AXLES.length}.), 0, ${AXLES.length - 1})];
+    vec2 hub = axle.xy * uSize;
+    p.xy = hub + spun(p.xy - hub, uTurn * axle.z);
+  }
   else if (kind == 8) p.xy += vec2(cos(uTurn), sin(uTurn)) * .12 * uSize;
   else if (kind == 9) {
     float up = fract(f + uTime * .3);
     p = p * (.4 + up * 2.4) + vec3(-1.02 + up * up * 1.5, .62 + sqrt(up) * .62 + sin(up * 9. + f * 20.) * .03, sin(f * 40.) * up * .2) * uSize;
     seen = (1. - up) * smoothstep(0., .05, up) * smoothstep(1.2, 2.4, uAct);
-  } else if (kind == 10) p.y += sin(uTime * 13. + goal.x * 2.) * .004 * uSize;
+  } else if (kind == 10) {
+    float car = floor(f * 8.);
+    float phase = uTurn * 1.6 - car * 1.25;
+    p.y += (sin(phase) * .018 + abs(sin(phase * .5)) * .012) * uSize;
+    p.x += cos(phase) * .006 * uSize;
+  }
   else if (kind == 11) p.x += mod(uTurn * .235, .26) * uSize;
   else if (kind == 12) p.z += (dot(texture(uCamera, .5 - p.xy / uSeen).rgb, vec3(.3, .59, .11)) - .45) * .55;
   return vec4(p, seen);
@@ -624,7 +634,7 @@ export function startField(canvas) {
       gl.uniform1f(show.at("uBeat"), beat);
       gl.uniform1f(show.at("uSize"), scene.size);
       gl.uniform2fv(show.at("uSeen"), scene.seen);
-      gl.uniform2fv(show.at("uAxles"), AXLES.flatMap(([x, r]) => [x, r - 0.72]));
+      gl.uniform3fv(show.at("uAxles"), AXLES.flatMap(([x, r]) => [x, r - 0.72, 0.235 / r]));
       gl.uniform1fv(show.at("uBars"), bars);
       gl.activeTexture(gl.TEXTURE6);
       gl.bindTexture(gl.TEXTURE_2D, cameraTexture);
