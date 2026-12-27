@@ -31,3 +31,15 @@ if (feed) {
   new IntersectionObserver((entries) => { near = entries.at(-1).isIntersecting; go(); }).observe(feed);
   addEventListener("visibilitychange", go);
 }
+
+// Pause the passing marquee whenever it leaves the screen or the tab is hidden.
+const findSection = document.querySelector(".find");
+if (findSection) {
+  let findNear = false;
+  const syncFind = () => findSection.toggleAttribute("data-near", findNear && !document.hidden);
+  new IntersectionObserver((entries) => {
+    findNear = entries.at(-1).isIntersecting;
+    syncFind();
+  }, { rootMargin: "160px" }).observe(findSection);
+  addEventListener("visibilitychange", syncFind);
+}

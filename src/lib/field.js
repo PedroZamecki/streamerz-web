@@ -78,7 +78,7 @@ void main() {
     return;
   }
 
-  float ready = clamp(((wall ? uSince : min(uSince, uAct)) - seed * .5) / .75, 0., 1.);
+  float ready = clamp(((wall ? uSince : min(uSince, uAct)) - seed * .35) / .5, 0., 1.);
   ready *= ready;
   float pull = mix(3., wall ? 46. : 78., ready), drag = mix(2.2, wall ? 9. : 13.5, ready);
   vec3 force = (aim - pos.xyz) * pull;
@@ -169,7 +169,7 @@ void main() {
   float zoom = ${FAR.toFixed(1)} / max(depth, .05);
   gl_Position = vec4(p.x * zoom / uView.x, p.y * zoom / uView.y - uView.z, 0., 1.);
   float size = uDot * zoom * (wall ? .8 : thick > 0. ? 1. : 1.55);
-  float soft = size + max(0., abs(p.z) - .05) * uBlur * zoom * (wall || thick > 0. ? 1. : .06);
+  float soft = min(size + max(0., abs(p.z) - .05) * uBlur * zoom * (wall || thick > 0. ? 1. : .06), uDot * 7.5);
   vSize = max(soft, 1.);
   gl_PointSize = depth < .3 ? 0. : vSize;
   // Light falls from above and a glint crosses now and then; the back of a shape is in its own shadow.
@@ -234,11 +234,12 @@ export function startField(canvas) {
   const pictures = new Map();
 
   let move, show, state;
-  const most = innerWidth < 700 ? SIDE / 4 : SIDE;
+  const compact = innerWidth < 700 || matchMedia("(pointer: coarse)").matches;
+  const most = compact ? SIDE / 8 : SIDE;
   const total = most * SIDE;
   let rows = most;
   let across = 1, wide = 1, tall = 1, ratio = 1, lead = 0, anchor = NaN, before = 0;
-  let active = null, since = 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
+  let active = null, since = compact ? 0.55 : 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
   // The two shapes the window is between, how far along, and where that was when the particles were last moved.
   let from = null, to = null, mixed = 0, lean = 0, scrollAt = -1e3, pointerAt = -1e3, placed = null;
   let tilt = [0, 0];
@@ -265,9 +266,9 @@ export function startField(canvas) {
     const start = new Float32Array(total * 4);
     for (let at = 0; at < start.length; at += 4) {
       const angle = Math.random() * 6.283, far = 0.3 + Math.random() * 2.4;
-      start[at] = Math.cos(angle) * far * 1.6;
-      start[at + 1] = Math.sin(angle) * far;
-      start[at + 2] = (Math.random() - 0.6) * 2.2;
+      start[at] = Math.cos(angle) * far * (compact ? 0.9 : 1.6);
+      start[at + 1] = Math.sin(angle) * far * (compact ? 0.65 : 1);
+      start[at + 2] = (Math.random() - 0.5) * (compact ? 0.5 : 1.4);
     }
     const bits = new Uint32Array(start.buffer), nothing = new Uint32Array(total * 4);
     state = [0, 1].map(() => {
@@ -381,7 +382,8 @@ export function startField(canvas) {
   const drop = (made) => { if (made) textures.push({ goals: made.goals, tints: made.tints }); };
 
   function clearPad(box) {
-    const scale = Math.min(2, 1200 / Math.max(box.width, box.height));
+    const cap = compact ? 640 : 1200;
+    const scale = Math.min(compact ? 1.5 : 2, cap / Math.max(box.width, box.height));
     pad.canvas.width = Math.max(1, Math.round(box.width * scale));
     pad.canvas.height = Math.max(1, Math.round(box.height * scale));
     return scale;
@@ -446,7 +448,7 @@ export function startField(canvas) {
     const made = await make(shape, () => asked === shape.asked);
     if (!made) return;
     // The first one gathers from everywhere, once.
-    if (!root.hasAttribute("data-live")) since = 0;
+    if (!root.hasAttribute("data-live")) since = compact ? 0.55 : 0;
     if (shape.begins) {
       shape.begins = false;
       act = turn = 0;
@@ -467,8 +469,8 @@ export function startField(canvas) {
       const next = row.filter(({ fresh }) => !fresh).sort((a, b) => far(a) - far(b))[0];
       if (!next || over) break;
       if (next !== from && next !== to) {
-        if (performance.now() - scrollAt < 250) { await wait(120); continue; }
-        await new Promise((idle) => { (globalThis.requestIdleCallback ?? setTimeout)(idle); });
+        if (performance.now() - scrollAt < 350) { await wait(160); continue; }
+        await new Promise((idle) => { (globalThis.requestIdleCallback ?? setTimeout)(idle, 24); });
       }
       await form(next).catch(() => {});
     }
@@ -534,17 +536,18 @@ export function startField(canvas) {
   const EASE = [[1, 1], [0.75, 0.5], [0.5, 0.25]];
   let ease = 0, first = 0, done = false, took = [];
   function sharpen() {
-    ratio = Math.max(1, Math.min(devicePixelRatio || 1, 2) * EASE[ease][0]);
-    rows = most * EASE[ease][1];
+    const cap = compact ? 1 : 2;
+    ratio = Math.max(1, Math.min(devicePixelRatio || 1, cap) * EASE[ease][0]);
+    rows = Math.max(SIDE / 16, Math.round(most * EASE[ease][1]));
     canvas.width = Math.round(across * ratio);
     canvas.height = Math.round(tall * TALLER * ratio);
   }
   function keepUp(ms) {
-    if (done || took.push(ms) < 60) return;
+    if (done || took.push(ms) < 16) return;
     // The middle one: a pause while the page loads something says nothing about the drawing.
-    const usual = took.sort((a, b) => a - b)[30];
+    const usual = took.sort((a, b) => a - b)[8];
     took = [];
-    if (usual < 18.5) return;
+    if (usual < 20) return;
     first ||= usual;
     if (ease < EASE.length - 1) ease += 1;
     else {
@@ -604,10 +607,10 @@ export function startField(canvas) {
     gl.uniform3f(show.at("uView"), wide, TALLER, 2 * (scrolled - anchor - lead) / (tall * TALLER));
     gl.uniform2fv(show.at("uTilt"), tilt);
     // Fewer points are drawn larger. The ones on the wall behind are dimmed for it, or a phone shows blots.
-    const grown = Math.min(1.8, Math.sqrt(SIDE / rows));
-    gl.uniform1f(show.at("uDot"), ratio * 1.25 * grown * Math.max(1, tall / 1000));
-    gl.uniform1f(show.at("uBlur"), ratio * 9);
-    gl.uniform1f(show.at("uWall"), (day ? 0.14 : 0.5) / (grown * grown));
+    const grown = Math.min(1.65, Math.sqrt(SIDE / rows));
+    gl.uniform1f(show.at("uDot"), ratio * (compact ? 1.1 : 1.25) * grown * Math.max(1, tall / 1000));
+    gl.uniform1f(show.at("uBlur"), ratio * (compact ? 4.5 : 9));
+    gl.uniform1f(show.at("uWall"), (day ? 0.08 : 0.45) / (grown * grown));
     gl.uniform1f(show.at("uCover"), day ? 1 : first.cover + (second.cover - first.cover) * mixed);
     gl.uniform1f(show.at("uTime"), clock);
     gl.uniform2f(show.at("uThick"), first.thick, second.thick);
@@ -670,11 +673,12 @@ export function startField(canvas) {
 
   function tick(now) {
     frame = 0;
+    if (document.hidden) { last = 0; return; }
     const passed = last ? now - last : 16;
     // With nobody touching the page the points only breathe, and half the frames show that just as well.
-    const calm = since > 3 && active !== stage && performance.now() - Math.max(scrollAt, pointerAt) > 1500;
-    if (calm && last && passed < 28) { run(); return; }
-    const dt = Math.min(passed / 1000, 1 / 30);
+    const calm = since > 2.2 && active !== stage && performance.now() - Math.max(scrollAt, pointerAt) > 1200;
+    if (calm && last && passed < (compact ? 48 : 28)) { run(); return; }
+    const dt = Math.min(passed / 1000, 1 / 20);
     if (!choose(dt)) { last = 0; return; }
     if (last && !calm) keepUp(passed);
     last = now;
@@ -693,7 +697,7 @@ export function startField(canvas) {
   function prove() {
     if (proven || since < 1.4 || mixed % 1 || active === stage) return true;
     const x = active.center * ratio, y = canvas.height - (active.middle - anchor) * ratio;
-    const w = Math.round(Math.min(active.width, 400) * ratio), h = Math.round(Math.min(active.height, 200) * ratio);
+    const w = Math.max(16, Math.round(Math.min(active.width * ratio, 96))), h = Math.max(16, Math.round(Math.min(active.height * ratio, 48)));
     if (x < w / 2 || y < h / 2 || x + w / 2 > canvas.width || y + h / 2 > canvas.height) return true;
     proven = true;
     const seen = new Uint8Array(w * h * 4);
@@ -701,7 +705,7 @@ export function startField(canvas) {
     const day = isLight();
     let points = 0;
     for (let i = 0; i < seen.length; i += 4) if (day ? seen[i] < 160 : seen[i] > 100) points += 1;
-    if (points > w * h / 200 || gl.isContextLost()) return true;
+    if (points > Math.max(4, w * h / 200) || gl.isContextLost()) return true;
     giveUp();
     return false;
   }
@@ -719,6 +723,7 @@ export function startField(canvas) {
   }
 
   function run() {
+    if (document.hidden || over) return;
     frame ||= requestAnimationFrame(still.matches ? () => {
       frame = 0;
       // Every particle is put in its place and drawn once.
@@ -760,8 +765,15 @@ export function startField(canvas) {
     frame = 0;
     renew();
   });
-  // Anything that grows or shrinks moves what is below it.
-  new ResizeObserver(() => { measure(); run(); }).observe(document.body);
+  // Anything that grows or shrinks moves what is below it, batched to once per frame.
+  let measuring = 0;
+  new ResizeObserver(() => {
+    measuring ||= requestAnimationFrame(() => { measuring = 0; measure(); run(); });
+  }).observe(document.body);
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(frame); frame = 0; last = 0; }
+    else run();
+  });
   document.fonts.ready.then(() => { measure(); run(); renew(); });
 
   return {

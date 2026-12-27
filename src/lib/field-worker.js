@@ -56,7 +56,7 @@ function plot(many, { pixels, width, height, unit, wide, lift, ink, thick, day, 
     n += 1;
     if (!count || random() < 0.022) {
       // Dust: a few points stay loose, in front and behind, so the space has depth.
-      put(i, (random() - 0.5) * wide * 2.6, (random() - 0.5) * 2.4, (random() - 0.55) * 2.6, 1, DUST, day ? 70 : 110);
+      put(i, (random() - 0.5) * wide * 2.6, (random() - 0.5) * 2.4, (random() - 0.55) * 2.6, 1, DUST, day ? 45 : 110);
       continue;
     }
     const pixel = full[Math.floor(order[i] / total * count)], c = pixel * 4;

@@ -40,7 +40,9 @@ const frames = () => [...section.querySelectorAll("iframe")];
 const tell = (message) => { for (const frame of frames()) frame.contentWindow?.postMessage(message, location.origin); };
 
 // The pages of a set rest out of sight as they do in OBS when their source is hidden: they listen for OBS's own event.
-const rest = (frame) => frame.contentWindow?.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible: near } }));
+const rest = (frame) => frame.contentWindow?.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible: near && !document.hidden } }));
+const narrow = matchMedia("(width < 48rem)");
+const activeScreens = () => [...section.querySelectorAll("[data-screen]")].filter((screen) => !(narrow.matches && screen.dataset.screen === "tall"));
 
 async function show() {
   if (!ready) return;
@@ -55,7 +57,12 @@ async function show() {
   } catch { return; }
   if (wanted !== set) return;
   const start = encodeURIComponent(JSON.stringify({ lang, settings: settings(), loud }));
+  const shown = new Set(activeScreens());
   for (const screen of section.querySelectorAll("[data-screen]")) {
+    if (!shown.has(screen)) {
+      for (const old of screen.querySelectorAll("iframe")) old.remove();
+      continue;
+    }
     const tall = screen.dataset.screen === "tall" ? "-vertical" : "";
     const camera = screen.querySelector(".camera");
     const { x, y, w, h } = cameras[set][screen.dataset.screen], [width, height] = tall ? [1080, 1920] : [1920, 1080];
@@ -146,4 +153,6 @@ if (section) {
     ready = true;
     show();
   }, { rootMargin: "300px" }).observe(section);
+  narrow.addEventListener("change", () => { if (ready) show(); });
+  addEventListener("visibilitychange", () => { for (const frame of frames()) rest(frame); });
 }
