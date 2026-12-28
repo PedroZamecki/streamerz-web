@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { BUILTIN_OVERLAYS } from "../src/lib/catalog.js";
 import { localizedRoutes } from "../src/lib/i18n.js";
 import { FONT_FILES } from "../src/lib/templates.js";
@@ -1053,6 +1053,16 @@ test("the search box of a missing page speaks Portuguese", async ({ browser }) =
   await context.close();
 });
 
+// A guide's heading becomes an id too: "Search" once took the search box's, and Ctrl K broke on that page.
+test("no page gives two things the same id", async () => {
+  const pages = (await readdir("dist", { recursive: true })).filter((name) => name.endsWith(".html") && !name.startsWith("sets"));
+  expect(pages.length).toBeGreaterThan(100);
+  for (const name of pages) {
+    const ids = [...(await readFile("dist/" + name, "utf8")).matchAll(/<[a-z][^<>]*?\sid="([^"]+)"/gi)].map(([, id]) => id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i), name).toEqual([]);
+  }
+});
+
 test("a visitor downloads no words, sign-in or packager they don't use", async ({ page }) => {
   await page.route("**/api/pilot", (route) => route.fulfill({
     json: { enabled: true, url: "http://auth.test", key: "test-public-key" },
@@ -1092,7 +1102,8 @@ test("the overlay pages of the home page rest out of sight and carry on in sight
   await page.locator("#sets").scrollIntoViewIfNeeded();
   await page.locator('#sets [data-set="doodles"]').click();
   await expect(page.locator("#sets .screen.wide iframe")).toHaveCount(5);
-  await page.frameLocator('#sets .screen.wide iframe[data-page="background"]').locator("canvas").waitFor({ state: "attached" });
+  // The look before stays on screen until this one has loaded, so the frame is asked for by its set.
+  await page.frameLocator('#sets .screen.wide iframe[data-page="background"][src*="/doodles/"]').locator("canvas").waitFor({ state: "attached" });
   const drawn = () => {
     const background = page.frames().find((frame) => frame.url().includes("/doodles/background#"));
     return background.evaluate(async () => {

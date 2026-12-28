@@ -591,8 +591,8 @@
   .search-open:hover { background: var(--surface-2); color: var(--ink); }
   .search-open span { flex: 1; text-align: start; }
 
-  #search { inline-size: min(40rem, 100% - 2rem); margin-block-start: 12vh; border-radius: var(--radius-lg); overflow: hidden; }
-  #search::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(3px); }
+  #site-search { inline-size: min(40rem, 100% - 2rem); margin-block-start: 12vh; border-radius: var(--radius-lg); overflow: hidden; }
+  #site-search::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(3px); }
   .search-field { display: flex; align-items: center; gap: 0.75rem; padding: 0.35rem 1rem; border-block-end: 1px solid var(--rule); color: var(--muted); }
   .search-field input[type="search"] { flex: 1; min-block-size: 3rem; padding: 0; border: 0; outline: 0; background: none; font-size: 1.0625rem; }
   #search-list { display: grid; max-block-size: min(24rem, 60vh); padding: 0.4rem; overflow-y: auto; }
