@@ -184,7 +184,7 @@
   .chain li + li::before { content: ""; position: absolute; inset-inline-start: 1.375rem; inset-block: -0.8rem calc(50% + 1.375rem); inline-size: 2px; margin-inline-start: -1px; background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / 100% 0 var(--rule); transition: background-size 0.45s; }
   .chain .on { color: var(--ink); }
   .chain .on::before { background-size: 100% 100% !important; }
-  .chain .tile { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--surface); transition: background 0.3s 0.15s, color 0.3s 0.15s, scale 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s; }
+  .chain .tile { position: relative; z-index: 1; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border: 1px solid var(--rule); border-radius: var(--radius-lg); background: var(--surface); transition: background 0.3s 0.15s, color 0.3s 0.15s, scale 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s; }
   .chain .on:not(.when) .tile { background: var(--solid); color: var(--solid-ink); border-color: transparent; }
   .chain .on:not(.done, .when) .tile { scale: 1.14; }
   .chain .logo { inline-size: 1.5rem; block-size: 1.5rem; object-fit: contain; }
@@ -408,7 +408,9 @@
     .machine { grid-template-columns: 1fr; }
     .chain { grid-auto-flow: column; grid-template-columns: 1.35fr; grid-auto-columns: 1fr; gap: 0.25rem; min-block-size: 6.5rem; align-items: start; }
     .chain li { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: 0.4rem; min-block-size: 0; text-align: center; font-size: 0.75rem; }
-    .chain li + li::before { inset: 1.375rem calc(50% + 1.375rem) auto calc(-50% + 1.375rem); inline-size: auto; block-size: 2px; margin: 0; background-size: 0 100%; }
+    .chain li + li::before { inset: 1.375rem calc(50% + 1.375rem) auto calc(-50% - 0.25rem + 1.375rem); inline-size: auto; block-size: 2px; margin: 0; background-size: 0 100%; }
+    /* The first column is 1.35 times as wide, so the line back to it is longer. */
+    .chain li:nth-child(2)::before { inset-inline-start: calc(-67.5% - 0.25rem + 1.375rem); }
     .chain .said span { font-size: 0.6875rem; }
     /* A small stream needs bigger words on it. */
     .prop:not(.flash) { scale: 1.5; transform-origin: 0 0; }
