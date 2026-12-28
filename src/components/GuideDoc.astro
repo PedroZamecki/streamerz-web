@@ -21,7 +21,7 @@ const { html, title, sections } = renderDoc(doc.markdown, { path, tag: source.ta
 
 // What a search result says. A reference page is named after its group and lists what is in it.
 const listed = GUIDE_DOCS.find((item) => item.path === path);
-const group = title.replace(/\s*\((?:triggers|sub-actions)\)\s*$/i, "").replace(/^Integrations \/ /, "").replaceAll(" / ", " ");
+const group = title.replace(/\s*\((?:triggers|sub-actions|gatilhos|subações)\)\s*$/i, "").replace(/^(?:Integrations|Integrações) \/ /, "").replaceAll(" / ", " ");
 const pageTitle = listed ? t(listed.title)
   : t(path.includes("/triggers/") ? "{name}: triggers for stream automation" : "{name}: actions for stream automation", { name: group });
 const description = listed ? t(listed.text) : shorten(sections.join(", ") + ".");
@@ -39,7 +39,7 @@ const reference = path === "docs/reference/README.md"
       .sort()
       .map((file) => {
         const page = readDoc(source, file, locale)!;
-        const name = renderDoc(page.markdown, { path: file, tag: source.tag }).title.replace(/\s*\((?:triggers|sub-actions)\)\s*$/i, "");
+        const name = renderDoc(page.markdown, { path: file, tag: source.tag }).title.replace(/\s*\((?:triggers|sub-actions|gatilhos|subações)\)\s*$/i, "");
         return { href: guideRoute(file), name };
       }),
   }))
