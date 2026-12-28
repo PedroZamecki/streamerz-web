@@ -562,7 +562,16 @@ for (const width of [375, 1280]) {
     await page.goto("/guides/automation/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Criar uma automação");
     await page.goto("/guides/chat/");
-    await expect(page.getByText("Este guia ainda não foi traduzido.")).toBeVisible();
+    const chat = page.locator("[data-guide-body]");
+    const fallback = page.getByText("Este guia ainda não foi traduzido.");
+    if (await chat.getAttribute("lang") === "pt-BR") {
+      await expect(chat.getByRole("heading", { name: "Conta e busca do TikTok" })).toBeVisible();
+      await expect(fallback).toHaveCount(0);
+    } else {
+      // A release from before the translated guides still serves the English article.
+      await expect(chat).toHaveAttribute("lang", "en");
+      await expect(fallback).toBeVisible();
+    }
 
     await page.goto("/account/");
     await expect(page.locator("#notice")).toContainText("As contas estão fechadas por enquanto");
