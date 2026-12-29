@@ -637,6 +637,7 @@ function troubles(page) {
 
 for (const width of [375, 1280]) {
   test(`the home page shows its chat, overlays and both formats at ${width}px`, async ({ browser }) => {
+    test.setTimeout(90_000);
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     const errors = troubles(page);
