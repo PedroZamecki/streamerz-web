@@ -138,7 +138,13 @@ function heart(random) {
 /** It goes to the left: an engine and as many wagons as the window is wide. */
 const GROUND = -0.72;
 function train(random, wide) {
-  const k = 10, body = hex("#a565ff"), dark = hex("#5a468f"), gold = hex("#ffc233"), cream = hex("#fff2d6"), iron = hex("#6f6a85"), red = hex("#ff3358"), parts = [];
+  const k = 10 + 0.5 / 8, body = hex("#a565ff"), dark = hex("#5a468f"), gold = hex("#ffc233"), cream = hex("#fff2d6"), iron = hex("#6f6a85"), red = hex("#ff3358"), parts = [];
+  const wheel = (x, r, axleIdx, spokes, rimColor, spokeColor) => {
+    const which = 7 + (axleIdx + 0.5) / AXLES.length, y = GROUND + r;
+    parts.push([r * 1.15, () => { const turn = random() * TAU, far = r - random() * (r * 0.22); place(x + Math.cos(turn) * far, y + Math.sin(turn) * far, 0.33, 0, 0.2, 1, random() < 0.3 ? gold : rimColor, which); }]);
+    parts.push([r * 0.85, () => { const turn = Math.floor(random() * spokes) / spokes * TAU, far = random() * r; const side = (random() - 0.5) * 0.028; place(x + Math.cos(turn) * far - Math.sin(turn) * side, y + Math.sin(turn) * far + Math.cos(turn) * side, 0.32, 0, 0.2, 1, spokeColor, which); }]);
+    parts.push(tube("x", x, y, 0.33, r * 0.22, r * 0.22, 0.05, gold, which));
+  };
   parts.push(tube("x", -0.42, 0.02, 0, 0.27, 0.27, 1.12, body, k), tube("x", -1.06, 0.02, 0, 0.29, 0.285, 0.2, dark, k), ball(-1.16, 0.02, 0, 0.05, 0.24, 0.24, dark, k), tube("x", -1.21, 0.02, 0, 0.05, 0.05, 0.05, gold, k));
   for (const x of [-0.9, -0.5, -0.1]) parts.push(tube("x", x, 0.02, 0, 0.279, 0.279, 0.035, gold, k));
   parts.push(tube("y", -1.02, 0.43, 0, 0.075, 0.13, 0.3, dark, k), tube("y", -1.02, 0.58, 0, 0.145, 0.145, 0.045, gold, k), tube("y", -0.55, 0.32, 0, 0.09, 0.09, 0.12, gold, k), ball(-0.55, 0.38, 0, 0.09, 0.08, 0.09, gold, k), tube("y", -0.2, 0.31, 0, 0.05, 0.03, 0.12, gold, k));
@@ -147,19 +153,15 @@ function train(random, wide) {
   parts.push(box(0.38, -0.06, 0, 0.5, 0.42, 0.62, body, k), box(0.165, 0.33, 0, 0.07, 0.4, 0.62, body, k), box(0.595, 0.33, 0, 0.07, 0.4, 0.62, body, k), box(0.38, 0.56, 0, 0.62, 0.06, 0.74, gold, k), box(0.38, 0.17, 0.311, 0.36, 0.03, 0.02, gold, k));
   parts.push(box(-0.3, -0.27, 0, 1.75, 0.09, 0.5, dark, k), box(-1.17, -0.33, 0, 0.07, 0.13, 0.66, red, k));
   for (let i = 0; i < 6; i += 1) parts.push([0.05, () => { const u = random(), z = (i / 5 - 0.5) * 0.6; place(-1.2 - u * 0.2, -0.4 - u * 0.24 + random() * 0.015, z * (1 - u * 0.5) + random() * 0.03, -0.6, 0.4, 0.6, gold, k); }]);
-  AXLES.forEach(([x, r], i) => {
-    const which = 7 + (i + 0.5) / 8, y = GROUND + r;
-    parts.push([r * 1.1, () => { const turn = random() * TAU, far = r - random() * 0.045; place(x + Math.cos(turn) * far, y + Math.sin(turn) * far, 0.33, 0, 0.2, 1, random() < 0.3 ? gold : red, which); }]);
-    parts.push([r * 0.75, () => { const turn = Math.floor(random() * 8) / 8 * TAU, far = random() * r; const side = (random() - 0.5) * 0.03; place(x + Math.cos(turn) * far - Math.sin(turn) * side, y + Math.sin(turn) * far + Math.cos(turn) * side, 0.32, 0, 0.2, 1, gold, which); }]);
-    parts.push(tube("x", x, y, 0.33, 0.045, 0.045, 0.05, gold, which));
-  });
+  AXLES.slice(0, 4).forEach(([x, r], i) => wheel(x, r, i, 8, red, gold));
   parts.push(box(-0.12, GROUND + 0.235, 0.38, 1.1, 0.045, 0.03, cream, 8));
-  // The wagons carry the four platforms' colours.
+  // The wagons carry the four platforms' colours; each car and each wheel moves.
   const paints = ["#53fc18", "#ff0f3c", "#22dbe8", "#ffc233"].map(hex);
   for (let i = 0, x = 1.13; x < wide * 1.6 && i < 4; i += 1, x += 0.98) {
-    parts.push(box(x, -0.13, 0, 0.86, 0.6, 0.6, paints[i], k), box(x, 0.2, 0, 0.92, 0.05, 0.68, cream, k), box(x, -0.46, 0, 0.8, 0.07, 0.5, dark, k), box(x - 0.47, -0.3, 0, 0.1, 0.05, 0.08, iron, k));
-    for (const side of [-0.25, 0, 0.25]) parts.push([0.09, () => { place(x + side + (random() - 0.5) * 0.17, 0.02 + (random() - 0.5) * 0.19, 0.31, 0, 0.2, 1, cream, k); o.c = [255, 226, 150]; o.flat = true; }]);
-    for (const side of [-0.26, 0.26]) parts.push([0.2, () => { const turn = random() * TAU, far = Math.sqrt(random()) * 0.13; place(x + side + Math.cos(turn) * far, GROUND + 0.13 + Math.sin(turn) * far, 0.33, 0, 0.2, 1, far > 0.1 ? gold : far < 0.03 ? gold : iron, k); }]);
+    const car = 10 + (i + 1.5) / 8;
+    parts.push(box(x, -0.13, 0, 0.86, 0.6, 0.6, paints[i], car), box(x, 0.2, 0, 0.92, 0.05, 0.68, cream, car), box(x, -0.46, 0, 0.8, 0.07, 0.5, dark, car), box(x - 0.47, -0.3, 0, 0.1, 0.05, 0.08, iron, car));
+    for (const side of [-0.25, 0, 0.25]) parts.push([0.09, () => { place(x + side + (random() - 0.5) * 0.17, 0.02 + (random() - 0.5) * 0.19, 0.31, 0, 0.2, 1, cream, car); o.c = [255, 226, 150]; o.flat = true; }]);
+    for (const [s, side] of [-0.26, 0.26].entries()) wheel(x + side, 0.13, 4 + i * 2 + s, 6, iron, gold);
   }
   const long = wide * 3.4;
   for (const z of [0.33, -0.33]) parts.push([long * 0.07, () => place((random() - 0.5) * long, GROUND - 0.02 * random(), z + (random() - 0.5) * 0.04, 0, 1, 0.2, iron, 1)]);

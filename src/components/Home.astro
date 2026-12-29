@@ -46,18 +46,19 @@ const moments = [
     words: { gift: t("sent roses"), voice: t("Fifty roses! Thank you, lampgoblin."), goal: t("Rose goal") } },
   { id: "song", icon: "music", name: t("Song"), platform: "kick", who: "kiwi.exe", text: "!song midnight toast",
     steps: [["terminal", t("Read the command")], ["music", t("Play it on Spotify")], ["message-square", t("Answer in chat")]],
-    words: { answer: t("Playing Midnight Toast for kiwi.exe") } },
+    words: { answer: t("Playing Midnight Toast for kiwi.exe"), play: t("Play music"), stop: t("Stop music") } },
   { id: "spam", icon: "shield-check", name: t("Spam"), platform: "twitch", who: "fr33_v1ews", text: t("CHEAP VIEWERS >>>"),
     steps: [["message-square", t("Read every message")], ["shield-check", t("Spot the link")], ["trash-2", t("Delete it")], ["clock", t("Time them out")]],
     words: { out: t("out for 10 minutes") } },
   { id: "poll", icon: "chart-column", name: t("Poll"), platform: "youtube", who: "nyxhollow", text: t("!poll What's next?"),
     steps: [["chart-column", t("Ask every chat")], ["users", t("Count the votes together")], ["trophy", t("Pick the winner")]],
-    words: { ask: t("What's next?"), options: [t("One more game"), t("Horror night"), t("Cooking")] } },
+    words: { ask: t("What's next?"), hint: t("Click a bar to vote"), options: [t("One more game"), t("Horror night"), t("Cooking")] } },
   { id: "heart", icon: "activity", name: t("Heart rate"), platform: "", who: "141 bpm", text: t("from your watch"),
     steps: [["activity", t("Show the heartbeat")], ["zoom-in", t("Close in on the camera")], ["message-square", t("Tell the chat")]],
     words: { answer: t("141 bpm. Somebody hold their hand") } },
   { id: "brb", icon: "keyboard", name: t("Hotkey"), platform: "", who: "F9", text: t("one key for a break"),
-    steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]] },
+    steps: [["mic-off", t("Mute the mic")], ["layers", t("Switch the scene")], ["music", t("Play music")]],
+    words: { play: t("Play music"), stop: t("Stop music") } },
 ];
 
 // Asked in plain words. ask.js makes each one happen on a stream that starts empty.
@@ -79,7 +80,7 @@ const acts = [
   { id: "heart", icon: "activity", name: t("Heart rate"), platform: "", who: "141 bpm", text: t("from your watch"), so: t("Everyone sees your heart race.") },
   { id: "train", icon: "flame", name: t("Hype train"), platform: "twitch", who: t("Hype train"), text: t("reached level 5"), so: t("All aboard, with everyone who got it moving.") },
   { id: "words", platform: "youtube", who: "soupdragon", text: t("hi from my kitchen"), so: t("Any message can fill the screen.") },
-  { id: "camera", icon: "video", name: t("Your camera"), platform: "", who: t("You"), text: t("in thousands of lights"), so: t("The picture never leaves this page.") },
+  { id: "camera", icon: "video", name: t("Your camera"), platform: "", who: t("You"), text: t("live on this page"), so: t("The picture never leaves this page.") },
 ];
 // What sets something off and what it can do about it, in the words a streamer would use. Each opens its page in the guides.
 const whens = [
@@ -118,7 +119,7 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
       <h2 id="machine-title">{t("When this, do that.")}</h2>
       <p class="lead">{t("Choose what sets it off and everything that happens next. Pick one and watch the stream.")}</p>
       <div class="machine">
-        <div class="machine-stage" aria-hidden="true"><img src="/images/rift-16x9.webp" alt="" width="1920" height="1080" loading="lazy" /></div>
+        <div class="machine-stage"><img src="/images/rift-16x9.webp" alt="" width="1920" height="1080" loading="lazy" /></div>
         <ol class="chain">
           <li class="when on"><span class="tile"><Icon name="users" size={20} /></span><span class="said"><strong>{moments[0].who}</strong><span>{moments[0].text}</span></span></li>
           {moments[0].steps.map(([icon, label]) => <li class="on"><span class="tile"><Icon name={icon as any} size={20} /></span><span>{label}</span></li>)}
@@ -146,19 +147,34 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
     </div>
   </section>
 
-  <section class="act">
+  <section class="act" id="unified-chat">
     <h2>{t("Every chat in one place.")}</h2>
     <p class="lead">{t("Read, answer and moderate Twitch, Kick, YouTube and TikTok in one window.")}</p>
     <div class="shape" data-field="logos" data-pictures={platforms}>{platforms.split(" ").map((src) => <img {src} alt="" loading="lazy" />)}</div>
-    <ol id="feed" aria-hidden="true"></ol>
+    <div class="feed-box" data-feed-you={t("You")} data-feed-delete={t("Delete message")}>
+      <div class="feed-filters" role="group" aria-label={t("Filter by platform")}>
+        <button type="button" class="feed-pill" data-platform="all" aria-pressed="true">{t("All")}</button>
+        {(["twitch", "kick", "youtube", "tiktok"] as const).map((p) => (
+          <button type="button" class="feed-pill" data-platform={p} aria-pressed="false" aria-label={p[0].toUpperCase() + p.slice(1)} title={p[0].toUpperCase() + p.slice(1)}>
+            <img src={`/images/platforms/${p}.svg`} alt="" loading="lazy" />
+          </button>
+        ))}
+      </div>
+      <ol id="feed"></ol>
+      <form class="feed-reply">
+        <input type="text" maxlength="80" autocomplete="off" enterkeyhint="send" aria-label={t("Send a message")} placeholder={t("Send a message")} />
+      </form>
+    </div>
   </section>
 
   <section class="act" id="show" data-acts={JSON.stringify(acts)}>
     <h2>{t("Chat runs the show.")}</h2>
     <p class="lead">{t("What viewers type, send and do happens on your stream, for everyone to see.")}</p>
     <p class="cue"><img src={`/images/platforms/${acts[0].platform}.svg`} alt="" loading="lazy" /><b>{acts[0].who}</b> <span>{acts[0].text}</span></p>
-    <div class="shape" data-field="scene" aria-hidden="true"></div>
+    <div class="shape" data-field="scene"></div>
     <p class="so">{acts[0].so}</p>
+    <p class="camera-note" role="status" data-camera-note hidden></p>
+    <button type="button" class="btn stop-music" data-stop-music hidden><Icon name="square" size={14} /><span>{t("Stop music")}</span></button>
     <div class="deck" role="group" aria-label={t("Something happens")}>
       {acts.filter(({ icon }) => icon).map(({ id, icon, name }) => (
         <button type="button" class="key" data-act={id} aria-pressed="false"><Icon name={icon as any} size={22} /><span>{name}</span></button>
@@ -173,8 +189,16 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
       <p class="lead">{t("Scenes, chat and alerts that belong together. Pick a look and send yourself an alert.")}</p>
       <div class="console">
         <div class="set-stage">
-          <div class="screen wide" data-screen="wide"><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
-          <div class="screen tall" data-screen="tall"><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+          <div class="screen wide" data-screen="wide">
+            <div class="set-layer" data-layer><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+            <button type="button" class="preview-sound" data-loud aria-pressed="false" aria-label={t("Sound")} title={t("Sound")}>
+              <span class="sound-off"><Icon name="volume-x" size={16} /></span>
+              <span class="sound-on"><Icon name="volume-2" size={16} /></span>
+            </button>
+          </div>
+          <div class="screen tall" data-screen="tall">
+            <div class="set-layer" data-layer><div class="camera"><img src={`/images/cameras/${SET_CAMERAS[SETS[0].slug]}.webp`} alt="" width="1248" height="702" loading="lazy" /></div></div>
+          </div>
         </div>
         <div class="deck">
           <div role="group" aria-label={t("Look")}>
@@ -192,12 +216,12 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
             ))}
             <button type="button" class="key" data-own-camera aria-pressed="false" title={t("Stays on this page")}><Icon name="video" size={22} /><span>{t("Your camera")}</span></button>
           </div>
+          <p class="camera-note" role="status" data-camera-note hidden></p>
           <div role="group" aria-label={t("Send an alert")}>
             <span class="deck-name" aria-hidden="true">{t("Send an alert")}</span>
             {alerts.map(([kind, label, icon]) => (
               <button type="button" class="key" data-send={kind}><Icon name={icon} size={22} /><span>{label}</span></button>
             ))}
-            <button type="button" class="key" data-loud aria-pressed="false"><Icon name="volume-2" size={22} /><span>{t("Sound")}</span></button>
           </div>
           <div>
             <label class="deck-name" for="set-name">{t("Your channel")}</label>
@@ -213,9 +237,14 @@ const passing = [["triggers", t("When this happens"), whens], ["subactions", t("
     <div class="container">
       <h2 id="streams-title">{t("Two formats, one OBS.")}</h2>
       <p class="lead">{t("Stream wide and tall at the same time, each with a layout of its own.")}</p>
-      <div class="pair" aria-hidden="true">
+      <div class="pair">
         {[["wide", "16x9", 1920, 1080, t("Twitch, YouTube and Kick")], ["tall", "9x16", 1080, 1920, t("TikTok")]].map(([side, name, width, height, where]) => (
           <figure><div data-side={side}><img src={`/images/overworld-${name}.webp`} alt="" {width} {height} loading="lazy" /></div><figcaption>{where}</figcaption></figure>
+        ))}
+      </div>
+      <div class="deck streams-deck" role="group" aria-label={t("Send to both")}>
+        {alerts.map(([kind, label, icon]) => (
+          <button type="button" class="key" data-stream-send={kind}><Icon name={icon} size={20} /><span>{label}</span></button>
         ))}
       </div>
     </div>

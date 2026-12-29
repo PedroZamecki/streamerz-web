@@ -1,59 +1,27 @@
 // Starts the particles of a page, and lets chat play with them: somebody does something, the points act it out.
 // Left alone it goes from one to the next while it is on the screen.
-import { closeCamera, openCamera } from "./camera.js";
-import { startField } from "./field.js";
+import { attachCameraVideo, cameraErrorMessage, closeCamera, openCamera } from "./camera.js";
+import { isCompactDevice, startField } from "./field.js";
+import { iconEl } from "./icons.js";
+import { isMusicPlaying, onMusicChange, readSpectrum, startMusic, stopMusic } from "./music.js";
+import { startLiteShow } from "./show-lite.js";
 
 // Building them takes a moment: the page's own words are on screen first.
 await new Promise((painted) => { requestAnimationFrame(() => setTimeout(painted)); });
 
 const canvas = document.getElementById("field");
-const field = canvas && startField(canvas);
 const section = document.getElementById("show");
-
-// A short loop made on the spot; nothing to download. The bars follow what is really playing.
-let audio, ear, out;
-function song(seconds) {
-  audio ??= new AudioContext();
-  audio.resume();
-  ear ??= new AnalyserNode(audio, { fftSize: 256, smoothingTimeConstant: 0.72 });
-  out = new GainNode(audio, { gain: 0.16 });
-  out.connect(ear).connect(audio.destination);
-  const beat = 60 / 118, start = audio.currentTime + 0.05;
-  const play = (type, from, to, at, length, level) => {
-    const voice = new OscillatorNode(audio, { type, frequency: from }), gain = new GainNode(audio, { gain: 0 });
-    voice.frequency.exponentialRampToValueAtTime(to, at + length);
-    gain.gain.setValueAtTime(level, at);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    voice.connect(gain).connect(out);
-    voice.start(at);
-    voice.stop(at + length);
-  };
-  const chords = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]];
-  for (let i = 0; i * beat < seconds; i += 1) {
-    const at = start + i * beat, chord = chords[Math.floor(i / 4) % 4];
-    play("sine", 150, 42, at, 0.28, 1.6);
-    for (let k = 0; k < 4; k += 1) play("sawtooth", chord[k % 3] * (k === 3 ? 4 : 2), chord[k % 3] * (k === 3 ? 4 : 2) + 0.1, at + k * beat / 4, 0.16, 0.24);
-    play("square", chord[0] / 2, chord[0] / 2 + 0.1, at + beat / 2, 0.22, 0.4);
-    play("triangle", 7200, 5200, at + beat / 2, 0.05, 0.5);
-  }
-  out.gain.setValueAtTime(0.16, start + seconds - 0.6);
-  out.gain.linearRampToValueAtTime(0, start + seconds);
-}
-function hush() {
-  out?.gain.cancelScheduledValues(0);
-  out?.gain.setTargetAtTime(0, audio.currentTime, 0.05);
-  // Nothing of it goes on running.
-  if (audio) setTimeout(() => { if (section.dataset.act !== "song") audio.suspend(); }, 400);
-}
+const compact = isCompactDevice();
+const field = canvas && startField(canvas);
+const stage = field || (compact && section ? startLiteShow(section.querySelector(".shape")) : null);
 
 const heard = new Uint8Array(128);
 function sound(act, bars) {
-  const loud = out && audio.state === "running" && out.gain.value > 0.01;
-  if (loud) ear.getByteFrequencyData(heard);
+  const loud = isMusicPlaying("show") && readSpectrum(heard);
   for (let i = 0; i < bars.length; i += 1) {
     // The same notes go around twice, from the lowest in front to the highest at the back.
-    const place = Math.abs(i / bars.length * 2 - 1), beat = Math.exp(-((act * 1.97) % 1) * 3.2);
-    const tall = loud ? Math.min(1, heard[Math.floor(2 + (1 - place) ** 1.35 * 70)] / 255 * (0.85 + (1 - place) * 0.6)) ** 1.5
+    const place = Math.abs(i / bars.length * 2 - 1), beat = Math.exp(-((act * 1.9) % 1) * 3.2);
+    const tall = loud ? Math.min(1, heard[Math.floor(2 + (1 - place) ** 1.35 * 70)] / 255 * (0.9 + (1 - place) * 0.6)) ** 1.4
       : 0.1 + 0.5 * Math.abs(Math.sin(place * 11 + act * 2.1) * Math.cos(place * 5 - act * 1.3)) + 0.42 * beat * place * place;
     bars[i] += ((act < 0.6 ? 0.02 : 0.05 + tall * 0.95) - bars[i]) * 0.35;
   }
@@ -98,13 +66,49 @@ const pump = (part) => Math.exp(-part * 7);
 const beating = (act) => { const part = (act * 141 / 60) % 1; return [0, pump(part) + 0.55 * pump((part + 0.74) % 1)]; };
 const purple = [145, 70, 255], still = matchMedia("(prefers-reduced-motion: reduce)");
 
-if (field && section) {
-  addEventListener("field:gone", () => section.remove());
+if (stage && section) {
+  if (field) addEventListener("field:gone", () => section.remove());
   const acts = Object.fromEntries(JSON.parse(section.dataset.acts).map((act) => [act.id, act]));
   const cue = section.querySelector(".cue"), so = section.querySelector(".so"), input = section.querySelector("input");
+  const shapeBox = section.querySelector(".shape");
+  const cameraNote = section.querySelector("[data-camera-note]");
+  const stopBtn = section.querySelector("[data-stop-music]");
   const keys = [...section.querySelectorAll("[data-act]")], ALONE = ["raid", "song", "wheel", "rose", "words", "train", "heart"];
   const [logo, who, text] = cue.children;
+  const portuguese = document.documentElement.lang.startsWith("pt");
   let next = 0, timer = 0, later = 0, near = false, spins = 0;
+
+  const setCameraNote = (message = "") => {
+    if (!cameraNote) return;
+    cameraNote.textContent = message;
+    cameraNote.hidden = !message;
+  };
+  const clearCameraPreview = () => {
+    shapeBox?.querySelector(".camera-stage")?.remove();
+  };
+  const mountCameraPreview = (stream) => {
+    if (!shapeBox) return;
+    clearCameraPreview();
+    const frame = document.createElement("div");
+    frame.className = "camera-stage";
+    attachCameraVideo(frame, stream);
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.className = "camera-stop";
+    const label = portuguese ? "Parar câmera" : "Stop camera";
+    stop.setAttribute("aria-label", label);
+    stop.title = label;
+    stop.append(iconEl("x", 16));
+    stop.addEventListener("click", () => closeCamera());
+    frame.append(stop);
+    shapeBox.append(frame);
+  };
+
+  const syncMusicUi = () => {
+    const active = isMusicPlaying("show");
+    if (stopBtn) stopBtn.hidden = !active;
+  };
+  onMusicChange(syncMusicUi);
 
   const SCENES = {
     raid: () => ({ model: "crowd", glow: purple }),
@@ -131,7 +135,9 @@ if (field && section) {
 
   function show(id, scene, words) {
     clearTimeout(later);
-    if (section.dataset.act === "song") hush();
+    setCameraNote("");
+    if (id !== "song") stopMusic("show");
+    if (id !== "camera") clearCameraPreview();
     if (section.dataset.act === "camera" && id !== "camera") closeCamera();
     section.dataset.act = id;
     const act = acts[id];
@@ -143,33 +149,55 @@ if (field && section) {
     say(so, act.so);
     so.style.removeProperty("--late");
     for (const key of keys) key.setAttribute("aria-pressed", String(key.dataset.act === id));
-    field.play(scene ?? SCENES[id](words ?? act.text));
+    stage.play(scene ?? SCENES[id](words ?? act.text));
   }
 
-  // One after the other, until somebody plays; then it waits for them to be done. With reduced motion the first stays.
+  // One after the other, until somebody plays; then it waits for them to be done.
+  // Never auto-advances while the visitor is actively listening to the song or using their camera.
   function go(after) {
     clearTimeout(timer);
-    if (!near || (still.matches && section.dataset.act) || document.hidden || section.dataset.act === "camera" || document.activeElement === input) return;
+    if (!near || (still.matches && section.dataset.act) || document.hidden || section.dataset.act === "camera" || isMusicPlaying("show") || document.activeElement === input) return;
     timer = setTimeout(() => { show(ALONE[next % ALONE.length]); next += 1; go(8200); }, after);
   }
+
+  stopBtn?.addEventListener("click", () => {
+    stopMusic("show");
+    go(8000);
+  });
 
   for (const key of keys) {
     key.addEventListener("click", async () => {
       const id = key.dataset.act;
       clearTimeout(timer);
+      if (id === "song") {
+        if (section.dataset.act === "song" && isMusicPlaying("show")) {
+          stopMusic("show");
+          return go(8000);
+        }
+        show("song");
+        startMusic("show");
+        next = ALONE.indexOf("song") + 1;
+        return;
+      }
       if (id !== "camera") {
         show(id);
-        if (id === "song") song(9);
         next = ALONE.indexOf(id) + 1;
         return go(14000);
       }
       if (section.dataset.act === "camera") return closeCamera();
-      const video = await openCamera().catch(() => null);
-      if (video) show("camera", { video, glow: [120, 160, 255] });
+      setCameraNote("");
+      try {
+        const video = await openCamera();
+        mountCameraPreview(video.srcObject);
+        show("camera", { blank: true, glow: [120, 160, 255] });
+      } catch (err) {
+        setCameraNote(cameraErrorMessage(err));
+      }
       return go(8000);
     });
   }
   addEventListener("camera:closed", () => {
+    clearCameraPreview();
     if (section.dataset.act !== "camera") return;
     section.dataset.act = "";
     show("words", undefined, acts.camera.who);
@@ -189,8 +217,12 @@ if (field && section) {
   input.addEventListener("blur", () => go(8000));
   new IntersectionObserver((entries) => {
     near = entries.at(-1).isIntersecting;
-    if (!near && section.dataset.act === "song") hush();
+    stage.setActive?.(near);
+    if (!near) stopMusic("show");
     go(section.dataset.act ? 6000 : 0);
-  }, { threshold: 0.35 }).observe(section);
-  addEventListener("visibilitychange", () => go(4000));
+  }, { threshold: 0.25 }).observe(section);
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) stopMusic("show");
+    else go(4000);
+  });
 } else section?.remove();

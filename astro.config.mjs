@@ -3,6 +3,7 @@ import { siteOrigin } from "./src/lib/site.js";
 import { localizedRoutes } from "./src/lib/i18n.js";
 import { LOCALE_PREFIX } from "./src/lib/locale.js";
 import { languageDevPlugin } from "./dev/language-plugin.mjs";
+import { publicPagesPlugin } from "./dev/pages-plugin.mjs";
 
 const apiTarget = process.env.DEV_API_ORIGIN || "http://127.0.0.1:18787";
 
@@ -31,7 +32,7 @@ export default defineConfig({
   // Everything linked, nothing inlined: pages hold under script-src 'self' and need no inline styles.
   build: { inlineStylesheets: "never" },
   vite: {
-    plugins: [languageDevPlugin()],
+    plugins: [publicPagesPlugin(), languageDevPlugin()],
     build: { assetsInlineLimit: 0 },
     server: {
       proxy: {

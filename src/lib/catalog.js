@@ -43,6 +43,21 @@ export const BUILTIN_OVERLAYS = [
     summary: "A pixel town where the people in chat are the villagers.",
   },
   {
+    slug: "theme-liner-notes", name: "Liner Notes", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "Vinyl, tape and printed sleeves. Every alert is a new side of the record.",
+  },
+  {
+    slug: "theme-mission-control", name: "Mission Control", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A flight desk with a paper plan, switches and radio calls from chat.",
+  },
+  {
+    slug: "theme-night-market", name: "Night Market", category: "sets",
+    platforms: ["twitch", "kick", "youtube", "tiktok"],
+    summary: "A ramen counter at dusk: swaying lanterns, steam and chat on order slips.",
+  },
+  {
     slug: "theme-meadow", name: "Meadow", category: "sets",
     platforms: ["twitch", "kick", "youtube", "tiktok"],
     summary: "A hillside cottage, wildflowers and drifting petals.",

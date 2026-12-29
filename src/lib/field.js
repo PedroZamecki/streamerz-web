@@ -78,7 +78,7 @@ void main() {
     return;
   }
 
-  float ready = clamp(((wall ? uSince : min(uSince, uAct)) - seed * .5) / .75, 0., 1.);
+  float ready = clamp(((wall ? uSince : min(uSince, uAct)) - seed * .35) / .5, 0., 1.);
   ready *= ready;
   float pull = mix(3., wall ? 46. : 78., ready), drag = mix(2.2, wall ? 9. : 13.5, ready);
   vec3 force = (aim - pos.xyz) * pull;
@@ -102,12 +102,13 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 uniform usampler2D uPos;
-uniform sampler2D uTint, uTintNext, uGoal, uNext, uCamera;
+uniform sampler2D uTint, uTintNext, uGoal, uNext;
 uniform vec2 uTilt, uThick;
 uniform vec3 uView;
 uniform float uDot, uBlur, uWall, uTime, uMix, uAct, uTurn, uBeat, uSize;
 uniform vec4 uPointer, uPlace, uLean, uGlow;
-uniform vec2 uSeen, uSpot, uAxles[4];
+uniform vec2 uSpot;
+uniform vec3 uAxles[${AXLES.length}];
 uniform float uBars[${BARS}];
 out vec4 vTint;
 out float vSize;
@@ -130,15 +131,23 @@ vec4 moved(vec4 goal) {
     p += mix(vec3(0., .12, 0.) * uSize, way, out_);
     seen = out_ * smoothstep(0., .08, down) * smoothstep(1., .9, down);
   } else if (kind == 6) p *= 1. + uBeat * .11;
-  else if (kind == 7) { vec2 hub = uAxles[int(f * 8.)] * uSize; p.xy = hub + spun(p.xy - hub, uTurn); }
+  else if (kind == 7) {
+    vec3 axle = uAxles[clamp(int(f * ${AXLES.length}.), 0, ${AXLES.length - 1})];
+    vec2 hub = axle.xy * uSize;
+    p.xy = hub + spun(p.xy - hub, uTurn * axle.z);
+  }
   else if (kind == 8) p.xy += vec2(cos(uTurn), sin(uTurn)) * .12 * uSize;
   else if (kind == 9) {
     float up = fract(f + uTime * .3);
     p = p * (.4 + up * 2.4) + vec3(-1.02 + up * up * 1.5, .62 + sqrt(up) * .62 + sin(up * 9. + f * 20.) * .03, sin(f * 40.) * up * .2) * uSize;
     seen = (1. - up) * smoothstep(0., .05, up) * smoothstep(1.2, 2.4, uAct);
-  } else if (kind == 10) p.y += sin(uTime * 13. + goal.x * 2.) * .004 * uSize;
+  } else if (kind == 10) {
+    float car = floor(f * 8.);
+    float phase = uTurn * 1.6 - car * 1.25;
+    p.y += (sin(phase) * .018 + abs(sin(phase * .5)) * .012) * uSize;
+    p.x += cos(phase) * .006 * uSize;
+  }
   else if (kind == 11) p.x += mod(uTurn * .235, .26) * uSize;
-  else if (kind == 12) p.z += (dot(texture(uCamera, .5 - p.xy / uSeen).rgb, vec3(.3, .59, .11)) - .45) * .55;
   return vec4(p, seen);
 }
 void main() {
@@ -159,7 +168,6 @@ void main() {
     vec4 now = moved(goal);
     p += now.xyz - goal.xyz;
     seen = now.w;
-    if (goal.w >= 12.) tint.rgb = texture(uCamera, .5 - goal.xy / uSeen).rgb;
   }
   vec2 tilt = uTilt + (wall ? vec2(0) : second ? uLean.zw : uLean.xy);
   p.xz = spun(p.xz, tilt.x);
@@ -169,7 +177,7 @@ void main() {
   float zoom = ${FAR.toFixed(1)} / max(depth, .05);
   gl_Position = vec4(p.x * zoom / uView.x, p.y * zoom / uView.y - uView.z, 0., 1.);
   float size = uDot * zoom * (wall ? .8 : thick > 0. ? 1. : 1.55);
-  float soft = size + max(0., abs(p.z) - .05) * uBlur * zoom * (wall || thick > 0. ? 1. : .06);
+  float soft = min(size + max(0., abs(p.z) - .05) * uBlur * zoom * (wall || thick > 0. ? 1. : .06), uDot * 7.5);
   vSize = max(soft, 1.);
   gl_PointSize = depth < .3 ? 0. : vSize;
   // Light falls from above and a glint crosses now and then; the back of a shape is in its own shadow.
@@ -220,8 +228,17 @@ function program(gl, vertex, fragment) {
   return { made, at: (name) => (places[name] ??= gl.getUniformLocation(made, name)) };
 }
 
-/** Starts the field on a canvas. Answers whether this browser can run it. */
+/** True on phones and coarse-pointer viewports where crisp real text and a lightweight 2D stage win. */
+export function isCompactDevice() {
+  return innerWidth < 768 || matchMedia("(pointer: coarse)").matches;
+}
+
+/** Starts the field on a canvas. Answers whether this browser should run the full WebGL particle field. */
 export function startField(canvas) {
+  if (isCompactDevice()) {
+    canvas.hidden = true;
+    return false;
+  }
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
   if (!gl || typeof Worker !== "function") return false;
 
@@ -234,16 +251,17 @@ export function startField(canvas) {
   const pictures = new Map();
 
   let move, show, state;
-  const most = innerWidth < 700 ? SIDE / 4 : SIDE;
+  const compact = innerWidth < 700 || matchMedia("(pointer: coarse)").matches;
+  const most = compact ? SIDE / 8 : SIDE;
   const total = most * SIDE;
   let rows = most;
   let across = 1, wide = 1, tall = 1, ratio = 1, lead = 0, anchor = NaN, before = 0;
-  let active = null, since = 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
+  let active = null, since = compact ? 0.55 : 0, clock = 0, last = 0, frame = 0, flip = 0, proven = false, over = false;
   // The two shapes the window is between, how far along, and where that was when the particles were last moved.
   let from = null, to = null, mixed = 0, lean = 0, scrollAt = -1e3, pointerAt = -1e3, placed = null;
   let tilt = [0, 0];
   // The scene chat asked for: how long it has been on, how far it has turned, its beat and what the bars show.
-  let act = 99, turn = 0, beat = 0, cameraTexture;
+  let act = 99, turn = 0, beat = 0;
   const bars = new Float32Array(BARS).fill(0.1), glow = [0, 0, 0, 0], stage = shapes.find(({ element }) => element.dataset.field === "scene");
   const pointer = { x: 9, y: 9, force: 0, wanted: 0 };
 
@@ -265,9 +283,9 @@ export function startField(canvas) {
     const start = new Float32Array(total * 4);
     for (let at = 0; at < start.length; at += 4) {
       const angle = Math.random() * 6.283, far = 0.3 + Math.random() * 2.4;
-      start[at] = Math.cos(angle) * far * 1.6;
-      start[at + 1] = Math.sin(angle) * far;
-      start[at + 2] = (Math.random() - 0.6) * 2.2;
+      start[at] = Math.cos(angle) * far * (compact ? 0.9 : 1.6);
+      start[at + 1] = Math.sin(angle) * far * (compact ? 0.65 : 1);
+      start[at + 2] = (Math.random() - 0.5) * (compact ? 0.5 : 1.4);
     }
     const bits = new Uint32Array(start.buffer), nothing = new Uint32Array(total * 4);
     state = [0, 1].map(() => {
@@ -280,8 +298,6 @@ export function startField(canvas) {
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("framebuffer");
       return { pos, vel, buffer };
     });
-    cameraTexture = texture(gl.RGBA8, gl.UNSIGNED_BYTE, null);
-    for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR);
     gl.bindVertexArray(gl.createVertexArray());
     textures = [];
     placed = null;
@@ -381,14 +397,15 @@ export function startField(canvas) {
   const drop = (made) => { if (made) textures.push({ goals: made.goals, tints: made.tints }); };
 
   function clearPad(box) {
-    const scale = Math.min(2, 1200 / Math.max(box.width, box.height));
+    const cap = compact ? 640 : 1200;
+    const scale = Math.min(compact ? 1.5 : 2, cap / Math.max(box.width, box.height));
     pad.canvas.width = Math.max(1, Math.round(box.width * scale));
     pad.canvas.height = Math.max(1, Math.round(box.height * scale));
     return scale;
   }
 
   /** What a scene is made of, as places for the points. */
-  async function makeScene({ words, wheel, model, video }, box, wanted) {
+  async function makeScene({ words, wheel, model, blank }, box, wanted) {
     const size = Math.min(box.height, box.width / 1.1) / 2 * unit();
     let data, look = { thick: 0, cover: 1, size, seen: [1, 1] };
     if (words || wheel) {
@@ -400,10 +417,8 @@ export function startField(canvas) {
       look = { ...look, thick: words ? 0.16 : 0.1, cover: words ? 0.55 : 1 };
       data = await ask({ width, height, unit: unit() * box.width / width, thick: look.thick, wheel: words ? 0 : Math.min(width, height) * 0.449, ink: words && (isLight() ? [9, 9, 11] : [250, 250, 250]) },
         pad.getImageData(0, 0, width, height).data.buffer);
-    } else if (video) {
-      const high = size * 1.85, across = Math.min(high * video.videoWidth / video.videoHeight, box.width * unit());
-      look.seen = [across, across * video.videoHeight / video.videoWidth];
-      data = await ask({ camera: look.seen }, new ArrayBuffer(0));
+    } else if (blank) {
+      data = await ask({ blank: true }, new ArrayBuffer(0));
     } else {
       data = await ask({ model, size }, new ArrayBuffer(0));
       look.lean = [data.lean.yaw, data.lean.pitch];
@@ -446,7 +461,7 @@ export function startField(canvas) {
     const made = await make(shape, () => asked === shape.asked);
     if (!made) return;
     // The first one gathers from everywhere, once.
-    if (!root.hasAttribute("data-live")) since = 0;
+    if (!root.hasAttribute("data-live")) since = compact ? 0.55 : 0;
     if (shape.begins) {
       shape.begins = false;
       act = turn = 0;
@@ -454,6 +469,7 @@ export function startField(canvas) {
     drop(shape.plain);
     shape.plain = made;
     root.dataset.live = "";
+    if (ease === 0) root.dataset.liveText = "";
     run();
   }
 
@@ -467,8 +483,11 @@ export function startField(canvas) {
       const next = row.filter(({ fresh }) => !fresh).sort((a, b) => far(a) - far(b))[0];
       if (!next || over) break;
       if (next !== from && next !== to) {
-        if (performance.now() - scrollAt < 250) { await wait(120); continue; }
-        await new Promise((idle) => { (globalThis.requestIdleCallback ?? setTimeout)(idle); });
+        if (performance.now() - scrollAt < 350) { await wait(160); continue; }
+        await new Promise((idle) => {
+          if (globalThis.requestIdleCallback) requestIdleCallback(idle);
+          else setTimeout(idle, 24);
+        });
       }
       await form(next).catch(() => {});
     }
@@ -534,17 +553,20 @@ export function startField(canvas) {
   const EASE = [[1, 1], [0.75, 0.5], [0.5, 0.25]];
   let ease = 0, first = 0, done = false, took = [];
   function sharpen() {
-    ratio = Math.max(1, Math.min(devicePixelRatio || 1, 2) * EASE[ease][0]);
-    rows = most * EASE[ease][1];
+    const cap = compact ? 1 : 2;
+    ratio = Math.max(1, Math.min(devicePixelRatio || 1, cap) * EASE[ease][0]);
+    rows = Math.max(SIDE / 16, Math.round(most * EASE[ease][1]));
     canvas.width = Math.round(across * ratio);
     canvas.height = Math.round(tall * TALLER * ratio);
+    if (ease > 0) delete root.dataset.liveText;
+    else if (root.hasAttribute("data-live")) root.dataset.liveText = "";
   }
   function keepUp(ms) {
-    if (done || took.push(ms) < 60) return;
+    if (done || took.push(ms) < 16) return;
     // The middle one: a pause while the page loads something says nothing about the drawing.
-    const usual = took.sort((a, b) => a - b)[30];
+    const usual = took.sort((a, b) => a - b)[8];
     took = [];
-    if (usual < 18.5) return;
+    if (usual < 20) return;
     first ||= usual;
     if (ease < EASE.length - 1) ease += 1;
     else {
@@ -604,10 +626,10 @@ export function startField(canvas) {
     gl.uniform3f(show.at("uView"), wide, TALLER, 2 * (scrolled - anchor - lead) / (tall * TALLER));
     gl.uniform2fv(show.at("uTilt"), tilt);
     // Fewer points are drawn larger. The ones on the wall behind are dimmed for it, or a phone shows blots.
-    const grown = Math.min(1.8, Math.sqrt(SIDE / rows));
-    gl.uniform1f(show.at("uDot"), ratio * 1.25 * grown * Math.max(1, tall / 1000));
-    gl.uniform1f(show.at("uBlur"), ratio * 9);
-    gl.uniform1f(show.at("uWall"), (day ? 0.14 : 0.5) / (grown * grown));
+    const grown = Math.min(1.65, Math.sqrt(SIDE / rows));
+    gl.uniform1f(show.at("uDot"), ratio * (compact ? 1.1 : 1.25) * grown * Math.max(1, tall / 1000));
+    gl.uniform1f(show.at("uBlur"), ratio * (compact ? 4.5 : 9));
+    gl.uniform1f(show.at("uWall"), (day ? 0.08 : 0.45) / (grown * grown));
     gl.uniform1f(show.at("uCover"), day ? 1 : first.cover + (second.cover - first.cover) * mixed);
     gl.uniform1f(show.at("uTime"), clock);
     gl.uniform2f(show.at("uThick"), first.thick, second.thick);
@@ -620,13 +642,8 @@ export function startField(canvas) {
       gl.uniform1f(show.at("uTurn"), turn);
       gl.uniform1f(show.at("uBeat"), beat);
       gl.uniform1f(show.at("uSize"), scene.size);
-      gl.uniform2fv(show.at("uSeen"), scene.seen);
-      gl.uniform2fv(show.at("uAxles"), AXLES.flatMap(([x, r]) => [x, r - 0.72]));
+      gl.uniform3fv(show.at("uAxles"), AXLES.flatMap(([x, r]) => [x, r - 0.72, 0.235 / r]));
       gl.uniform1fv(show.at("uBars"), bars);
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, cameraTexture);
-      gl.uniform1i(show.at("uCamera"), 6);
-      if (stage.scene.video?.readyState > 1) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, stage.scene.video);
     }
     gl.uniform2fv(show.at("uSpot"), stage ? at(stage) : [0, 0]);
     gl.uniform4fv(show.at("uGlow"), glow);
@@ -670,11 +687,12 @@ export function startField(canvas) {
 
   function tick(now) {
     frame = 0;
+    if (document.hidden) { last = 0; return; }
     const passed = last ? now - last : 16;
     // With nobody touching the page the points only breathe, and half the frames show that just as well.
-    const calm = since > 3 && active !== stage && performance.now() - Math.max(scrollAt, pointerAt) > 1500;
-    if (calm && last && passed < 28) { run(); return; }
-    const dt = Math.min(passed / 1000, 1 / 30);
+    const calm = since > 2.2 && active !== stage && performance.now() - Math.max(scrollAt, pointerAt) > 1200;
+    if (calm && last && passed < (compact ? 48 : 28)) { run(); return; }
+    const dt = Math.min(passed / 1000, 1 / 20);
     if (!choose(dt)) { last = 0; return; }
     if (last && !calm) keepUp(passed);
     last = now;
@@ -693,7 +711,7 @@ export function startField(canvas) {
   function prove() {
     if (proven || since < 1.4 || mixed % 1 || active === stage) return true;
     const x = active.center * ratio, y = canvas.height - (active.middle - anchor) * ratio;
-    const w = Math.round(Math.min(active.width, 400) * ratio), h = Math.round(Math.min(active.height, 200) * ratio);
+    const w = Math.max(16, Math.round(Math.min(active.width * ratio, 96))), h = Math.max(16, Math.round(Math.min(active.height * ratio, 48)));
     if (x < w / 2 || y < h / 2 || x + w / 2 > canvas.width || y + h / 2 > canvas.height) return true;
     proven = true;
     const seen = new Uint8Array(w * h * 4);
@@ -701,7 +719,7 @@ export function startField(canvas) {
     const day = isLight();
     let points = 0;
     for (let i = 0; i < seen.length; i += 4) if (day ? seen[i] < 160 : seen[i] > 100) points += 1;
-    if (points > w * h / 200 || gl.isContextLost()) return true;
+    if (points > Math.max(4, w * h / 200) || gl.isContextLost()) return true;
     giveUp();
     return false;
   }
@@ -715,10 +733,12 @@ export function startField(canvas) {
     worker.terminate();
     canvas.hidden = true;
     delete root.dataset.live;
+    delete root.dataset.liveText;
     dispatchEvent(new Event("field:gone"));
   }
 
   function run() {
+    if (document.hidden || over) return;
     frame ||= requestAnimationFrame(still.matches ? () => {
       frame = 0;
       // Every particle is put in its place and drawn once.
@@ -760,8 +780,15 @@ export function startField(canvas) {
     frame = 0;
     renew();
   });
-  // Anything that grows or shrinks moves what is below it.
-  new ResizeObserver(() => { measure(); run(); }).observe(document.body);
+  // Anything that grows or shrinks moves what is below it, batched to once per frame.
+  let measuring = 0;
+  new ResizeObserver(() => {
+    measuring ||= requestAnimationFrame(() => { measuring = 0; measure(); run(); });
+  }).observe(document.body);
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(frame); frame = 0; last = 0; }
+    else run();
+  });
   document.fonts.ready.then(() => { measure(); run(); renew(); });
 
   return {

@@ -1,6 +1,6 @@
 // The search box of every page (Ctrl K or /). Its list is fetched the first time it opens and kept in memory.
 const lang = document.documentElement.lang === "pt-BR" ? "pt-BR" : "en";
-const dialog = document.getElementById("search");
+const dialog = document.getElementById("site-search");
 const input = dialog?.querySelector("input");
 const list = dialog?.querySelector("[role=listbox]");
 const note = dialog?.querySelector("[data-search-note]");

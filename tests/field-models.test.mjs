@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build, MODELS } from "../src/lib/field-models.js";
+import { AXLES } from "../src/lib/field-size.js";
 
 const MANY = 8192, WALL = 4;
-function made(name, day) {
+function made(name, day, wide = 1.6) {
   let seed = 7;
   const points = [];
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const lean = build(name, { many: MANY, wall: WALL, wide: 1.6, size: 0.8, day, random, put: (i, x, y, z, kind, rgb, alpha) => points.push([i, x, y, z, kind, ...rgb, alpha]) });
+  const lean = build(name, { many: MANY, wall: WALL, wide, size: 0.8, day, random, put: (i, x, y, z, kind, rgb, alpha) => points.push([i, x, y, z, kind, ...rgb, alpha]) });
   return { points, lean };
 }
 
@@ -28,3 +29,21 @@ for (const name of Object.keys(MODELS)) {
     }
   });
 }
+
+test("every car and every wheel of the hype train has its own movement", () => {
+  // Wide enough for the engine and all 4 wagons (12 axles total).
+  const { points } = made("train", false, 2.8);
+  const axles = new Set();
+  const cars = new Set();
+  for (const [, , , , kind] of points) {
+    if (kind >= 7 && kind < 8) axles.add(Math.floor((kind - 7) * AXLES.length));
+    if (kind >= 10 && kind < 11) cars.add(Math.floor((kind - 10) * 8));
+  }
+  assert.equal(AXLES.length, 12);
+  for (let i = 0; i < AXLES.length; i += 1) {
+    assert.ok(axles.has(i), `axle ${i} has spinning wheel points`);
+  }
+  for (let car = 0; car < 5; car += 1) {
+    assert.ok(cars.has(car), `car ${car} has animated body points`);
+  }
+});

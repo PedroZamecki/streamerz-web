@@ -27,7 +27,7 @@
     root.lang = localeFor(savedChoice());
     if (root.lang === "pt-BR") {
       const labels = JSON.parse(document.getElementById("fallback-labels").dataset.pt);
-      for (const item of document.querySelectorAll(".site-header *, .site-footer *, .skip-link, #search, #search *")) {
+      for (const item of document.querySelectorAll(".site-header *, .site-footer *, .skip-link, #site-search, #site-search *")) {
         if (!item.childElementCount && Object.hasOwn(labels, item.textContent)) {
           item.textContent = labels[item.textContent];
         }

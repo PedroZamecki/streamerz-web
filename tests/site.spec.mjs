@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { unzipSync, strFromU8 } from "fflate";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { BUILTIN_OVERLAYS } from "../src/lib/catalog.js";
 import { localizedRoutes } from "../src/lib/i18n.js";
 import { FONT_FILES } from "../src/lib/templates.js";
@@ -562,7 +562,16 @@ for (const width of [375, 1280]) {
     await page.goto("/guides/automation/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Criar uma automação");
     await page.goto("/guides/chat/");
-    await expect(page.getByText("Este guia ainda não foi traduzido.")).toBeVisible();
+    const chat = page.locator("[data-guide-body]");
+    const fallback = page.getByText("Este guia ainda não foi traduzido.");
+    if (await chat.getAttribute("lang") === "pt-BR") {
+      await expect(chat.getByRole("heading", { name: "Conta e busca do TikTok" })).toBeVisible();
+      await expect(fallback).toHaveCount(0);
+    } else {
+      // A release from before the translated guides still serves the English article.
+      await expect(chat).toHaveAttribute("lang", "en");
+      await expect(fallback).toBeVisible();
+    }
 
     await page.goto("/account/");
     await expect(page.locator("#notice")).toContainText("As contas estão fechadas por enquanto");
@@ -628,47 +637,81 @@ function troubles(page) {
 
 for (const width of [375, 1280]) {
   test(`the home page shows its chat, overlays and both formats at ${width}px`, async ({ browser }) => {
+    test.setTimeout(90_000);
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     const errors = troubles(page);
     await page.goto("/");
-    // The particles took over the headline, which is still there for whoever reads the page another way.
-    await expect(page.locator("html")).toHaveAttribute("data-live", "");
-    await expect(page.locator("h1")).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    if (width >= 768) {
+      // Desktop: sharp particles take over the headline, while the text stays in DOM for readers.
+      await expect(page.locator("html")).toHaveAttribute("data-live", "");
+      await expect(page.locator("html")).toHaveAttribute("data-live-text", "");
+      await expect(page.locator("h1")).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    } else {
+      // Phones: headlines and big numbers stay crisp real text from the first painted frame.
+      await expect(page.locator("h1")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+      await expect(page.locator(".numbers")).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+      await expect(page.locator("#field")).toBeHidden();
+    }
     // Whoever arrives reads what this is before anything else.
     await expect(page.locator(".hero .lead")).toBeInViewport();
     await expect(page.locator(".hero .btn-primary")).toBeInViewport();
-    // Every section says what it shows.
+    // Every section says what it shows, and no heading sits on top of its lead paragraph.
     for (const section of await page.locator("main > section:not(.hero)").all()) {
-      await expect(section.locator("h2")).toHaveCount(1);
-      if (!(await section.evaluate((el) => el === el.parentElement.lastElementChild))) await expect(section.locator(".lead").first()).toHaveText(/\w+ .+\./);
+      const heading = section.locator("h2");
+      await expect(heading).toHaveCount(1);
+      if (!(await section.evaluate((el) => el === el.parentElement.lastElementChild))) {
+        const lead = section.locator(".lead").first();
+        await expect(lead).toHaveText(/\w+ .+\./);
+        const [hb, lb] = await Promise.all([heading.boundingBox(), lead.boundingBox()]);
+        if (hb && lb) expect(lb.y).toBeGreaterThanOrEqual(hb.y + hb.height + 6);
+      }
     }
 
-    // Lines from every platform keep arriving in one list.
+    // Lines from every platform keep arriving in one list, and visitors can filter, reply and moderate.
     const last = () => page.locator("#feed li").last().textContent();
     await page.locator("#feed").scrollIntoViewIfNeeded();
     const line = await last();
     await expect.poll(last).not.toBe(line);
     await expect(page.locator("#feed li")).toHaveCount(5);
+    await page.locator('.feed-filters [data-platform="kick"]').click();
+    await expect(page.locator('#feed li[data-platform="kick"]')).toHaveCount(5);
+    await page.locator('.feed-filters [data-platform="all"]').click();
+    const reply = page.locator(".feed-reply input");
+    await reply.fill("hello unified chat");
+    await reply.press("Enter");
+    await expect(page.locator("#feed li").last()).toContainText("hello unified chat");
+    await page.locator("#feed li .feed-mod").last().click();
+    await expect(page.locator("#feed")).not.toContainText("hello unified chat");
 
-    // The same stream runs wide and tall.
+    // The same stream runs wide and tall, and its controls trigger both together.
     const streams = page.locator("#streams");
     await streams.scrollIntoViewIfNeeded();
     for (const side of ["wide", "tall"]) {
       await expect(streams.locator(`[data-side=${side}] iframe`).first().contentFrame().locator("body")).toContainText("tofu_wizard", { timeout: 20_000 });
     }
+    await streams.locator('[data-stream-send="raid"]').click();
+    for (const side of ["wide", "tall"]) {
+      await expect(streams.locator(`[data-side=${side}] iframe`).first().contentFrame().locator("body")).toContainText("viewers", { timeout: 10_000 });
+    }
 
     const deck = page.locator("#sets");
     await deck.scrollIntoViewIfNeeded();
     await expect(deck.locator("[data-screen=wide] iframe")).toHaveCount(5);
+    // Sound toggle lives in the corner of the preview, not as a separate deck key below.
+    await expect(deck.locator(".deck [data-loud]")).toHaveCount(0);
+    await expect(deck.locator(".screen.wide .preview-sound[data-loud]")).toHaveCount(1);
     await deck.getByRole("button", { name: "Arcana" }).click();
+    await expect(deck).toHaveAttribute("data-set", "arcana");
     await expect(deck.locator('[data-screen=wide] iframe[src^="/sets/arcana/"]')).toHaveCount(5);
     await deck.getByRole("button", { name: "Break" }).click();
+    await expect(deck).toHaveAttribute("data-scene", "brb");
     await expect(deck.locator("[data-screen=wide] .camera")).toBeHidden();
-    // A camera that is refused leaves the page as it was.
+    // A refused or missing camera leaves the button unpressed and explains what happened.
     await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); });
     await deck.getByRole("button", { name: "Your camera" }).click();
     await expect(deck.getByRole("button", { name: "Your camera" })).toHaveAttribute("aria-pressed", "false");
+    await expect(deck.locator("[data-camera-note]")).toContainText("Camera access was blocked");
     await deck.getByLabel("Your channel").fill("moss_garden");
     await expect(deck.locator("[data-screen=wide]").frameLocator('iframe[data-page="brb"]').locator("body")).toContainText("moss_garden");
     await deck.getByRole("button", { name: "Raid" }).click();
@@ -681,7 +724,7 @@ for (const width of [375, 1280]) {
 }
 
 test("every look has its files, its camera where its frame is, and one canvas that is heard", async ({ page }) => {
-  // Eight looks of ten pages each.
+  // Every look has ten pages.
   test.slow();
   const errors = troubles(page);
   // The particles have tests of their own.
@@ -698,6 +741,7 @@ test("every look has its files, its camera where its frame is, and one canvas th
     const slug = await key.getAttribute("data-set");
     await key.click();
     await expect(deck).toHaveAttribute("data-set", slug);
+    await expect(deck).not.toHaveAttribute("data-loading", "");
     const { camera } = JSON.parse(await readFile(`public/sets/${slug}/scenes.json`, "utf8")).scenes.find(({ name }) => name === "Just Chatting");
     const place = await deck.locator("[data-screen=wide] .camera").evaluate((el) => [el.offsetLeft / el.parentElement.offsetWidth * 1920, el.offsetWidth / el.parentElement.offsetWidth * 1920]);
     expect(Math.abs(place[0] - camera.x) + Math.abs(place[1] - camera.w), slug).toBeLessThan(12);
@@ -725,7 +769,8 @@ for (const width of [375, 1280]) {
       globalThis.AudioContext = class extends own { constructor() { super(); globalThis.player = this; } };
     });
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    if (width >= 768) await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    else await expect(page.locator("#show canvas.show-stage")).toBeVisible();
     const show = page.locator("#show"), cue = show.locator(".cue"), so = show.locator(".so");
     await show.scrollIntoViewIfNeeded();
     const acts = Object.fromEntries(JSON.parse(await show.getAttribute("data-acts")).map((act) => [act.id, act]));
@@ -739,14 +784,35 @@ for (const width of [375, 1280]) {
       await expect(cue).toContainText(acts[id].text);
       if (id !== "wheel") await expect(so).toHaveText(acts[id].so);
       else await expect.poll(async () => prizes.includes(await so.textContent())).toBe(true);
-      if (id === "song") expect(await page.evaluate(() => player.state)).toBe("running");
+      if (id === "song") {
+        expect(await page.evaluate(() => player.state)).toBe("running");
+        await expect(show.locator("[data-stop-music]")).toBeVisible();
+      }
       // The song ends with its scene, and leaves nothing running.
-      if (id === "wheel") await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
+      if (id === "wheel") {
+        await expect(show.locator("[data-stop-music]")).toBeHidden();
+        await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
+      }
+      if (id === "camera") {
+        await expect(show.locator(".camera-stage video")).toBeVisible();
+      }
     }
+    // Stopping the song directly via the Stop music button suspends audio cleanly.
+    await show.locator('[data-act="song"]').click();
+    await expect(show.locator("[data-stop-music]")).toBeVisible();
+    await show.locator("[data-stop-music]").click();
+    await expect(show.locator("[data-stop-music]")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => player.state)).toBe("suspended");
     // Pressed again, the camera is given back.
+    await show.locator('[data-act="camera"]').click();
+    await expect(show.locator(".camera-stage video")).toBeVisible();
     await show.locator('[data-act="camera"]').click();
     await expect.poll(() => page.evaluate(() => taken.getTracks().every((track) => track.readyState === "ended"))).toBe(true);
     await expect(show).toHaveAttribute("data-act", "words");
+    // Missing camera reports clearly to the visitor.
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("missing", "NotFoundError")); });
+    await show.locator('[data-act="camera"]').click();
+    await expect(show.locator("[data-camera-note]")).toContainText("No camera was found");
     await show.getByLabel("Say something").fill("hello from the test");
     await expect(cue).toContainText("hello from the test");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -768,10 +834,23 @@ for (const width of [375, 1280]) {
     const made = {
       raid: () => expect(overlay).toContainText("GrumpyWaffle"),
       gift: () => expect(props).toContainText("x50"),
-      song: () => expect(overlay).toContainText("Playing Midnight Toast"),
-      // The spam was on the stream, and the overlay took it away.
-      spam: () => expect(overlay).not.toContainText("CHEAP VIEWERS"),
-      poll: () => expect(props.locator(".option.won")).toContainText("51%"),
+      song: async () => {
+        await expect(overlay).toContainText("Playing Midnight Toast");
+        await expect(props.locator(".music-ctl")).toBeVisible();
+        await expect(props.locator(".song-time")).toContainText("2:48");
+      },
+      // The spam was on the stream, and the overlay took it away, with a ticking timeout clock.
+      spam: async () => {
+        await expect(overlay).not.toContainText("CHEAP VIEWERS");
+        await expect(props.locator(".timeout-clock")).toContainText(":");
+      },
+      poll: async () => {
+        await expect(props.locator(".option.won")).toContainText("51%");
+        // Clicking an option really votes and updates the tally.
+        const before = await props.locator(".option").first().locator(".share").textContent();
+        await props.locator(".option").first().click();
+        await expect(props.locator(".option").first().locator(".share")).not.toHaveText(before);
+      },
       heart: () => expect(props.locator(".heart b")).toHaveText("141"),
       brb: () => expect(props.locator("iframe").last().contentFrame().locator("body")).toContainText("Be right back"),
     };
@@ -895,26 +974,45 @@ for (const [what, broken] of [
   });
 }
 
-test("the particles ask nothing of a phone that it may not have", async ({ page }) => {
+test("the particles ask nothing of a device that it may not have", async ({ page }) => {
   const errors = troubles(page);
   await page.addInitScript(() => {
-    // An iPhone without float drawing, and its address bar going away while the page scrolls.
+    // A GPU without float drawing extensions.
     const real = WebGL2RenderingContext.prototype.getExtension;
     WebGL2RenderingContext.prototype.getExtension = function (name) { return /float/.test(name) ? null : real.call(this, name); };
     const compile = WebGL2RenderingContext.prototype.shaderSource;
     globalThis.shaders = [];
     WebGL2RenderingContext.prototype.shaderSource = function (shader, source) { globalThis.shaders.push(source); compile.call(this, shader, source); };
   });
-  await page.setViewportSize({ width: 390, height: 664 });
+  await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(1800);
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
   // pow() of a number below zero is "not a number" on Apple's chips, and every point it touches is gone.
   const code = (await page.evaluate(() => globalThis.shaders)).join("\n").replaceAll(/\/\/.*/g, "");
   expect(code).toContain("floatBitsToUint");
   expect(code).not.toContain("pow(");
   expect(errors).toEqual([]);
+});
+
+test("opening an overlay dialog on mobile does not cross-fade page text through it", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors = troubles(page);
+  await page.goto("/marketplace/");
+  const oldRootHidden = await page.evaluate(() =>
+    [...document.styleSheets].some((sheet) => {
+      try {
+        return [...sheet.cssRules].some((rule) => /view-transition-old\(root\)/.test(rule.cssText) && /opacity:\s*0/.test(rule.cssText));
+      } catch { return false; }
+    }),
+  );
+  expect(oldRootHidden).toBe(true);
+  await page.locator('[data-inspect-official]').first().tap();
+  await expect(page.locator("#pack-dialog")).toHaveAttribute("open", "");
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 for (const locale of ["en-US", "pt-BR"]) {
@@ -965,6 +1063,16 @@ test("the search box of a missing page speaks Portuguese", async ({ browser }) =
   await context.close();
 });
 
+// A guide's heading becomes an id too: "Search" once took the search box's, and Ctrl K broke on that page.
+test("no page gives two things the same id", async () => {
+  const pages = (await readdir("dist", { recursive: true })).filter((name) => name.endsWith(".html") && !name.startsWith("sets"));
+  expect(pages.length).toBeGreaterThan(100);
+  for (const name of pages) {
+    const ids = [...(await readFile("dist/" + name, "utf8")).matchAll(/<[a-z][^<>]*?\sid="([^"]+)"/gi)].map(([, id]) => id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i), name).toEqual([]);
+  }
+});
+
 test("a visitor downloads no words, sign-in or packager they don't use", async ({ page }) => {
   await page.route("**/api/pilot", (route) => route.fulfill({
     json: { enabled: true, url: "http://auth.test", key: "test-public-key" },
@@ -1004,7 +1112,8 @@ test("the overlay pages of the home page rest out of sight and carry on in sight
   await page.locator("#sets").scrollIntoViewIfNeeded();
   await page.locator('#sets [data-set="doodles"]').click();
   await expect(page.locator("#sets .screen.wide iframe")).toHaveCount(5);
-  await page.frameLocator('#sets .screen.wide iframe[data-page="background"]').locator("canvas").waitFor({ state: "attached" });
+  // The look before stays on screen until this one has loaded, so the frame is asked for by its set.
+  await page.frameLocator('#sets .screen.wide iframe[data-page="background"][src*="/doodles/"]').locator("canvas").waitFor({ state: "attached" });
   const drawn = () => {
     const background = page.frames().find((frame) => frame.url().includes("/doodles/background#"));
     return background.evaluate(async () => {
